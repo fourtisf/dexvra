@@ -369,22 +369,47 @@ verdict() {                       # verdict <label> <sha> <restarted 0|1> <paths
 # BOT_PATHS / TRADE_PATHS / WEB_PATHS_E are defined once, in step 2b.
 
 # ── the web app ───────────────────────────────────────────────────────────
-# ⚠️ READ IT FROM /api/tokens, NOT FROM THE HTML. `NEXT_PUBLIC_BUILD` is
-# inlined into a bundle whose spelling the minifier owns, so scraping the page
-# degraded to "it answers, but the stamp was not readable" — which is exactly
-# the reassuring non-answer this step exists to refuse. The API returns it as a
-# field, deliberately, and the page is only the fallback.
+# ⚠️ THE STAMP IS THE `build` FIELD OF /api/tokens, AND NOTHING ELSE IS ONE.
+#
+# `NEXT_PUBLIC_BUILD` is inlined into a bundle whose spelling the minifier owns,
+# so the API returns it as a field, deliberately. This step used to fall back to
+# the PAGE when the API had not answered yet, and take the first run of hex it
+# found there. A Next page carries no build stamp — but it is full of chunk
+# names (`webpack-a37b60cbb7983921.js`), and those are hex. So the deploy of
+# 16ad246 ended
+#
+#     · dexvra   a37b60cbb7983921 — the restart did not take
+#     ✗ 16ad246 is checked out, but not everything is running it.
+#
+# over a web app that had restarted onto 16ad246 perfectly well. A chunk hash
+# was read as a commit, and "we could not read the stamp yet" was reported as
+# "it is running something else" — the two facts this block's own `verdict`
+# keeps apart everywhere else.
+#
+# ⚠️ AND THE API WAS GIVEN LESS TIME THAN IT TAKES TO ANSWER. A process that has
+# just restarted has an empty cache, and /api/tokens then waits up to
+# COLD_WAIT_MS (8s, lib/providers/index.ts) for the board before it answers with
+# its fallback. This read allowed exactly 8 seconds, so on a cold process the
+# two raced and the read lost — which is what sent it to the page. The allowance
+# is a CONTRACT with that number (deployScript.test.ts reads both): it must be
+# the larger one.
+WEB_STAMP_MAX_S=20
+# How long the web app gets to come up and serve its stamp. A process that is
+# not listening yet refuses at once, so this is mostly two-second sleeps.
+WEB_STAMP_WAIT_S="${DEPLOY_WEB_WAIT_S:-60}"
 SERVED=""
-for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-  SERVED="$(curl -fsS --max-time 8 http://127.0.0.1:3005/api/tokens 2>/dev/null \
+WEB_DEADLINE=$((SECONDS + WEB_STAMP_WAIT_S))
+while :; do
+  SERVED="$(curl -fsS --max-time "$WEB_STAMP_MAX_S" http://127.0.0.1:3005/api/tokens 2>/dev/null \
     | grep -o '"build" *: *"[^"]*"' | grep -o '[0-9a-f]\{7,\}' | head -1 || true)"
   [ -n "$SERVED" ] && break
-  SERVED="$(curl -fsS --max-time 5 http://127.0.0.1:3005/ 2>/dev/null | grep -o '[0-9a-f]\{7,40\}' | head -1 || true)"
-  [ -n "$SERVED" ] && break
+  [ "$SECONDS" -ge "$WEB_DEADLINE" ] && break
   sleep 2
 done
 
+WEB_UNREAD=0
 if [ -z "$SERVED" ]; then
+  WEB_UNREAD=1
   echo "· dexvra           stamp unreadable — checking it answers at all"
   curl -fsS --max-time 5 -o /dev/null -w '                   HTTP %{http_code}\n' http://127.0.0.1:3005/ \
     || die "the app is not answering on port 3005 — pm2 logs dexvra"
@@ -459,6 +484,17 @@ if [ "$STALE" = "1" ]; then
   printf '\n\033[31m✗ %s is checked out, but not everything is running it.\033[0m\n' "$EXPECTED"
   echo "Re-run with --all, then read the line above that is still red."
   exit 1
+fi
+
+# ⚠️ "EVERY PROCESS IS ON ITS COMMIT" IS A CLAIM, and it is not made over a web
+# app whose stamp could not be read. That case is not a failure — the app
+# answers, and nothing says it is stale — but a green tick there would be the
+# reassuring reading of a fact nobody established. A second run a minute later
+# has nothing to pull and reads the stamp off a warm process.
+if [ "$WEB_UNREAD" = "1" ]; then
+  printf '\n\033[33m· nothing is stale, but the web app did not report its build yet (HEAD %s).\033[0m\n' "$EXPECTED"
+  echo "Run npm run deploy again in a minute: with nothing to pull it only reads the stamps."
+  exit 0
 fi
 
 printf '\n\033[32m✓ every process is on the commit it should be (HEAD %s)\033[0m\n' "$EXPECTED"

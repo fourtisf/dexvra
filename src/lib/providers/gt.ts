@@ -301,10 +301,35 @@ async function slot(waitMs: number, lane: GtLane = "interactive"): Promise<boole
     if (await trySlot(cap)) return true;
     const at = Date.now();
     if (at >= giveUpAt) return false;
-    // Sleep until the oldest request falls out of the window — never a fixed
-    // poll, which would spin for a whole minute on a saturated budget.
-    await sleep(Math.min(giveUpAt - at, Math.max(25, (state.sent[0] ?? at) + 60_000 - at)));
+    // ⚠️ A WAIT THAT CANNOT SUCCEED IS NOT WAITED. The window only empties by
+    // AGE, so the moment this lane can next take a slot is known now — and when
+    // that moment is past the caller's deadline, sleeping until the deadline
+    // buys the same refusal three seconds later. Those seconds were paid by
+    // every over-budget request on the site: a chart that could have shown its
+    // fallback at once, and the board's cold start, where the passes that queue
+    // for a slot run before everything else (a restarted process took longer
+    // than its own 8-second cold wait, and the deploy read a chunk name off the
+    // page as its commit).
+    const freesAt = slotFreesAt(cap, at);
+    if (freesAt > giveUpAt) return false;
+    // Sleep until then — never a fixed poll, which would spin for a whole
+    // minute on a saturated budget.
+    await sleep(Math.max(25, freesAt - at));
   }
+}
+
+/**
+ * When a lane capped at `cap` can next take a slot: now, or the moment enough
+ * of the window's OLDEST requests have aged out of it.
+ *
+ * ⚠️ NOT "when the oldest one expires". A lane with a smaller cap needs more
+ * than one to go — the background lane (cap 2) behind three requests gets
+ * nothing from the first expiry — so it is the (n − cap + 1)-th oldest that
+ * decides.
+ */
+function slotFreesAt(cap: number, at: number): number {
+  const n = gtSpentThisMinute(at);
+  return n < cap ? at : state.sent[n - cap] + 60_000;
 }
 
 export interface GtResult<T = unknown> {

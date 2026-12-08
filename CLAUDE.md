@@ -210,6 +210,72 @@ only in a log line is not retrievable.**
 The FIRST deploy that carries this restarts all three bots (`shared/` changed),
 so every process writes its file from then on.
 
+⚠️ **AND A CHUNK NAME WAS READ AS A COMMIT.** The deploy of `16ad246` ended
+
+```
+· dexvra   a37b60cbb7983921 — the restart did not take
+✗ 16ad246 is checked out, but not everything is running it.
+```
+
+over a web app that had restarted onto `16ad246`. `a37b60cbb7983921` is not a
+commit. It is a webpack chunk name (`webpack-a37b60cbb7983921.js`) off the
+PAGE. Two things produced it:
+
+- **The stamp read allowed 8 seconds, and a cold process takes 8 to answer.** A
+  restarted web app waits up to `COLD_WAIT_MS` for its board before
+  `/api/tokens` answers, so the two raced and the read lost.
+- **The fallback then took the first run of hex in the HTML.** A Next page
+  carries no build stamp, and it is full of chunk names.
+
+So "we could not read the stamp yet" was reported as "it is running something
+else", and the operator was told to re-run with `--all`.
+
+- **Only the `build` field of `/api/tokens` is a stamp.** The page is asked
+  whether it answers, never what it contains.
+- **`WEB_STAMP_MAX_S` (20) is a contract with `COLD_WAIT_MS`**, and the test
+  reads both numbers: the read must be the longer one.
+- **The read waits up to 60s for the process to come up** (`DEPLOY_WEB_WAIT_S`),
+  sleeping two seconds between tries.
+- **A stamp that could not be read is not a failure, and not a green tick.**
+  The run ends `nothing is stale, but the web app did not report its build yet`
+  and names the next step: `npm run deploy` again, which has nothing to pull
+  and reads the stamp off a warm process.
+- A stamp that WAS read and is wrong is still red. That has its own test.
+- The test's `curl` stub tells the API from the page now. It answered the same
+  JSON for every URL, so the page fallback could never run in a test.
+- ⚠️ `deploy.sh` is replaced by the pull while it runs, and bash goes on running
+  the copy it opened. The deploy that first carries a fix to this script is
+  still verified by the OLD script.
+
+**And the cold start itself got shorter** (`gt.ts` `slotFreesAt`). The board's
+first cycle runs the passes that QUEUE for a GeckoTerminal slot before
+everything else, and a request past the budget slept its whole three seconds
+before giving up. The window only empties by age, so when the next slot frees
+is known at once: if that is past the caller's deadline, it gives up
+immediately, with the same answer. A slot that does free inside the wait is
+still waited for. A smaller lane needs more than the oldest request to expire,
+so the (n − cap + 1)-th oldest decides. Every over-budget chart request gets
+its answer, and so its fallback, three seconds sooner. Measured on the built
+site with the budget spent: `/api/ohlcv` answered in 3.0–3.1s before and in
+0.03–0.09s after.
+
+⚠️ Two tests pinned "sleeps the whole wait, then gives up" as the proof that a
+request queues (`gt.test.ts`, `geckoterminal.test.ts`). They age the window now
+so a slot really is coming, and assert the request waits for it and is SERVED.
+
+Eleven guarantees are MUTATION-TESTED: the page scraped for hex again, the read
+allowed only the cold wait or ignoring its allowance, one look with no waiting,
+a green tick over an unread stamp, an unreadable stamp counted as stale, a
+wrong stamp that was read forgiven; and for the slot: a hopeless wait slept
+through, the oldest expiry deciding for every lane, giving up although a slot
+is coming, and the wrong index for a small lane. Each fails between one and
+four tests.
+
+```bash
+node --test --experimental-strip-types src/lib/deployScript.test.ts   # 27 tests, no network
+pm2 logs dexvra --lines 300 --nostream | grep -F '[boot] board warm'   # how long the cold board took
+```
+
 ⚠️ **`bash -n` proves syntax and every defect this repo has had in a script was a
 runtime shape**, so `deployScript.test.ts` DRIVES the script against a real temp
 git repo with `npm`, `pm2` and `curl` stubbed — and the pm2 stub delays its boot

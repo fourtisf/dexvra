@@ -25,6 +25,9 @@ const SCRIPT = fs.readFileSync(path.join(REPO, "scripts", "deploy.sh"), "utf8");
 
 type World = { dir: string; stub: string; run: (...args: string[]) => { out: string; code: number } };
 
+/** The first hex run on the reported page — a webpack chunk name, not a commit. */
+const PAGE_CHUNK = "a37b60cbb7983921";
+
 function sh(cwd: string, cmd: string) {
   return execFileSync("bash", ["-c", cmd], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
@@ -102,9 +105,28 @@ echo "npm $* (cwd=\${PWD##*/})" >> "${stub}/calls"
 exit 0
 `, { mode: 0o755 });
 
+  // curl is URL-AWARE, because the two things the web app serves are different
+  // facts: /api/tokens carries the build stamp; the PAGE carries none, and is
+  // full of chunk names that are hex and are not commits.
+  //
+  // $S/apicold models a process that has just restarted: its first N reads of
+  // /api/tokens do not come back inside the caller's deadline (the cold board
+  // wait), exactly as on the box. Exit 28 is curl's own code for a timeout.
   fs.writeFileSync(path.join(stub, "curl"), `#!/usr/bin/env bash
-echo "curl" >> "${stub}/calls"
-printf '{"build":"%s"}' "$(cat "${stub}/websha" 2>/dev/null || cat "${stub}/newsha")"
+S="${stub}"
+echo "curl" >> "$S/calls"
+url=""; quiet=0
+for a in "$@"; do case "$a" in http*) url="$a" ;; -o) quiet=1 ;; esac; done
+# \`-o /dev/null\` is the "does it answer at all" probe: no body reaches stdout.
+if [ "$quiet" = "1" ]; then echo "                   HTTP 200"; exit 0; fi
+case "$url" in
+  */api/tokens)
+    n="$(cat "$S/apicold" 2>/dev/null || echo 0)"
+    if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$S/apicold"; exit 28; fi
+    printf '{"build":"%s"}' "$(cat "$S/websha" 2>/dev/null || cat "$S/newsha")" ;;
+  *)
+    printf '<!doctype html><link rel="preload" href="/_next/static/chunks/webpack-${PAGE_CHUNK}.js"/><script src="/_next/static/chunks/fd9d1056-75eadcc199d52817.js"></script>' ;;
+esac
 exit 0
 `, { mode: 0o755 });
 
@@ -112,7 +134,9 @@ exit 0
     try {
       const out = execFileSync("bash", ["scripts/deploy.sh", ...args], {
         cwd: dir, encoding: "utf8",
-        env: { ...process.env, PATH: `${stub}:${process.env.PATH}` },
+        // The web-stamp wait is 60s on the box; a test that drives a web app
+        // which NEVER serves its stamp must not sit through it.
+        env: { DEPLOY_WEB_WAIT_S: "5", ...process.env, PATH: `${stub}:${process.env.PATH}` },
         stdio: ["ignore", "pipe", "pipe"],
       });
       return { out, code: 0 };
@@ -144,6 +168,15 @@ const calls = (w: World) => fs.readFileSync(path.join(w.stub, "calls"), "utf8");
 function verdictLine(out: string, proc: string) {
   const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
   return plain.split("\n").find((l) => l.startsWith(`· ${proc} `))?.trim() ?? "";
+}
+
+/** The web app's line in the VERIFYING step. `verdictLine` finds the first
+ *  "· dexvra …" line, which for a restarted web app is the one the Restarting
+ *  step prints ("· dexvra (web app)"). */
+function webVerdict(out: string) {
+  const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
+  const at = plain.indexOf("▸ Verifying");
+  return at < 0 ? "" : (plain.slice(at).split("\n").find((l) => l.startsWith("· dexvra ")) ?? "").trim();
 }
 
 test("a tradebot-only change does not rebuild or restart the web app", () => {
@@ -449,4 +482,80 @@ test("npm ci is not run for a package this deploy does not touch", () => {
   const c = calls(w);
   assert.ok(/npm ci .*cwd=tradebot/.test(c), "the package that changed is installed:\n" + c);
   assert.ok(!/npm ci .*cwd=bot\)/.test(c), "the one that did not is skipped");
+});
+
+// ── the web app's stamp ─────────────────────────────────────────────────────
+//
+// The deploy of 16ad246 ended
+//
+//     · dexvra   a37b60cbb7983921 — the restart did not take
+//     ✗ 16ad246 is checked out, but not everything is running it.
+//
+// over a web app that had restarted onto 16ad246. /api/tokens had not answered
+// inside the 8 seconds it was given (a restarted process waits that long for
+// its cold board), so the step fell back to the PAGE and took the first run of
+// hex it found — a webpack chunk name.
+
+test("⚠️ THE REPORTED STATE: a web app still cold after its restart is WAITED for, not read off the page", () => {
+  const w = world();
+  const head = push(w, ["src.txt"]);
+  // The first two reads of /api/tokens do not come back in time.
+  fs.writeFileSync(path.join(w.stub, "apicold"), "2");
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const line = webVerdict(r.out);
+  assert.ok(line.includes(head), `the web app's own stamp was not read: "${line}"`);
+  assert.ok(!/did not take/.test(r.out), "a restart that took was reported as one that did not:\n" + r.out);
+  assert.ok(!r.out.includes(PAGE_CHUNK), "a chunk name off the page was read as a commit:\n" + r.out);
+});
+
+test("⚠️ a web app that never serves its stamp is UNREADABLE — never a hex run off the page", () => {
+  // "We could not read it" and "it is running something else" are different
+  // facts. The page has no stamp to give, so it is never asked for one.
+  const w = world();
+  push(w, ["src.txt"]);
+  fs.writeFileSync(path.join(w.stub, "apicold"), "999");
+  const r = w.run();
+  assert.match(r.out, /stamp unreadable/);
+  assert.ok(!r.out.includes(PAGE_CHUNK), "a chunk name off the page was read as a commit:\n" + r.out);
+  assert.ok(!/did not take|behind on WEB files/.test(r.out), "an unreadable stamp was judged as a stale one:\n" + r.out);
+  // …and it is not a failure either: the app answers, and nothing says it is stale.
+  assert.equal(r.code, 0, r.out);
+  // ⚠️ But "every process is on its commit" is a CLAIM, and it is not made here.
+  assert.ok(!/every process is on the commit it should be/.test(r.out), "a green tick over a stamp nobody read:\n" + r.out);
+  assert.match(r.out, /did not report its build yet/);
+  assert.match(r.out, /npm run deploy again/, "the way to settle it is not named");
+});
+
+test("a web app that really IS on another commit after its restart is still red", () => {
+  // The fix must not turn the check off: a stamp that was READ and is wrong is
+  // exactly what this step exists to catch.
+  const w = world();
+  push(w, ["src.txt"]);
+  const pm2 = path.join(w.stub, "pm2");
+  // The restart leaves the old build serving.
+  fs.writeFileSync(pm2, fs.readFileSync(pm2, "utf8").replace('else rm -f "$S/websha"; fi', "fi"));
+  fs.writeFileSync(path.join(w.stub, "websha"), "0000000");
+  const r = w.run();
+  assert.notEqual(r.code, 0, r.out);
+  assert.match(webVerdict(r.out), /0000000 — the restart did not take/);
+});
+
+test("⚠️ the stamp read is given LONGER than the cold board wait it races", () => {
+  // A restarted process answers /api/tokens only after waiting up to
+  // COLD_WAIT_MS for its board. A read that allows no more than that loses the
+  // race on every cold start — which is what sent this step to the page.
+  const idx = fs.readFileSync(path.join(REPO, "src", "lib", "providers", "index.ts"), "utf8");
+  const cold = Number(String(/const COLD_WAIT_MS = ([\d_]+);/.exec(idx)?.[1] ?? "").replace(/_/g, ""));
+  assert.ok(cold > 0, "COLD_WAIT_MS was not found — this guard is measuring nothing");
+  const max = Number(/^WEB_STAMP_MAX_S=(\d+)$/m.exec(SCRIPT)?.[1] ?? 0);
+  assert.ok(max > 0, "WEB_STAMP_MAX_S was not found in the deploy script");
+  assert.ok(max * 1000 >= cold + 5000, `the stamp read allows ${max}s against a ${cold}ms cold wait`);
+  // …and it is the allowance the read actually uses.
+  const code = SCRIPT.replace(/^\s*#.*$/gm, "");
+  assert.match(code, /curl -fsS --max-time "\$WEB_STAMP_MAX_S" http:\/\/127\.0\.0\.1:3005\/api\/tokens/);
+  // No hex is ever taken from the PAGE: the only read of `/` discards its body.
+  for (const m of code.matchAll(/curl[^\n|]*http:\/\/127\.0\.0\.1:3005\/(?!api\/)[^\n]*/g)) {
+    assert.ok(/-o \/dev\/null/.test(m[0]), `the page is read for content: ${m[0].trim()}`);
+  }
 });

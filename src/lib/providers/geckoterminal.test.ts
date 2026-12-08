@@ -263,14 +263,24 @@ test("⚠️ on a spent budget a covered chain is refused AT ONCE, and `wait` is
     for (const a of spend) await fetchListedMarket("solana", [a]); // this minute's budget, gone
     const calls = mockGt();
 
+    // The window is about to roll: a slot frees ~300ms from now, inside the
+    // budget wait and well after the pacing gap the first call below sits out. (With NO slot coming, nobody sleeps at all — gt.ts gives
+    // up at once on a wait that cannot succeed — so "queued or not" can only be
+    // told apart where there is something to queue FOR.)
+    const sent = (globalThis as unknown as { __dexvraGt: { sent: number[] } }).__dexvraGt.sent;
+    for (let i = 0; i < sent.length; i++) sent[i] = Date.now() - 60_000 + 300;
+    assert.ok(gtBudgetWaitMs() >= 350, "precondition: the slot frees inside the wait");
+
     let t = Date.now();
     await assert.rejects(() => fetchListedMarket("solana", [addr(1)]), /budget/);
-    assert.ok(Date.now() - t < gtBudgetWaitMs() / 2, "a covered chunk queued for a slot it has a fallback for");
+    assert.ok(Date.now() - t < 250, "a covered chunk queued for a slot it has a fallback for");
+    assert.strictEqual(calls.length, 0, "…and it must not have fired past the budget");
 
     t = Date.now();
-    await assert.rejects(() => fetchListedMarket("solana", [addr(1)], { wait: true }), /budget/);
-    assert.ok(Date.now() - t >= gtBudgetWaitMs() - 60, "a chunk with NO second source did not queue at all");
-    assert.strictEqual(calls.length, 0, "neither may fire past the budget");
+    const got = await fetchListedMarket("solana", [addr(1)], { wait: true });
+    assert.ok(Date.now() - t >= 40, "a chunk with NO second source did not queue at all");
+    assert.strictEqual(got.size, 1, "…and the slot it queued for must have served it");
+    assert.strictEqual(calls.length, 1, "exactly one request, made once the slot freed");
   } finally {
     globalThis.fetch = realFetch;
   }

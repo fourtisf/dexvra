@@ -151,7 +151,7 @@ test("under budget, nothing is held back", async () => {
   assert.equal(gtSpentThisMinute(), 2, "a request that went out takes exactly one slot");
 });
 
-test("⚠️ the budget PACES — the request past the budget waits for a slot before it gives up", async () => {
+test("⚠️ the budget PACES — a request past it waits for the slot that is coming, and is served", async () => {
   // A refusal would blank a chart the moment a board rebuild used the minute's
   // allowance. Waiting is the point: a chart that draws a second late beats one
   // that does not draw.
@@ -162,15 +162,24 @@ test("⚠️ the budget PACES — the request past the budget waits for a slot b
   // for the right change, which is what it just did.
   const budget = gtBudgetRpm();
   let hits = 0;
-  const t0 = Date.now();
   let over: Awaited<ReturnType<typeof gtGet>> | null = null;
+  let paced: Awaited<ReturnType<typeof gtGet>> | null = null;
+  let waited = 0;
   await withFetch(async () => { hits++; return reply(200, { ok: 1 }); }, async () => {
     for (let i = 0; i < budget; i++) assert.equal((await gtGet(`/p${i}`)).ok, true);
+    // No slot frees for a minute: this one cannot be served inside any wait.
     over = await gtGet(`/p${budget}`);
+    assert.equal(hits, budget, "the request past the budget must not have been made");
+    // …and now the window is about to roll: a slot frees ~90ms from now, inside
+    // the 150ms this suite allows. THAT request waits, and is served.
+    const w = (globalThis as unknown as { __dexvraGt: { sent: number[] } }).__dexvraGt.sent;
+    for (let i = 0; i < w.length; i++) w[i] = Date.now() - 60_000 + 90;
+    const t0 = Date.now();
+    paced = await gtGet(`/p${budget + 1}`);
+    waited = Date.now() - t0;
   });
-  const waited = Date.now() - t0;
-  assert.equal(hits, budget, "the request past the budget must not have been made");
-  assert.ok(waited >= 120, `it must actually wait for a slot, waited ${waited}ms`);
+  assert.equal(paced!.ok, true, "a request whose slot frees inside its wait must be served, not refused");
+  assert.ok(waited >= 60, `it must actually wait for the slot, waited ${waited}ms`);
   assert.equal(over!.ok, false);
   // ⚠️ status 0 is "we did not ask" — the same answer the cooldown gives, which
   // every caller already reads as "could not ask" rather than "nothing there".
@@ -281,19 +290,82 @@ test("⚠️ the board cannot spend the slots a token page is waiting on", async
   assert.equal(hits, budget, "the whole budget is used, and no more");
 });
 
+/** The rolling window the budget is counted in — module state on globalThis. */
+const windowOf = () => (globalThis as unknown as { __dexvraGt: { sent: number[] } }).__dexvraGt.sent;
+/** Age every request in the window so it falls out `ms` from now. */
+const expireIn = (ms: number, from = 0, to = windowOf().length) => {
+  const w = windowOf();
+  for (let i = from; i < to; i++) w[i] = Date.now() - 60_000 + ms;
+};
+
 test("⚠️ a background caller WAITING for its cap does not hold up a page request", async () => {
   // The wait used to happen inside the one serialised queue, so a caller
   // waiting for a slot held every caller behind it for the whole wait.
   const bg = gtBackgroundCap();
   await withFetch(async () => reply(200, { ok: 1 }), async () => {
     for (let i = 0; i < bg; i++) await gtGet(`/bg${i}`, undefined, { waitMs: 0, lane: "background" });
-    const waiting = gtGet("/bg-wait", undefined, { waitMs: 140, lane: "background" }); // will wait, then give up
+    // Its slot frees in 150ms, inside its 1s wait — so it really is waiting.
+    expireIn(150);
+    const waiting = gtGet("/bg-wait", undefined, { waitMs: 1000, lane: "background" });
     await new Promise((r) => setTimeout(r, 5));
     const t0 = Date.now();
     const page = await gtGet("/page");
     assert.equal(page.ok, true);
     assert.ok(Date.now() - t0 < 60, `the page request waited ${Date.now() - t0}ms behind a background waiter`);
-    assert.equal((await waiting).ok, false, "the background waiter still gives up at its own deadline");
+    assert.equal((await waiting).ok, true, "the background waiter gets the slot it waited for");
+  });
+});
+
+test("⚠️ a wait that cannot succeed is not waited", async () => {
+  // The window only empties by AGE. With every slot taken a moment ago, none
+  // frees for a minute — and sleeping to the deadline bought the same refusal
+  // three seconds later, on every over-budget request and on the cold board.
+  const budget = gtBudgetRpm();
+  await withFetch(async () => reply(200, { ok: 1 }), async () => {
+    for (let i = 0; i < budget; i++) await gtGet(`/fill${i}`);
+    const t0 = Date.now();
+    const r = await gtGet("/late", undefined, { waitMs: 2000 });
+    const took = Date.now() - t0;
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 0, "still 'could not ask', never an answer");
+    assert.ok(took < 500, `it slept ${took}ms for a slot that could not come inside its 2s wait`);
+  });
+});
+
+test("…but a slot that DOES free inside the wait is still waited for", async () => {
+  const budget = gtBudgetRpm();
+  await withFetch(async () => reply(200, { ok: 1 }), async () => {
+    for (let i = 0; i < budget; i++) await gtGet(`/fill${i}`);
+    expireIn(150); // the whole window falls out 150ms from now
+    const t0 = Date.now();
+    const r = await gtGet("/soon", undefined, { waitMs: 2000 });
+    const took = Date.now() - t0;
+    assert.equal(r.ok, true, "the request gave up on a slot that was about to free");
+    assert.ok(took >= 100 && took < 1500, `it took ${took}ms — the slot frees at ~150ms`);
+  });
+});
+
+test("⚠️ a smaller lane needs MORE than the oldest request to go", async () => {
+  // Three requests in the window and a background cap of two: the first expiry
+  // leaves two, which is still no slot for the background lane. Waiting on the
+  // OLDEST one sleeps for nothing; it is the second-oldest that decides.
+  const bg = gtBackgroundCap();
+  assert.ok(gtBudgetRpm() > bg, "precondition: the page lane is wider than the background one");
+  await withFetch(async () => reply(200, { ok: 1 }), async () => {
+    for (let i = 0; i < bg + 1; i++) await gtGet(`/page${i}`); // bg + 1 requests, all fresh
+    expireIn(300, 0, 1); // only the OLDEST falls out soon
+    const t0 = Date.now();
+    const r = await gtGet("/bg", undefined, { waitMs: 2000, lane: "background" });
+    const took = Date.now() - t0;
+    assert.equal(r.ok, false);
+    assert.ok(took < 200, `it waited ${took}ms on an expiry that could not give it a slot`);
+
+    // …and when ENOUGH of them are about to go, it waits and gets one.
+    expireIn(150, 0, 2);
+    const t1 = Date.now();
+    const got = await gtGet("/bg2", undefined, { waitMs: 2000, lane: "background" });
+    assert.equal(got.ok, true);
+    assert.ok(Date.now() - t1 >= 100, "it did not wait for the second expiry");
   });
 });
 
