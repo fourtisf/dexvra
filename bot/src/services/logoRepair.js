@@ -71,6 +71,57 @@ async function save(jobs) {
 
 const keyOf = (j) => `${j.kind}:${j.chain}:${String(j.address || "").toLowerCase()}`;
 
+// ── The caption a media repair RE-SENDS, kept current ───────────────────────
+// ⚠️ A post can be owed TWO repairs: its artwork (here) and its figures
+// (services/figuresRepair.js — a token nobody has indexed yet usually lacks
+// both, which is what $WROTE went out as). The media edit re-sends the caption
+// stored when the post was queued, i.e. the one reading "TBA" — so a figures
+// repair that landed first would be UNDONE by the artwork repair that followed
+// it, and the post would go back to TBA with nothing anywhere saying so.
+//
+// `recaption` is how the figures repair tells this queue what the post says
+// NOW. Two memories, because each covers a window the other cannot:
+//   · the FILE — a job still queued picks the new caption up across a restart;
+//   · `latest`, in memory — a job that is CLAIMED (out of the file, mid-fetch
+//     or mid-render) when the caption changes still re-sends the new one.
+const postKey = (channel, id) => `${channel}/${id}`;
+const latest = new Map();
+const LATEST_MAX = 200;
+
+/** The caption to re-send for one queued post — the newest we know of. */
+function captionFor(p) {
+  return latest.get(postKey(p.channel, p.message_id)) || p.caption;
+}
+
+/**
+ * The post at channel/message_id now carries `caption`. Never throws: the
+ * caller's edit has already landed, and failing here must not undo its report.
+ */
+async function recaption(channel, messageId, caption) {
+  try {
+    if (!channel || !messageId || !caption) return false;
+    const k = postKey(channel, messageId);
+    latest.delete(k);
+    latest.set(k, caption);
+    while (latest.size > LATEST_MAX) latest.delete(latest.keys().next().value);
+    const jobs = load();
+    let touched = false;
+    for (const j of jobs) {
+      for (const q of j.posts || []) {
+        if (postKey(q.channel, q.message_id) === k) {
+          q.caption = caption;
+          touched = true;
+        }
+      }
+    }
+    if (touched) await save(jobs);
+    return touched;
+  } catch (e) {
+    log.warn(`[logoRepair] could not record the new caption of ${channel}/${messageId}: ${e.message}`);
+    return false;
+  }
+}
+
 /**
  * Queue a repair. `job` = { kind, chain, address, sym, name, urls, bannerCoin,
  * posts: [{ channel, message_id, via, media, badge, caption }] }.
@@ -202,7 +253,8 @@ async function attempt(job, deps) {
       failed.push(`${p.channel}/${p.message_id}: the banner could not be rebuilt`);
       continue;
     }
-    const r = await deps.replaceMedia(p.channel, { message_id: p.message_id, via: p.via }, media, p.caption);
+    // The NEWEST caption, never the stored one alone — see `recaption`.
+    const r = await deps.replaceMedia(p.channel, { message_id: p.message_id, via: p.via }, media, captionFor(p));
     if (r && r.ok) repaired++;
     else failed.push(`${p.channel}/${p.message_id}: ${(r && r.why) || "edit refused"}`);
   }
@@ -299,4 +351,8 @@ function start() {
   };
 }
 
-module.exports = { enqueue, runOnce, start, DELAYS_MS, FILE, _attempt: attempt, _load: load, _reset: () => save([]) };
+module.exports = {
+  enqueue, runOnce, start, recaption, DELAYS_MS, FILE,
+  _attempt: attempt, _load: load, _captionFor: captionFor,
+  _reset: () => (latest.clear(), save([])),
+};

@@ -132,11 +132,13 @@ export function fillFromLastGood(
  * It never replaces a NEWER reading: the board cycle is the authority, and a
  * pool lookup served from an hour-old cache entry must not roll a price back.
  */
-export function rememberGood(chain: string, address: string, m: LiveMarket, now = Date.now()): void {
+export function rememberGood(chain: string, address: string, m: LiveMarket, at = Date.now()): void {
   const key = `${chain}:${address.toLowerCase()}`;
   const cur = mem.get(key);
-  if (cur && cur.at > now) return;
-  mem.set(key, { at: now, m });
+  // `at` is when the reading was TAKEN, which is not always now: a reading
+  // restored from disk after a restart carries the time it was taken before it.
+  if (cur && cur.at > at) return;
+  mem.set(key, { at, m });
 }
 
 /** The remembered reading for one token, with its age — or null past the TTL.

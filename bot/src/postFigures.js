@@ -202,7 +202,7 @@ const esc = (s) =>
  * of the two silences it was" are behavioural rules, and a source scan cannot
  * tell a rule from a comment about one — the `logoWrite.ts` contract.
  */
-function figureAlert({ kind, chain, address, sym, name, tier, live, why, siteUrl, art, socials } = {}) {
+function figureAlert({ kind, chain, address, sym, name, tier, live, why, siteUrl, art, socials, figuresRepair } = {}) {
   const missing = missingFigures(live);
   const lostArt = artworkLost(art);
   const unreadArt = artworkUnread(art);
@@ -277,6 +277,12 @@ function figureAlert({ kind, chain, address, sym, name, tier, live, why, siteUrl
     // keeps asking and edits the posts in place, and it reports either way.
     (lostArt || unreadArt) && art.repair
       ? "Repair: the bot keeps retrying and EDITS the channel post(s) the moment the artwork loads — a 🖼✅ or 🖼❌ line follows here."
+      : "",
+    // …and the same for the FIGURES (services/figuresRepair.js). Only a hole
+    // that is ours is queued, which is exactly `keyMissing` — the one question
+    // this alert and that queue both ask.
+    keyMissing.length && figuresRepair
+      ? "Repair: the bot keeps re-reading the market and EDITS the channel post(s) the moment the figures are readable — a 📊✅ or 📊❌ line follows here."
       : "",
     `<code>${esc(address)}</code>`,
     siteUrl ? esc(siteUrl) : "",

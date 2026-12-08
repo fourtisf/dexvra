@@ -55,7 +55,9 @@ function attachServices(bot, services) {
   if (UPSELL_ENABLED) add("trendingUpsell", () => require("./trendingUpsell").start(tg));
   add("sweepRetry", () => require("./sweepRetry").start()); // recovers funds a failed sweep left in temp wallets
   add("logoRepair", () => require("./logoRepair").start()); // edits a listing post that went out without its logo, once the logo loads
+  add("figuresRepair", () => require("./figuresRepair").start()); // edits a post that went out reading TBA, once a source prices the token
   add("listingAudit", () => require("./listingAudit").start()); // re-checks the bot's own listings against the scam checks, pages on a new offender
+  add("sitePriceWatch", () => require("./sitePriceWatch").start()); // pages when a listed token is blank on dexvra.io while a source prices it
   add("forcePostRunner", () => require("./forcePostRunner").start()); // publishes adminbot's force-post requests
   add("gainersPoster", () => require("./gainersPoster").start()); // publishes adminbot's Top-Gainers banners + the daily one
   add("broadcastSender", () => require("../broadcast/sender").start(tg)); // admin broadcast delivery

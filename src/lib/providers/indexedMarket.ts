@@ -4,7 +4,7 @@
 // is exactly where a silent bug costs a chain its market.
 import { GT_MULTI_MAX, fetchListedMarket, type LiveMarket } from "./geckoterminal.ts";
 import { dsCovers, fetchDsMarketX, type DsAnswer } from "./dexscreener.ts";
-import { lastGoodOf } from "./lastGood.ts";
+import { lastGoodOf, rememberGood } from "./lastGood.ts";
 
 export interface MarketFetchers {
   gt: (chain: string, addrs: string[], opts?: { wait?: boolean }) => Promise<Map<string, LiveMarket>>;
@@ -263,6 +263,100 @@ export async function priceGtOnly(
     if (mine.size) out.priced.set(chunk.chain, mine);
   }
   return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// …AND IT SURVIVES A RESTART
+//
+// ⚠️ EVERYTHING ABOVE LIVES IN ONE PROCESS'S MEMORY, AND THIS BOX IS REDEPLOYED
+// CONSTANTLY. A fresh process knows no DexScreener misses and holds no
+// readings, so after every `npm run deploy` each GT-only token went back to a
+// dash: one cycle to re-learn that DexScreener has nothing, then its turn in a
+// two-requests-a-minute rotation. For a token whose only source is the scarce
+// one, "it prices again a few minutes after each deploy" is the defect being
+// fixed, on a timer.
+//
+// So what this module knows is written down — the memo, and the last reading
+// of each token in it — and read back at boot. It is a CACHE, not a ledger:
+// losing the file costs exactly the old behaviour (re-learn within a cycle or
+// two), so a file that cannot be read is said once and ignored, never fatal.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface GtOnlySaved {
+  v: 1;
+  at: number;
+  tokens: {
+    chain: string;
+    /** Lowercased, as the memo keys it. */
+    addr: string;
+    seenAt: number;
+    triedAt: number;
+    missUntil: number;
+    /** The last reading the board held for it, with when it was taken. */
+    reading?: { at: number; m: LiveMarket };
+  }[];
+}
+
+/** Everything worth keeping across a restart, as plain JSON. */
+export function exportGtOnly(now = Date.now()): GtOnlySaved {
+  const tokens: GtOnlySaved["tokens"] = [];
+  for (const [key, e] of memo) {
+    if (now - e.seenAt > GT_ONLY_TTL_MS) continue; // already expired — not worth a line
+    const i = key.indexOf(":");
+    const chain = key.slice(0, i);
+    const addr = key.slice(i + 1);
+    const hit = lastGoodOf(chain, addr, now);
+    tokens.push({ chain, addr, seenAt: e.seenAt, triedAt: e.triedAt, missUntil: e.missUntil, ...(hit ? { reading: { at: hit.at, m: hit.m } } : {}) });
+  }
+  return { v: 1, at: now, tokens };
+}
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
+/**
+ * Take back what `exportGtOnly` wrote. Returns how many tokens it restored.
+ *
+ * Every rule here is a way a file could put a wrong number on a public board:
+ *
+ *  • ⚠️ A STAMP FROM THE FUTURE IS NOT TRUSTED. Clock skew or a restored
+ *    backup, and there is no way to learn how old the entry really is — an
+ *    entry dated tomorrow would never expire, and a reading dated tomorrow
+ *    would be served as fresh for three hours past the day it claims.
+ *  • A READING PAST ITS TTL IS NOT A READING — and `lastGoodOf` is the ONE
+ *    owner of that, on the way OUT. It is deliberately not re-checked here: a
+ *    second copy of the bound was dead (a mutation run could not kill it), and
+ *    two copies of one TTL is how they come to disagree. The memo entry still
+ *    comes back, so the token is asked about first.
+ *  • MEMORY BEATS THE FILE. A process that has already heard from DexScreener
+ *    or already holds a newer reading knows more than a file written before it
+ *    started.
+ *  • Anything that is not the shape written above is skipped, entry by entry —
+ *    one bad line must not cost the rest.
+ */
+export function importGtOnly(saved: unknown, now = Date.now()): number {
+  const s = saved as Partial<GtOnlySaved> | null;
+  if (!s || s.v !== 1 || !Array.isArray(s.tokens)) return 0;
+  let restored = 0;
+  for (const t of s.tokens) {
+    if (!t || typeof t.chain !== "string" || typeof t.addr !== "string" || !t.chain || !t.addr) continue;
+    if (!finite(t.seenAt) || t.seenAt > now || now - t.seenAt > GT_ONLY_TTL_MS) continue;
+    if (!dsCovers(t.chain)) continue; // the registry moved under the file
+    const key = keyOf(t.chain, t.addr);
+    const cur = memo.get(key);
+    if (!cur || cur.seenAt < t.seenAt)
+      memo.set(key, {
+        seenAt: t.seenAt,
+        // A rotation stamp or a back-off from the future would park the token
+        // at the back of the queue for ever; an untrusted one is "never asked".
+        triedAt: finite(t.triedAt) && t.triedAt <= now ? t.triedAt : 0,
+        missUntil: finite(t.missUntil) && t.missUntil - now <= GT_ONLY_MISS_MS ? t.missUntil : 0,
+      });
+    const r = t.reading;
+    if (r && finite(r.at) && r.at <= now && r.m && finite(r.m.priceUsd) && r.m.priceUsd > 0)
+      rememberGood(t.chain, t.addr, r.m, r.at);
+    restored++;
+  }
+  return restored;
 }
 
 /** Test seam — the memo is process-wide state and must not leak between tests. */

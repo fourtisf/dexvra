@@ -27,6 +27,7 @@ import { type LiveMarket } from "./geckoterminal";
 import { POOLS_TRADE_CHAIN, fetchLaunchMarket } from "./poolstrade";
 import { fetchPonsFallbackMarket, fetchPonsLaunch } from "./pons";
 import { fetchIndexedMarket, gtOnlyTokens, priceGtOnly } from "./indexedMarket";
+import { restoreGtOnly, saveGtOnly } from "./gtOnlyFile";
 import { partitionByFallback } from "./dexscreener";
 import { fillFromLastGood, shouldReport } from "./lastGood";
 import { pickLogo, resolveLogo } from "./tokenLogo";
@@ -216,6 +217,11 @@ async function loadListedTokens(): Promise<BoardToken[]> {
   // landing on DexScreener as designed. Costs the covered chains ~a second of
   // start latency inside a 60s cycle.
   const [gtOnly, covered] = partitionByFallback(Object.entries(byChain));
+  // What the LAST process knew about the tokens only GeckoTerminal carries —
+  // read back once, before the first cycle, so a deploy does not send every
+  // one of them back to a dash while it is re-learnt (gtOnlyFile.ts). Never
+  // throws; after the first call it is an already-settled promise.
+  await restoreGtOnly();
   const gtOnlyResults = await Promise.allSettled(gtOnly.map(fetchOne));
   // ⚠️ THEN THE TOKENS THAT CANNOT RECOVER, on the chains that can. "Has a
   // second source" is a fact about a TOKEN: one DexScreener does not carry (a
@@ -276,6 +282,10 @@ async function loadListedTokens(): Promise<BoardToken[]> {
       );
     if (!live.has(chain) && map.size > 0) live.set(chain, map);
   }
+  // …and written back for the next one. AFTER the fill, so the readings this
+  // cycle took are in it; fire-and-forget, because a board render must never
+  // wait on a disk.
+  void saveGtOnly();
 
   // The listing row behind each board token, so the logo ladder reads the
   // STORED value rather than the one `rowToBoardToken` already filled with the

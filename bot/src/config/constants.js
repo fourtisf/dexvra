@@ -365,6 +365,11 @@ const POST_LOGO_PAUSE_MS = Math.min(15000, Math.max(0, blankOr(env.POST_LOGO_PAU
 // keeps asking on a widening schedule and edits the published channel posts'
 // media the moment the artwork loads. LOGO_REPAIR=0 switches it off.
 const LOGO_REPAIR_ENABLED = !/^(0|false|off|no)$/i.test(String(env.LOGO_REPAIR == null ? "" : env.LOGO_REPAIR).trim());
+// …and the FIGURES get the same: a post that went out reading "Market cap: TBA
+// · Price: TBA" because no source answered inside its window is re-read on the
+// same widening schedule and its caption edited in place the moment one does
+// (services/figuresRepair.js). FIGURES_REPAIR=0 switches it off; blank is ON.
+const FIGURES_REPAIR_ENABLED = !/^(0|false|off|no)$/i.test(String(env.FIGURES_REPAIR == null ? "" : env.FIGURES_REPAIR).trim());
 
 // ── Rate limiting (telegraf-ratelimit) ───────────────────────────────────────
 const RATE_WINDOW = int(env.RATE_WINDOW, 3000);
@@ -570,6 +575,7 @@ module.exports = {
   POST_LOGO_TRIES,
   POST_LOGO_PAUSE_MS,
   LOGO_REPAIR_ENABLED,
+  FIGURES_REPAIR_ENABLED,
   POST_MARKET_PAUSE_MS,
   POST_SNAPSHOT_MAX_AGE_MS,
   RATE_WINDOW,

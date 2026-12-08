@@ -73,6 +73,9 @@ async function viaGramJs(channel, media, p, { replyTo, pin, mediaType }) {
       pin,
     });
     log.info(`[channels] gramjs → ${channel} #${msg.message_id}`);
+    // Recorded so a later caption edit knows which limit applies (1024 on a
+    // media caption, 4096 on a text post) — see `carriesMedia`.
+    msg.hasMedia = !!media;
     return msg;
   } catch (e) {
     log.warn(`[channels] gramjs ${channel} failed (${e.message}) → bot api`);
@@ -281,6 +284,91 @@ async function replaceMedia(channel, msg, media, payload) {
   return { ok: false, why: whys.join("; ") };
 }
 
+/**
+ * Does a message we posted carry media? `true` / `false` / `null` (unknown).
+ *
+ * A post whose banner failed to upload falls back to a TEXT post (sendPhoto /
+ * sendMedia's catch), and the two are edited through different calls with
+ * different limits: a media CAPTION is capped at 1024 and a text post at 4096.
+ * The GramJS path returns a bare `{message_id}`, so it stamps `hasMedia` itself
+ * (`viaGramJs`); a Bot API message says so by carrying the media.
+ */
+function carriesMedia(msg) {
+  if (!msg) return null;
+  if (typeof msg.hasMedia === "boolean") return msg.hasMedia;
+  if (msg.photo || msg.animation || msg.video || msg.document) return true;
+  if (typeof msg.text === "string") return false;
+  return null;
+}
+
+const errText = (e) => (e && (e.errorMessage || e.message || (e.response && e.response.description))) || String(e);
+
+/**
+ * REPLACE the caption of a post that is already out, keeping its media.
+ *
+ * The one caller is services/figuresRepair.js: a listing that went out reading
+ * "Market cap: TBA · Price: TBA" because no source answered inside the post's
+ * window gets its figures the moment one does, IN PLACE — for the reasons
+ * `replaceMedia` states (a second post is a duplicate announcement; a delete
+ * breaks every link the buyer was given).
+ *
+ * `msg` = { message_id, via, media } where `media` is `carriesMedia`'s answer.
+ *   · a media post → the caption, cut exactly where the original was
+ *     (`fitCaption`), because Telegram REFUSES a caption past 1024;
+ *   · a text post (the banner had failed) → the text, whole;
+ *   · unknown → the caption is tried, and a post that turns out to have none
+ *     ("there is no caption in the message to edit") gets its text edited.
+ *
+ * Author first, like every edit here: the account that SENT a message can
+ * always edit it. ⚠️ And that order matters more for a caption than for media:
+ * a Bot API edit of a post the premium account sent drops its custom emoji to
+ * their plain fallback, so the bot is only ever the second try for such a post.
+ * "message is not modified" is the outcome we wanted. Never throws.
+ */
+async function replaceCaption(channel, msg, payload) {
+  if (!tg) throw new Error("channels/post not attached to a bot");
+  const id = msg && msg.message_id;
+  if (!id) return { ok: false, why: "nothing to edit" };
+  const whole = norm(payload);
+  const textOnly = msg.media === false;
+  const p = textOnly ? whole : fitCaption(whole);
+  const editText = () =>
+    tg.editMessageText(channel, id, undefined, whole.text, { ...botApiExtra(whole, false), disable_web_page_preview: true });
+  const viaBot = async () => {
+    if (textOnly) {
+      await editText();
+      return "bot";
+    }
+    try {
+      await tg.editMessageCaption(channel, id, undefined, p.text, botApiExtra(p, true));
+    } catch (e) {
+      if (msg.media === true || !/no caption|there is no (text|media)|not a media/i.test(errText(e))) throw e;
+      await editText();
+    }
+    return "bot";
+  };
+  const viaGram = async () => {
+    // One MTProto call edits a caption and a text alike.
+    if (!p.entities || !gramjs.available()) throw new Error("gramjs unavailable for this payload");
+    await gramjs.editChannelMessage(channel, id, { text: p.text, entities: p.entities });
+    return "gramjs";
+  };
+  const order = msg.via === "gramjs" ? [viaGram, viaBot] : [viaBot, viaGram];
+  const whys = [];
+  for (const attempt of order) {
+    try {
+      const via = await attempt();
+      log.info(`[channels] caption replaced ${channel}/${id} via ${via}`);
+      return { ok: true, via, payload: p };
+    } catch (e) {
+      if (/not modified/i.test(errText(e))) return { ok: true, via: "unchanged", payload: p };
+      whys.push(`${attempt === viaBot ? "bot" : "gramjs"}: ${errText(e)}`);
+    }
+  }
+  log.warn(`[channels] caption replace ${channel}/${id} FAILED — ${whys.join("; ")}`);
+  return { ok: false, why: whys.join("; ") };
+}
+
 // The attached Telegram, for the one caller that needs the instance rather than
 // a send helper: the board refresh runs trendingPoster.runOnce(tg) in this
 // process on behalf of @dexvraadminbot, which has no Telegram of its own that
@@ -295,4 +383,4 @@ async function replaceMedia(channel, msg, media, payload) {
 // REFUSED there (truncating two thirds of a paid broadcast is worse than losing
 // the photo). One owner for the limit, or the two disagree the day Telegram
 // moves it.
-module.exports = { attach, sendText, sendPhoto, sendMedia, replaceMedia, fitCaption, CAPTION_LIMIT, ensurePinned, mirrorToGroup, CHANNELS, GROUP_CHAT, isAttached: () => !!tg, telegram: () => tg };
+module.exports = { attach, sendText, sendPhoto, sendMedia, replaceMedia, replaceCaption, carriesMedia, fitCaption, CAPTION_LIMIT, ensurePinned, mirrorToGroup, CHANNELS, GROUP_CHAT, isAttached: () => !!tg, telegram: () => tg };

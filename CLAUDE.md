@@ -17236,6 +17236,191 @@ knobs with working defaults. ⚠️ This touches `src/` AND `bot/`, so
 changes one figure on deploy, deliberately: a GT-priced row's liquidity now
 reads both sides of its deepest pool, roughly double what it showed.
 
+### "ok bagaimana agar masalah ini tidak terjadi lgi" — three places where only a screenshot would have said so
+
+Asked straight after the fix above. That fix closes the cause, and it was the
+third different cause of one symptom (a whole chain losing the budget race, a
+registry naming a source the code could not reach, a token with no second
+source). In all three the operator was the detector. Three holes were left
+where the next cause would be found the same way:
+
+| hole | now |
+| --- | --- |
+| everything the site knew about GT-only tokens lived in one process's memory, so every deploy put each of them back to a dash for minutes | the memory is kept in `DATA_DIR/gtOnly.json` |
+| a listed token blank on the site while a source prices it paged nobody (`market:check` is a script somebody has to run) | `sitePriceWatch` in the bot pages the ops channel |
+| a post that went out reading TBA stayed TBA for ever | `figuresRepair` re-reads the market and edits the caption in place |
+
+#### 1. The GT-only memory survives a restart — `src/lib/providers/gtOnlyFile.ts`
+
+`indexedMarket.exportGtOnly` / `importGtOnly` are the pure rules, and
+`gtOnlyFile.ts` is the disk half. Per token the file keeps when DexScreener
+last answered nothing for it, its place in the rotation, a GeckoTerminal
+back-off, and the last reading **with the time it was taken**.
+
+- **Restored once per process, before the board's first pass. Saved after every
+  cycle's fill**, fire-and-forget, written to a temp name and renamed.
+- **Measured on the built site** (scratch data, `GT_MAX_RPM=2`): on a first boot
+  `$FID` read `seed 0` for about 70 seconds. After a restart the FIRST request
+  read `live 0.0003815985`, with
+  `[market] gt-only: restored 1 token(s) … from the last run` in the log.
+- ⚠️ **A stamp from the future is not trusted** (the entry, the reading, the
+  rotation turn, the back-off). Clock skew or a restored backup, and there is
+  no way to learn how old it really is.
+- **A reading keeps its real age.** `rememberGood(chain, address, m, at)` takes
+  the time it was taken, and `lastGoodOf` is the ONE owner of the 3h TTL on the
+  way out. A second copy of that bound inside the import was dead (a mutation
+  run could not kill it) and was removed.
+- **Memory beats the file**, entry by entry and reading by reading. A file that
+  is not what we wrote is skipped entry by entry.
+- ⚠️ **An unreadable file is SAID and ignored.** This is a cache, so losing it
+  costs a cycle or two of the old behaviour. It is the opposite of the bot's
+  `everListed` ledger, where "unreadable" must never be read as "empty".
+
+#### 2. The site is watched for the symptom — `bot/src/services/sitePriceWatch.js`
+
+The one state that is always ours, whatever produced it:
+
+    the site shows NO reading for a listed token
+    AND an indexer prices that token right now.
+
+Every 10 minutes the bot reads the running site's `/api/tokens`
+(`DEXVRA_API_BASE`, localhost), takes the rows that are not `live` and were
+listed at least 20 minutes ago, and looks up at most six of them through its
+own cheap read (`market.fetchPrice`, DexScreener first).
+
+- **Transition only, after the grace and a SECOND look.** One reading against
+  one blank cycle is a race. It repeats every 12h while the row stays blank, and
+  a recovery is said once, only for a row somebody was told about.
+- ⚠️ **"Could not ask" is never a verdict.** A site that cannot be read, or a
+  lookup that returned nothing, pages nobody, clears no suspicion and leaves
+  every clock running.
+- ⚠️ **Only a price an INDEXER publishes for a pool of the token's own is
+  evidence** (`evidenceOf`: a price AND a `poolAddress`). The bot can price
+  things the site deliberately does not: a token that is only the quote of
+  other pools, and a curve priced off a launchpad the site has no reader for.
+  Paging on those would be permanently red over a dash that is honest.
+- ⚠️ **A lookup's turn is stamped even when it taught nothing.** The first cut
+  stamped only a lookup that answered, so the rows nobody prices came first on
+  every sweep, took every lookup, and the rest of the board was never reached.
+  A driven test found it.
+- **The whole board on captured figures (`live:false`) is one alert**, after 15
+  minutes, and the per-row watch is skipped while it holds.
+- **The alert names the tokens, the price a source has, and
+  `npm run market:check` with the real chain in it.**
+- Base58 keys are exact; only a `0x` address folds.
+
+#### 3. A post that went out with TBA is repaired — `bot/src/services/figuresRepair.js`
+
+The artwork already had this (`logoRepair`). The figures are the other half of
+the same card. Both paid siblings (`fulfillListing`, `fulfillTrending`) queue a
+job when `postFigures.keyMissingOf(live)` is not empty, which is the one
+question the ops alert also asks. The job carries the caption's own input
+(`coin`, with its tier and its `xUrl`) and each post's channel, message id,
+author and whether it carries media.
+
+- **Re-read on the artwork repair's schedule** (1m, 3m, 10m, 30m, 3h), through
+  the post's own read (`readPostMarket`). ⚠️ With its retries: one bounded
+  attempt is abandoned at the GeckoTerminal slice before the queue releases it,
+  and the answer it leaves is forgotten minutes before the next look, so a
+  single attempt per look would never read a GT-only token.
+- ⚠️ **It fills HOLES and never restates a figure the post published.** A
+  published figure was measured at post time. Two layers hold this (the merge
+  keeps what was published, and only a gained field is copied onto the card).
+  Each alone is behaviour-neutral; the test dies with both removed.
+- **A partial answer is published at once**, and the job stays open for the
+  rest. One order is one report, at the end.
+- ⚠️ **A read that returned nothing never closes a job.** Judged against
+  nothing, a liquidity hole reads as "not ours" (no pool is named). Only a read
+  that ANSWERED may conclude the remaining hole is the token's.
+- **Figures no post would take are not recorded as published**, so a flood wait
+  on the edit is retried on the next look.
+- **The edit is `post.replaceCaption`**, never a second post and never a
+  delete:
+  - a media post's caption, cut at 1024 exactly as the original was;
+  - a post that had fallen back to text has its text edited, whole;
+  - an unknown post is tried as a caption, and falls to the text edit only on
+    "there is no caption". A rights error is reported as itself.
+  - The author is asked first. ⚠️ A Bot API edit of a post the premium account
+    sent drops its custom emoji to their plain fallback.
+  - `post.carriesMedia(msg)` is how a post's kind is known. GramJS returns a
+    bare `{message_id}`, so the send path stamps `hasMedia` itself.
+- ⚠️ **The artwork repair is told** (`logoRepair.recaption`). It re-sends the
+  caption it stored at post time, so an artwork repair landing after this one
+  would have put "TBA" straight back. Two memories: the queue file (a job still
+  queued, across a restart) and an in-memory map (a job that is claimed and
+  mid-fetch when the caption changes).
+- **Claimed before any edit, persisted (`DATA_DIR/figuresRepair.json`), bounded
+  at 50, merged per post kind and token.**
+- **Both outcomes page**: `📊✅ Figures repaired`, naming what was filled and any
+  channel that refused the edit, and `📊❌ Figures repair gave up`, naming what
+  is still missing, the last reason and `npm run post:check` with the real
+  chain and address. The alert at post time says a repair is coming.
+- **What it cannot reach:** the X post, the group forward, and the banner's own
+  stat panel. Only the caption is edited: rebuilding the artwork needs the logo
+  bytes again, and a figures repair that lost the logo would trade one hole for
+  another.
+
+```bash
+node --test --experimental-strip-types src/lib/providers/gtOnlyFile.test.ts                    # 16 tests, no network
+cd bot && node scripts/run-tests.js test/sitePriceWatch.test.js test/figuresRepair.test.js      # 28 + 38 tests, no network
+pm2 logs dexvra     --lines 300 --nostream | grep -F 'gt-only'
+pm2 logs dexvra-bot --lines 300 --nostream | grep -F '[siteprices]'
+pm2 logs dexvra-bot --lines 300 --nostream | grep -F '[figuresRepair]'
+```
+
+A hundred and twenty guarantees are MUTATION-TESTED rather than argued: 23 on
+the persistence, 33 on the watch and 64 on the repair, the caption edit and
+their wiring. Each mutant fails between one and twenty tests.
+
+- **Persistence:** a future stamp trusted (entry, reading, turn, back-off), an
+  expired entry restored or written, the rotation or a legitimate back-off
+  dropped, the file beating memory, the reading not exported, not restored or
+  restored as taken now, one bad entry costing the rest, the file re-read every
+  cycle, an unreadable file silent, a missing one noisy, bad JSON or a failed
+  write throwing, the file written in place, and the board cycle never
+  restoring or never saving.
+- **Watch:** a live or just-listed row counted blank, one look paging, no grace,
+  a page per sweep, no repeat, no recovery (or one for a row nobody was told
+  about), "could not ask" clearing a suspicion, the turn not stamped, lookups
+  unbounded, no rotation, the board outage paging per row or with no grace, a
+  site that cannot be read clearing the state, an unknown board shape read as
+  empty, a quote-only price taken as evidence, base58 case-folded, names
+  uncapped, the alert unescaped, and the service not attached.
+- **Repair:** a published figure restated, a job closed by a read that returned
+  nothing, a partial answer held back, refused edits recorded as published,
+  every post rendered as the listing card, the author or the media flag
+  dropped, the artwork repair never told, the job not claimed first, the
+  schedule never ending or not widening, either outcome unsaid, the caption not
+  cut or a text post cut, any caption error falling to the text edit, the bot
+  asked before the author, and either sibling not queueing.
+
+⚠️ Ten survived their first run. Eight were test gaps: the unreadable file,
+the in-place write, the names cap, the escaping, a blank env at a zero floor,
+the rights error on an unknown post, the GramJS media stamp, and the repair
+line promised over a post whose only loss was its artwork. One was the dead
+TTL re-check, which was removed. One was the two-layer rule above: restating a
+published figure survives with either layer alone and dies with both off.
+
+⚠️ **What this does NOT do.**
+
+- It raises no ceiling. `GECKOTERMINAL_API_KEY` is still the only thing that
+  does.
+- The watch does not cover a curve token priced only off a launchpad the site
+  has no reader for, by design.
+- A post published BEFORE this deploys has no job. The `$FID` post stays as it
+  went out.
+- A repair lands up to 3h45m after the post, so a filled figure is a reading
+  from then, not from the minute of the listing.
+
+**Config a fix depends on:** nothing. It all ships ON and blank means on.
+`SITE_PRICE_WATCH=0` and `FIGURES_REPAIR=0` in `bot/.env` switch the two
+services off. `SITE_PRICE_WATCH_MS`, `SITE_PRICE_GRACE_MS`,
+`SITE_PRICE_REPEAT_MS`, `SITE_PRICE_BATCH` and `SITE_BOARD_GRACE_MS` tune the
+watch. ⚠️ This touches `src/` AND `bot/`, so `npm run deploy` rebuilds the site
+and restarts both bot processes. For an edit to land, the account that POSTED
+the message must still be an admin with posting rights in that channel, as for
+the artwork repair.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

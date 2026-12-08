@@ -16,7 +16,7 @@ const { SITE_URL, DEXVRA_API_BASE, CHANNELS, X_POST_TIMEOUT_MS,
   CLIP_BUDGET_MS,
   MARKET_BUDGET_MS, X_TRENDING_ENABLED,
   POST_MARKET_TRIES, POST_MARKET_PAUSE_MS, POST_SNAPSHOT_MAX_AGE_MS,
-  POST_LOGO_TRIES, POST_LOGO_PAUSE_MS, LOGO_REPAIR_ENABLED } = require("./config/constants");
+  POST_LOGO_TRIES, POST_LOGO_PAUSE_MS, LOGO_REPAIR_ENABLED, FIGURES_REPAIR_ENABLED } = require("./config/constants");
 const figures = require("./marketFigures");
 const { tierAnnounces, tierLabel, listingBadge } = require("./config/packages");
 const { fmtPrice, formatNumber } = require("./helpers/format");
@@ -39,6 +39,7 @@ const tpl = require("./templates");
 const postFigures = require("./postFigures");
 const holes = require("./listingHoles");
 const logoRepair = require("./services/logoRepair");
+const figuresRepair = require("./services/figuresRepair");
 const ponsChain = require("./ponsChain");
 const log = require("./helpers/logger");
 
@@ -877,6 +878,34 @@ function repairPost(channel, msg, media, badge, caption) {
   return { channel, message_id: msg.message_id, via: msg.via || null, media, badge: badge || null, caption };
 }
 
+/** The same post, as the FIGURES repair needs it: which card it is (`tpl`), so
+ *  the caption can be rendered again with the figures in it, and whether it
+ *  carries media — a caption and a text post are edited through different
+ *  calls with different limits (channels/post.replaceCaption). */
+function figuresPost(channel, msg, tpl) {
+  if (!msg || !msg.message_id) return null;
+  return { channel, message_id: msg.message_id, via: msg.via || null, media: post.carriesMedia(msg), tpl };
+}
+
+/**
+ * A post that published a hole the watch calls OURS is queued for repair.
+ *
+ * `postFigures.keyMissingOf` is the ONE question — the alert that just paged
+ * and this queue cannot disagree about which hole is a fault. Never throws and
+ * never awaited past the queue write: the order is already delivered.
+ */
+async function queueFiguresRepair(kind, row, coin, live, why, posts) {
+  try {
+    if (!postFigures.keyMissingOf(live).length) return false;
+    return await figuresRepair.enqueue({
+      kind, chain: row.chain, address: row.address, sym: row.sym || row.symbol, name: row.name, coin, why, posts,
+    });
+  } catch (e) {
+    log.warn(`[fulfil] figures repair for ${row && row.chain}/${row && row.address}: ${e.message}`);
+    return false;
+  }
+}
+
 // ── Listing (Xpress + Listing & Trending) ────────────────────────────────────
 async function fulfillListing(ctx, order) {
   // Where the time goes, phase by phase. "The listing is slow" was
@@ -1055,6 +1084,7 @@ async function fulfillListing(ctx, order) {
     // links. Only the shape $KVR was reported with pages — no website, X or
     // Telegram at all — and only when the chain could not be asked.
     socials: { holes: holes.lacksSocials(input) ? holes.holeNames(input).filter((h) => h !== "logo") : [], unreadWhy: chainUnread },
+    figuresRepair: FIGURES_REPAIR_ENABLED,
   });
   // Kept for the repair below: the same facts the watch just judged.
   const listArt = { wanted: !!(p.logoFileId || input.logoUrl), got: !!logoBuffer, absentWhy: listAbsentWhy };
@@ -1128,6 +1158,15 @@ async function fulfillListing(ctx, order) {
         ],
       });
     }
+    // …AND THE FIGURES. A post that went out reading TBA / — for a reason that
+    // is ours is re-read and its caption edited in place the moment a source
+    // answers (services/figuresRepair.js). `coin` is the caption's own input,
+    // xUrl included, so the card is rendered again exactly as it was sent.
+    await queueFiguresRepair("listing", input, coin, live, marketWhy, [
+      figuresPost(CHANNELS.listing, listingMsg, "listing"),
+      figuresPost(CHANNELS.announce, annMsg, "listing"),
+      figuresPost(CHANNELS.trending, trendingMsg, "trending"),
+    ]);
   } catch (e) {
     log.warn(`[fulfil] listing channel posts: ${e.message}`);
   }
@@ -1212,6 +1251,7 @@ async function fulfillTrending(ctx, order) {
       absentWhy: live && live.logoWhy ? String(live.logoWhy) : null,
       repair: LOGO_REPAIR_ENABLED,
     },
+    figuresRepair: FIGURES_REPAIR_ENABLED,
   });
   const trendArt = { wanted: !!logoUrl, got: !!logoBuffer, absentWhy: live && live.logoWhy ? String(live.logoWhy) : null };
   const coin = coinFrom(row, live);
@@ -1259,6 +1299,12 @@ async function fulfillTrending(ctx, order) {
         ],
       });
     }
+    // The same repair on the sibling's FIGURES — a rule applied to one of two
+    // siblings is a rule half-made, and a trending slot is a purchase too.
+    await queueFiguresRepair("trending", { ...row, chain: p.chain, address: p.address }, coin, live, marketWhy, [
+      figuresPost(CHANNELS.trending, tMsg, "trending"),
+      figuresPost(CHANNELS.announce, aMsg, "trending"),
+    ]);
   } catch (e) {
     log.warn(`[fulfil] trending posts: ${e.message}`);
   }
