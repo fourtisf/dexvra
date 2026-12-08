@@ -1,0 +1,355 @@
+// DEXBOT — poses, expressions and the renderer that turns the shader into
+// images. The shader (dexbot.frag) is the model; this file is everything that
+// can be asked of it.
+//
+// It runs the shader in headless Chromium (WebGL2; SwiftShader is enough, no
+// GPU needed), in tiles so one long draw call never trips the GPU watchdog,
+// then lays the bloom over the result in a 2D canvas.
+//
+// ⚠️ THE LOOK IS A DECISION. Three concepts were shown (a gem, a dragon, this
+// robot), the robot was picked, "buat lebih premium" turned the flat drawing
+// into this 3D model, and of its two finishes MIDNIGHT was chosen. Change the
+// shape, the finish or the palette only with a new approval.
+const fs = require("fs");
+const path = require("path");
+
+const FRAG = () => fs.readFileSync(path.join(__dirname, "dexbot.frag"), "utf8");
+// The marks beside a sticker ("Z", "?") are set in the brand's display face,
+// which the bot already bundles.
+const FONT = path.join(__dirname, "..", "..", "bot", "assets", "fonts", "Sora-800.ttf");
+
+// ── arms ───────────────────────────────────────────────────────────────────
+// shoulder, elbow, wrist, finger direction — in the robot's own frame, where
+// -x is the left of the picture and +z faces the viewer.
+const mirror = (arm) => arm.map(([x, y, z]) => [-x, y, z]);
+const REST_R = [[0.64, 0, 0.02], [1.0, -0.42, 0.12], [1.12, -0.9, 0.22], [0.14, -0.98, 0.1]];
+const LIMP_R = [[0.64, 0, 0.02], [0.92, -0.48, 0.1], [0.98, -0.98, 0.18], [0.05, -1, 0.08]];
+const WAVE_R = [[0.64, 0, 0.02], [1.13, -0.14, 0.14], [1.5, 0.5, 0.3], [0.22, 0.97, 0.05]];
+const UP_R = [[0.64, 0.02, 0.02], [1.16, 0.2, 0.1], [1.47, 0.88, 0.18], [0.28, 0.96, 0.05]];
+const CHEEK_R = [[0.64, 0, 0.02], [1.16, -0.2, 0.3], [1.1, 0.36, 0.6], [-0.12, 0.98, 0.15]];
+const PALM_L = [0.12, 0, 1];
+const PALM_R = [-0.12, 0, 1];
+
+const BASE = {
+  arms: [mirror(WAVE_R), REST_R],
+  palm: [PALM_L, PALM_R],
+  hand: [0, 0],
+  head: [0.1, 0.02, 0.07], // yaw, pitch, roll
+  bodyYaw: -0.2,
+  lean: [0, 0],
+  spread: 0.24,
+  eye: 0, mouth: 0, gaze: [0, 0], screen: 0, alert: 0, glow: 1,
+  beam: [1, 0.45],
+  prop: [0, 0, 0, 0],
+  marks: [], // 2D marks drawn beside the figure on a sticker
+};
+
+// Each pose says only what differs from BASE.
+const POSES = {
+  hello: { label: "Halo", note: "Sapaan / sambutan" },
+  // both arms down: the still the avatar is cut from, not a sticker
+  idle: { label: "Diam", note: "Pose netral", sticker: false, arms: [mirror(REST_R), REST_R] },
+  thumbsup: {
+    label: "Sip", note: "Setuju / berhasil",
+    arms: [mirror(REST_R), [[0.64, 0, 0.02], [1.06, -0.4, 0.22], [1.16, -0.1, 0.58], [-1, 0, 0]]],
+    palm: [PALM_L, [0, 0, 1]], hand: [0, 2],
+    head: [0.04, 0, -0.08], bodyYaw: 0.1, eye: 2, mouth: 1,
+  },
+  lfg: {
+    label: "LFG", note: "Merayakan / pump",
+    arms: [mirror(UP_R), UP_R], spread: 0.32,
+    head: [0, -0.06, 0], bodyYaw: 0, eye: 1, mouth: 1, screen: 2, beam: [1.5, 0.6],
+    marks: [["spark", 0.1, 0.2, 0.05], ["spark", 0.9, 0.16, 0.04], ["spark", 0.86, 0.62, 0.028], ["spark", 0.13, 0.66, 0.03]],
+  },
+  gem: {
+    label: "Gem", note: "Menemukan token bagus",
+    arms: [mirror(WAVE_R), [[0.64, 0, 0.02], [1.06, -0.38, 0.24], [1.24, -0.14, 0.56], [0.42, 0.1, 0.9]]],
+    palm: [PALM_L, [-0.1, 1, 0]],
+    head: [0.26, 0, -0.05], bodyYaw: 0.06, eye: 4, mouth: 4, gaze: [0.02, 0],
+    prop: [1.34, 0.44, 0.7, 0.29],
+    marks: [["spark", 0.93, 0.3, 0.036], ["spark", 0.7, 0.3, 0.024]],
+  },
+  moon: {
+    label: "To the moon", note: "Harga naik",
+    arms: [[[-0.64, 0, 0.02], [-1.02, -0.44, -0.02], [-1.2, -0.92, -0.06], [-0.18, -0.98, 0]],
+           [[0.64, 0.02, 0.02], [1.18, 0.34, 0.1], [1.5, 1.02, 0.16], [0.3, 0.95, 0.05]]],
+    hand: [1, 1], head: [0.06, -0.08, 0.05], bodyYaw: -0.12, lean: [0, -0.3],
+    eye: 1, mouth: 1, screen: 2, beam: [2.4, 1.35],
+    cam: { tgty: 0.40, fov: 2.95, tgtx: 0.16 },
+  },
+  alert: {
+    label: "Awas", note: "Peringatan scam / risiko",
+    arms: [[[-0.64, 0, 0.02], [-1.12, -0.2, 0.4], [-1.1, 0.3, 0.86], [0, 1, 0.06]], REST_R],
+    palm: [[0, 0, 1], PALM_R], hand: [0, 1], spread: 0.2,
+    head: [0, 0.04, 0], bodyYaw: -0.1, eye: 6, mouth: 2, screen: 1, alert: 1,
+  },
+  sad: {
+    label: "Sedih", note: "Rugi / gagal",
+    arms: [mirror(LIMP_R), LIMP_R], head: [0, 0.2, 0.1], bodyYaw: 0.1,
+    eye: 5, mouth: 3, glow: 0.55, beam: [0.5, 0.3],
+  },
+  love: {
+    label: "Suka", note: "Terima kasih / apresiasi",
+    arms: [mirror(CHEEK_R), CHEEK_R], head: [0, 0, 0.07], bodyYaw: 0,
+    eye: 3, mouth: 0,
+    marks: [["heart", 0.12, 0.2, 0.05, -0.3], ["heart", 0.9, 0.24, 0.04, 0.3], ["heart", 0.82, 0.08, 0.026, 0.15]],
+  },
+  sleep: {
+    label: "Tidur", note: "Offline / maintenance",
+    arms: [mirror(LIMP_R), LIMP_R], head: [0, 0.12, 0.16], bodyYaw: 0.08,
+    eye: 7, mouth: 4, glow: 0.5, beam: [0.4, 0.25],
+    marks: [["text", 0.8, 0.2, 0.07, "Z", 0.2], ["text", 0.88, 0.1, 0.05, "Z", 0.2], ["text", 0.94, 0.03, 0.036, "z", 0.2]],
+  },
+  think: {
+    label: "Hmm", note: "Sedang memproses",
+    arms: [mirror(REST_R), [[0.64, 0, 0.02], [0.98, -0.46, 0.5], [0.46, 0.16, 0.9], [-0.45, 0.88, 0.1]]],
+    palm: [PALM_L, [0, 0, 1]], hand: [0, 1],
+    head: [-0.1, -0.04, -0.08], bodyYaw: 0.06, eye: 0, mouth: 5, gaze: [-0.05, 0.06],
+    marks: [["text", 0.14, 0.18, 0.09, "?", -0.2]],
+  },
+};
+
+const pose = (name) => {
+  const p = POSES[name];
+  if (!p) throw new Error(`no such pose: ${name} (have: ${Object.keys(POSES).join(", ")})`);
+  return { ...BASE, ...p, name };
+};
+
+// ── camera ─────────────────────────────────────────────────────────────────
+const CAMS = {
+  hero: { tgtx: 0, tgty: 0.42, fov: 2.85, camx: 0.17, camy: 0.17, dist: 11.5 },
+  body: { tgtx: 0, tgty: 0.66, fov: 2.62, camx: 0.12, camy: 0.12, dist: 11.5 },
+  head: { tgtx: 0, tgty: 1.36, fov: 1.34, camx: 0.17, camy: 0.17, dist: 11.5 },
+  // wider than `head`: the antenna and both ears have to survive a ROUND crop
+  avatar: { tgtx: 0, tgty: 1.36, fov: 1.72, camx: 0.17, camy: 0.14, dist: 11.5 },
+};
+const camera = (c) => {
+  const d = [c.camx, c.camy, 1];
+  const l = Math.hypot(...d);
+  const tgt = [c.tgtx || 0, c.tgty, 0];
+  return { tgt, pos: tgt.map((t, i) => t + (d[i] / l) * c.dist), fov: c.fov / c.dist };
+};
+
+/**
+ * Render a list of jobs in ONE browser (the shader compiles once).
+ * job: { name, pose, w, h, aa, kind: "hero" | "cutout" | "sticker", finish, cam, format, quality, size }
+ * Returns [{ name, buffer }].
+ */
+async function render(jobs, { log = () => {} } = {}) {
+  // required HERE, not at the top: the pose table is read by a test, and a
+  // box without a browser must still be able to load it
+  const { chromium } = require("playwright");
+  // CHROMIUM_PATH: the convention every browser-driven script here follows,
+  // for a box whose installed Chromium is not the one this playwright expects
+  const browser = await chromium.launch({
+    args: ["--ignore-gpu-blocklist"],
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+  });
+  const page = await browser.newPage({ viewport: { width: 400, height: 300 } });
+  page.on("pageerror", (e) => log(`[page] ${e.message}`));
+  const fontB64 = fs.readFileSync(FONT).toString("base64");
+
+  await page.evaluate(async ({ FRAG, fontB64 }) => {
+    const ff = new FontFace("Sora", `url(data:font/ttf;base64,${fontB64})`, { weight: "800" });
+    await ff.load();
+    document.fonts.add(ff);
+
+    const glc = document.createElement("canvas");
+    const gl = glc.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
+    const sh = (type, src) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, "#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+    gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, "a");
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.disable(gl.BLEND);
+    const U = (n) => gl.getUniformLocation(prog, n);
+
+    const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+
+    const pass = async (W, H, mode) => {
+      gl.uniform1i(U("uMode"), mode);
+      const T = 96;
+      for (let y = 0; y < H; y += T) for (let x = 0; x < W; x += T) {
+        gl.scissor(x, y, Math.min(T, W - x), Math.min(T, H - y));
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.finish();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+      const c = canvas(W, H);
+      c.getContext("2d").drawImage(glc, 0, 0);
+      return c;
+    };
+
+    // the little marks a sticker carries beside the figure
+    const drawMarks = (ctx, W, marks, alert) => {
+      for (const m of marks) {
+        const [kind, fx, fy, fs] = m;
+        const x = fx * W, y = fy * W, s = fs * W;
+        ctx.save();
+        ctx.translate(x, y);
+        if (kind === "spark") {
+          ctx.fillStyle = "#EFFFFB";
+          ctx.shadowColor = "#22D3EE"; ctx.shadowBlur = s * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(0, -s); ctx.quadraticCurveTo(0, 0, s, 0); ctx.quadraticCurveTo(0, 0, 0, s);
+          ctx.quadraticCurveTo(0, 0, -s, 0); ctx.quadraticCurveTo(0, 0, 0, -s);
+          ctx.fill();
+        } else if (kind === "heart") {
+          ctx.rotate(m[4] || 0);
+          ctx.fillStyle = "#FF4D8D";
+          ctx.shadowColor = "#FF4D8D"; ctx.shadowBlur = s * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(0, s * 0.9);
+          ctx.bezierCurveTo(-s * 1.5, -s * 0.2, -s * 0.7, -s * 1.2, 0, -s * 0.4);
+          ctx.bezierCurveTo(s * 0.7, -s * 1.2, s * 1.5, -s * 0.2, 0, s * 0.9);
+          ctx.fill();
+        } else if (kind === "text") {
+          ctx.rotate(m[5] || 0);
+          ctx.font = `800 ${s * 1.6}px Sora`;
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          const g = ctx.createLinearGradient(-s, -s, s, s);
+          g.addColorStop(0, "#4BFCA6"); g.addColorStop(1, "#22D3EE");
+          ctx.fillStyle = g;
+          ctx.shadowColor = "#22D3EE"; ctx.shadowBlur = s * 0.4;
+          ctx.fillText(m[4], 0, 0);
+        }
+        ctx.restore();
+      }
+    };
+
+    window.renderJob = async (job) => {
+      const { w: W, h: H, aa, kind, finish, P, cam } = job;
+      glc.width = W; glc.height = H;
+      gl.viewport(0, 0, W, H);
+      gl.uniform2f(U("uRes"), W, H);
+      gl.uniform1i(U("uAA"), aa);
+      gl.uniform3fv(U("uCamPos"), cam.pos);
+      gl.uniform3fv(U("uCamTgt"), cam.tgt);
+      gl.uniform1f(U("uFov"), cam.fov);
+      gl.uniform1i(U("uFinish"), finish);
+      gl.uniform3fv(U("uPose"), P.arms.flat(2));
+      gl.uniform3fv(U("uPalm"), P.palm.flat());
+      gl.uniform1iv(U("uHand"), P.hand);
+      gl.uniform3fv(U("uHeadRot"), P.head);
+      gl.uniform1f(U("uBodyYaw"), P.bodyYaw);
+      gl.uniform2fv(U("uLean"), P.lean);
+      gl.uniform1f(U("uSpread"), P.spread);
+      gl.uniform1i(U("uEye"), P.eye);
+      gl.uniform1i(U("uMouth"), P.mouth);
+      gl.uniform2fv(U("uGaze"), P.gaze);
+      gl.uniform1i(U("uScreen"), P.screen);
+      gl.uniform1i(U("uAlert"), P.alert);
+      gl.uniform1f(U("uGlow"), P.glow);
+      gl.uniform2fv(U("uBeam"), kind === "sticker" && !job.keepBeam ? [P.beam[0] * 0.55, P.beam[1]] : P.beam);
+      gl.uniform4fv(U("uProp"), P.prop);
+
+      const hero = kind === "hero";
+      const beauty = await pass(W, H, hero ? 0 : 2);
+      const emis = await pass(W, H, hero ? 1 : 3);
+      const out = canvas(W, H);
+      const ctx = out.getContext("2d");
+      ctx.drawImage(beauty, 0, 0);
+      ctx.globalCompositeOperation = "lighter";
+      const k = kind === "sticker" ? 0.7 : 1;
+      for (const [blur, alpha] of [[W * 0.003, 0.34], [W * 0.01, 0.24], [W * 0.03, 0.17 * k], [W * 0.075, 0.1 * k]]) {
+        ctx.filter = `blur(${blur}px)`;
+        ctx.globalAlpha = alpha;
+        ctx.drawImage(emis, 0, 0);
+      }
+      ctx.filter = "none"; ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+      if (hero) {
+        ctx.globalCompositeOperation = "multiply";
+        const g = ctx.createRadialGradient(W / 2, H * 0.48, W * 0.3, W / 2, H * 0.5, W * 0.8);
+        g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#5a6474");
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = "source-over";
+      }
+      let final = out;
+
+      if (kind === "cutout" && job.marks) drawMarks(ctx, W, P.marks, P.alert);
+
+      if (kind === "sticker") {
+        // A sticker sits on whatever colour the chat happens to be, and this
+        // robot is dark: without a light outline it vanishes on a dark theme.
+        const solid = canvas(W, H);
+        const sx = solid.getContext("2d");
+        sx.drawImage(beauty, 0, 0);
+        drawMarks(sx, W, P.marks, P.alert);
+        drawMarks(ctx, W, P.marks, P.alert);
+        const id = sx.getImageData(0, 0, W, H);
+        const d = id.data;
+        for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] > 120 ? 255 : 0; d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = a; }
+        sx.putImageData(id, 0, 0);
+        const grown = canvas(W, H);
+        const gx = grown.getContext("2d");
+        const r = W * (job.stroke || 0.017);
+        for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; gx.drawImage(solid, Math.cos(a) * r, Math.sin(a) * r); }
+        gx.drawImage(solid, 0, 0);
+        ctx.globalCompositeOperation = "destination-in";
+        ctx.drawImage(grown, 0, 0);
+        ctx.globalCompositeOperation = "destination-over";
+        ctx.drawImage(grown, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+      }
+
+      if (kind === "avatar") {
+        // the head on the brand's dark ground, safe for a round crop
+        const av = canvas(W, H);
+        const ax = av.getContext("2d");
+        const g = ax.createRadialGradient(W / 2, H * 0.42, 0, W / 2, H / 2, W * 0.75);
+        g.addColorStop(0, "#163457"); g.addColorStop(0.55, "#0B1626"); g.addColorStop(1, "#070B12");
+        ax.fillStyle = g; ax.fillRect(0, 0, W, H);
+        const halo = ax.createRadialGradient(W / 2, H * 0.47, 0, W / 2, H * 0.47, W * 0.46);
+        halo.addColorStop(0, "rgba(34,211,238,.20)"); halo.addColorStop(1, "rgba(34,211,238,0)");
+        ax.fillStyle = halo; ax.fillRect(0, 0, W, H);
+        // full bleed: the body runs off the bottom edge instead of ending in mid-air
+        ax.drawImage(out, 0, 0);
+        final = av;
+      }
+
+      if (job.size && job.size !== W) {
+        const sc = canvas(job.size, Math.round((job.size * H) / W));
+        const cx = sc.getContext("2d");
+        cx.imageSmoothingQuality = "high";
+        cx.drawImage(final, 0, 0, sc.width, sc.height);
+        final = sc;
+      }
+      return final.toDataURL(job.format || "image/png", job.quality);
+    };
+  }, { FRAG: FRAG(), fontB64 });
+
+  const results = [];
+  for (const job of jobs) {
+    const t0 = Date.now();
+    const P = pose(job.pose || "hello");
+    const base = CAMS[job.camera || (job.kind === "hero" ? "hero" : "body")];
+    const cam = camera({ ...base, ...(job.camera ? {} : P.cam || {}), ...(job.cam || {}) });
+    const dataUrl = await page.evaluate((j) => window.renderJob(j), {
+      w: job.w, h: job.h || job.w, aa: job.aa || 1, kind: job.kind || "cutout", finish: job.finish ?? 1,
+      P, cam, format: job.format, quality: job.quality, size: job.size, marks: job.marks, stroke: job.stroke, keepBeam: P.name === "moon",
+    });
+    results.push({ name: job.name, buffer: Buffer.from(dataUrl.split(",")[1], "base64") });
+    log(`${job.name}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  }
+  await browser.close();
+  return results;
+}
+
+/** The poses that are stickers, in the order the pack lists them. */
+const stickerPoses = () => Object.keys(POSES).filter((n) => POSES[n].sticker !== false);
+
+module.exports = { POSES, BASE, CAMS, pose, render, stickerPoses };

@@ -17,6 +17,8 @@
     "start": "next start",
     "lint": "next lint",
     "gen:icons": "node scripts/gen-brand-assets.mjs",
+    "comment_mascot": "Dexbot, the mascot, is a 3D model in a shader (scripts/mascot/dexbot.frag) and a pose table beside it. This renders the whole pack into public/brand/mascot from that ONE source — the poster, the cut-out, the avatar, a Telegram-ready sticker per pose — so no two of them can drift into slightly different robots. Needs a Chromium (CHROMIUM_PATH, as for the other browser-driven scripts); --draft renders small and fast, to LOOK at a change.",
+    "mascot:render": "node scripts/mascot/render-pack.js",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "comment_test_pons": "The Pons v2 provider reads contracts, not an HTTP API, so its tests drive a FAKE JSON-RPC node: keccak/ABI vectors, bonding-curve and Uniswap V4 price math, the rolling log window and the announce-once guarantee. No network, no box required.",
     "test:pons": "node --experimental-strip-types --no-warnings scripts/test-pons.mjs",

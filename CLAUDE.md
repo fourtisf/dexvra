@@ -17686,6 +17686,89 @@ was 30 seconds ahead, inside the quiet threshold either way.
 the one new knob. `src/` and a root script only, so `npm run deploy` rebuilds
 the web app and restarts `dexvra`; the bots are untouched.
 
+## "buatkan maskot khusus untuk dexvra" — Dexbot, the Midnight robot
+
+Dexvra has a mascot: **Dexbot**, a small hovering robot with the Dexvra mark on
+its chest. It took three rounds, and each answer is a decision:
+
+| ask | shown | verdict |
+| --- | --- | --- |
+| "buatkan maskot khusus untuk dexvra" | three flat concepts: A a gem with a face, B a baby dragon holding a gem, C a robot | **C**: "dexbot bagus" |
+| "buat lebih premium" | the robot rebuilt as a real 3D model, in two finishes: Pearl (white) and Midnight (black) | **Midnight**: "prefer ke b midnight" |
+
+⚠️ **The look is a decision.** Change the shape, the finish or the palette only
+with a new approval. The gem and the dragon were seen and not chosen.
+
+**What it is.** A signed-distance field marched per pixel in a fragment shader
+(`scripts/mascot/dexbot.frag`), run in headless Chromium (WebGL2; SwiftShader is
+enough, no GPU). `scripts/mascot/dexbot.js` holds the pose table and the
+renderer; `scripts/mascot/render-pack.js` writes the pack.
+
+- **One model, one pose table, one pack.** The poster, the cut-out, the avatar
+  and every sticker are rendered from the same source, so no two of them can
+  drift into slightly different robots. A pose says only what differs from
+  `BASE`: the arms (shoulder, elbow, wrist, finger direction), the hands (open,
+  fist, thumb up), the head, the eyes, the mouth, the chest screen, the mood.
+- **Its lights are the brand gradient** (mint to cyan, the mark's own colours):
+  eyes, smile, the strips on the body, the rings on the ears and neck, the
+  thruster. The chest screen shows the mark traced from `Logo.tsx`. `alert`
+  turns every light red and the screen into a warning sign.
+- **The pack** (`public/brand/mascot/`, listed in `manifest.json`):
+
+| file | what |
+| --- | --- |
+| `dexbot-hero.jpg` | the poster, 1400x1750, on the dark stage |
+| `dexbot.png` | the whole figure, transparent, 1400px |
+| `dexbot-avatar.png` | the head on the brand ground, 640px, safe for a round crop |
+| `stickers/dexbot-<pose>.png` | 512px with a light outline: what Telegram takes as a static sticker |
+| `poses/dexbot-<pose>.webp` | 1024px transparent, no outline, for the site and banners |
+
+  Ten poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep, think.
+
+Rules that came out of looking at the renders:
+
+- ⚠️ **A sticker carries a light outline, because this robot is dark.** A sticker
+  sits on whatever colour the chat is, and without the outline a Midnight robot
+  disappears on a dark theme. The glow is clipped to the outline.
+- ⚠️ **The floor mirrors the robot only faintly.** It hovers, so its reflection
+  is detached from it, and a bright detached reflection read as a second object
+  lying on the floor.
+- ⚠️ **The gem it HOLDS is lit by the studio, not by its own glow.** It is about
+  ten times the antenna gem's size on screen, and the same glow burnt it to a
+  white shape.
+- **`dexbot.js` requires the browser inside `render()`, not at the top**, so the
+  pose table loads where no browser is installed (the test reads it).
+- **`CHROMIUM_PATH`** points the renderer at an installed Chromium, the
+  convention the other browser-driven scripts follow.
+- A mode number the shader does not implement does not throw. The eye falls
+  through to its last branch and renders wrong, so the test checks every pose
+  against the shader's own ladders.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render              # the whole pack, a few minutes
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --draft   # small and fast, to LOOK at a change
+node --test --experimental-strip-types src/lib/mascotPack.test.ts          # 7 tests, no browser, no network
+```
+
+The test asserts that the manifest lists exactly the table's sticker poses, that
+every sticker is a 512px PNG with alpha under Telegram's 512 KB limit, that no
+file is left over from a removed pose, that every pose asks only for modes the
+shader has, and that an unspecified render is the Midnight one.
+
+Seven guarantees are MUTATION-TESTED: a pose added and never rendered, a mode
+the shader lacks, the default finish back to Pearl, the avatar's still turned
+into a sticker, a sticker missing, a leftover file, and a sticker of the wrong
+size. Each fails a test.
+
+⚠️ **What this does NOT do.** Nothing on the site or in the bots uses the mascot
+yet: these are assets and the tool that makes them. Setting a bot's profile
+picture and uploading a sticker set are done by hand in @BotFather and
+@Stickers.
+
+**Config a fix depends on:** nothing. ⚠️ `public/` and `scripts/` are "anything
+else" to the deploy scope, so the deploy that carries this rebuilds the web app
+once; no bot is restarted.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`
