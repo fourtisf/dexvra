@@ -23,7 +23,12 @@ import path from "node:path";
 const REPO = path.resolve(import.meta.dirname, "..", "..");
 const SCRIPT = fs.readFileSync(path.join(REPO, "scripts", "deploy.sh"), "utf8");
 
-type World = { dir: string; stub: string; run: (...args: string[]) => { out: string; code: number } };
+type World = {
+  dir: string; stub: string;
+  /** Extra environment for the next run (an operator's shell, a hand-over). */
+  env: Record<string, string>;
+  run: (...args: string[]) => { out: string; code: number };
+};
 
 /** The first hex run on the reported page — a webpack chunk name, not a commit. */
 const PAGE_CHUNK = "a37b60cbb7983921";
@@ -105,21 +110,28 @@ echo "npm $* (cwd=\${PWD##*/})" >> "${stub}/calls"
 exit 0
 `, { mode: 0o755 });
 
-  // curl is URL-AWARE, because the two things the web app serves are different
-  // facts: /api/tokens carries the build stamp; the PAGE carries none, and is
-  // full of chunk names that are hex and are not commits.
+  // curl is URL-AWARE, because the things the web app serves are different
+  // facts: /api/version is the commit the process booted on and answers at once;
+  // /api/tokens carries the same stamp behind the market read; the PAGE carries
+  // none, and is full of chunk names that are hex and are not commits.
   //
   // $S/apicold models a process that has just restarted: its first N reads of
   // /api/tokens do not come back inside the caller's deadline (the cold board
   // wait), exactly as on the box. Exit 28 is curl's own code for a timeout.
+  //
+  // $S/nobuildroute models a web app on a build OLDER than /api/version: the
+  // route is a 404, which \`curl -f\` reports as exit 22 with no body.
   fs.writeFileSync(path.join(stub, "curl"), `#!/usr/bin/env bash
 S="${stub}"
-echo "curl" >> "$S/calls"
 url=""; quiet=0
 for a in "$@"; do case "$a" in http*) url="$a" ;; -o) quiet=1 ;; esac; done
+echo "curl $url" >> "$S/calls"
 # \`-o /dev/null\` is the "does it answer at all" probe: no body reaches stdout.
 if [ "$quiet" = "1" ]; then echo "                   HTTP 200"; exit 0; fi
 case "$url" in
+  */api/version)
+    [ -f "$S/nobuildroute" ] && exit 22
+    printf '{"ok":true,"build":"%s","bootedAt":%s}' "$(cat "$S/websha" 2>/dev/null || cat "$S/newsha")" "$(date +%s%3N)" ;;
   */api/tokens)
     n="$(cat "$S/apicold" 2>/dev/null || echo 0)"
     if [ "$n" -gt 0 ]; then echo $((n - 1)) > "$S/apicold"; exit 28; fi
@@ -130,21 +142,25 @@ esac
 exit 0
 `, { mode: 0o755 });
 
+  const env: Record<string, string> = {};
   const run = (...args: string[]) => {
     try {
       const out = execFileSync("bash", ["scripts/deploy.sh", ...args], {
         cwd: dir, encoding: "utf8",
         // The web-stamp wait is 60s on the box; a test that drives a web app
         // which NEVER serves its stamp must not sit through it.
-        env: { DEPLOY_WEB_WAIT_S: "5", ...process.env, PATH: `${stub}:${process.env.PATH}` },
+        env: { DEPLOY_WEB_WAIT_S: "5", ...process.env, ...env, PATH: `${stub}:${process.env.PATH}` },
         stdio: ["ignore", "pipe", "pipe"],
+        // A script that hands over to itself for ever must FAIL a test, not
+        // hang the suite — no healthy run here takes a tenth of this.
+        timeout: 120_000,
       });
       return { out, code: 0 };
     } catch (e: any) {
       return { out: String(e?.stdout ?? "") + String(e?.stderr ?? ""), code: e?.status ?? 1 };
     }
   };
-  return { dir, stub, run };
+  return { dir, stub, env, run };
 }
 
 /** Commit files upstream so the box has something to fast-forward to. */
@@ -499,7 +515,9 @@ test("npm ci is not run for a package this deploy does not touch", () => {
 test("⚠️ THE REPORTED STATE: a web app still cold after its restart is WAITED for, not read off the page", () => {
   const w = world();
   const head = push(w, ["src.txt"]);
-  // The first two reads of /api/tokens do not come back in time.
+  // A build older than /api/version, so the stamp can only come from /api/tokens
+  // — and its first two reads do not come back in time.
+  fs.writeFileSync(path.join(w.stub, "nobuildroute"), "");
   fs.writeFileSync(path.join(w.stub, "apicold"), "2");
   const r = w.run();
   assert.equal(r.code, 0, r.out);
@@ -514,6 +532,7 @@ test("⚠️ a web app that never serves its stamp is UNREADABLE — never a hex
   // facts. The page has no stamp to give, so it is never asked for one.
   const w = world();
   push(w, ["src.txt"]);
+  fs.writeFileSync(path.join(w.stub, "nobuildroute"), "");
   fs.writeFileSync(path.join(w.stub, "apicold"), "999");
   const r = w.run();
   assert.match(r.out, /stamp unreadable/);
@@ -558,4 +577,151 @@ test("⚠️ the stamp read is given LONGER than the cold board wait it races", 
   for (const m of code.matchAll(/curl[^\n|]*http:\/\/127\.0\.0\.1:3005\/(?!api\/)[^\n]*/g)) {
     assert.ok(/-o \/dev\/null/.test(m[0]), `the page is read for content: ${m[0].trim()}`);
   }
+});
+
+// ── /api/version: the stamp no longer waits on the market ─────────────────────
+//
+// Giving /api/tokens twenty seconds out-waits the cold board; it does not stop
+// the deploy's one question — "which commit are you?" — from being queued
+// behind a market read. /api/version answers from the stamp taken at boot.
+
+test("⚠️ the web app's commit is read from /api/version — a cold board no longer matters", () => {
+  const w = world();
+  const head = push(w, ["src.txt"]);
+  // /api/tokens NEVER comes back in time. Before /api/version that was an
+  // unreadable stamp and a second run; now it is not even asked.
+  fs.writeFileSync(path.join(w.stub, "apicold"), "999");
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(webVerdict(r.out).includes(head), `the boot stamp was not read: "${webVerdict(r.out)}"`);
+  assert.match(r.out, /every process is on the commit it should be/);
+  assert.ok(!/api\/tokens/.test(calls(w)), "the market route was asked although /api/version had answered:\n" + calls(w));
+});
+
+test("…and it is asked BEFORE /api/tokens, by the one reader both steps use", () => {
+  const code = SCRIPT.replace(/^\s*#.*$/gm, "");
+  const build = code.indexOf("http://127.0.0.1:3005/api/version");
+  const tokens = code.indexOf("http://127.0.0.1:3005/api/tokens");
+  assert.ok(build > 0 && tokens > build, "the instant stamp must be the first thing asked");
+  // ONE reader: a second curl of either route is a second idea of the stamp.
+  assert.equal((code.match(/3005\/api\/version/g) ?? []).length, 1);
+  assert.equal((code.match(/3005\/api\/tokens/g) ?? []).length, 1);
+  assert.ok((code.match(/\$\(web_stamp\)/g) ?? []).length >= 2, "step 2c and step 7 must both read through web_stamp");
+});
+
+test("a web app on a build older than /api/version is still read — from /api/tokens", () => {
+  const w = world();
+  const head = push(w, ["src.txt"]);
+  fs.writeFileSync(path.join(w.stub, "nobuildroute"), "");
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(webVerdict(r.out).includes(head), webVerdict(r.out));
+  assert.match(calls(w), /api\/tokens/, "the fallback was never asked");
+});
+
+// ── the script hands over to the copy its own pull brought ──────────────────
+//
+// 2e83241 fixed the false "the restart did not take" — and the deploy that
+// PULLED 2e83241 was still verified by the old copy, because bash keeps
+// executing the file it opened. The operator had to be told to `git pull`
+// first, by hand.
+
+/** Put `boxScript` on the box and `newScript` (+ files) one commit upstream. */
+function scriptUpdate(w: World, boxScript: string, newScript: string, files: string[] = []) {
+  const file = path.join(w.dir, "scripts", "deploy.sh");
+  fs.writeFileSync(file, boxScript);
+  sh(w.dir, `git add -A && git commit -qm "the copy the box runs" && git push -q origin main`);
+  const box = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  fs.writeFileSync(file, newScript);
+  for (const f of files) {
+    const abs = path.join(w.dir, f);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.appendFileSync(abs, "x\n");
+  }
+  sh(w.dir, `git add -A && git commit -qm "a fix to the deploy script" && git push -q origin main`);
+  const head = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  sh(w.dir, `git reset -q --hard HEAD~1`);
+  fs.writeFileSync(path.join(w.stub, "newsha"), head);
+  // The bots' logs keep the harness default — a stamp that names no commit —
+  // ON PURPOSE. Step 2c cannot decide anything from it, so the only thing that
+  // can give the copy taking over its scope is the starting commit it is
+  // handed. With readable stamps, 2c would restart what is behind by itself
+  // and these tests could not tell a hand-over that carries the scope from one
+  // that drops it.
+  return { box, head };
+}
+
+/** A copy whose VERIFY step is the broken one: it must never get that far. */
+const OLD_COPY = SCRIPT.replace('step "Verifying"', 'die "the OLD copy of deploy.sh verified this deploy"');
+
+test("⚠️ THE REPORTED STATE: a fix to deploy.sh is used by the deploy that carries it", () => {
+  assert.notEqual(OLD_COPY, SCRIPT, "the fixture did not change the script — this test would prove nothing");
+  const w = world();
+  const { box, head } = scriptUpdate(w, OLD_COPY, SCRIPT, ["tradebot/x.js"]);
+  const r = w.run();
+  assert.ok(!/OLD copy of deploy\.sh verified/.test(r.out), "the deploy was verified by the copy it had just replaced:\n" + r.out);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /run by the new copy/);
+  assert.match(r.out, new RegExp(`continuing the deploy that started at ${box}`));
+  assert.match(r.out, /every process is on the commit it should be/);
+  assert.ok(webVerdict(r.out).includes(head), webVerdict(r.out));
+});
+
+test("⚠️ …and the copy that takes over still deploys the WHOLE pull", () => {
+  // The new copy starts at the top and finds nothing left to pull. Without the
+  // starting commit handed over, its scope would be "nothing changed" — and
+  // the tradebot file this pull brought would never be restarted onto.
+  const w = world();
+  scriptUpdate(w, OLD_COPY, SCRIPT, ["tradebot/x.js"]);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const c = calls(w);
+  assert.ok(/pm2 restart dexvra-tradebot/.test(c), "the pull's tradebot change was dropped by the hand-over:\n" + c);
+  assert.ok(/npm ci .*cwd=tradebot/.test(c), "…and its dependencies were not installed");
+  assert.ok(!/nothing new to pull/.test(r.out), r.out);
+});
+
+test("the hand-over happens ONCE, and options survive it", () => {
+  const w = world();
+  scriptUpdate(w, OLD_COPY, SCRIPT);
+  const r = w.run("--with-bots");
+  assert.equal(r.code, 0, r.out);
+  const starts = (r.out.match(/▸ Checking the working tree/g) ?? []).length;
+  assert.equal(starts, 2, `the old copy and the new one each start once — saw ${starts}`);
+  assert.ok(/pm2 restart ecosystem/.test(calls(w)), "--with-bots was lost across the hand-over");
+});
+
+test("a pull that does not touch deploy.sh does not hand over", () => {
+  const w = world();
+  push(w, ["src.txt"]);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!/run by the new copy/.test(r.out));
+  assert.equal((r.out.match(/▸ Checking the working tree/g) ?? []).length, 1);
+});
+
+test("a starting commit that is not this checkout's history is ignored", () => {
+  // DEXVRA_DEPLOY_FROM is how one copy tells the next where the deploy began.
+  // Left behind in an operator's shell, or naming a commit this checkout does
+  // not have, it must change nothing.
+  const w = world();
+  fs.writeFileSync(path.join(w.stub, "newsha"), sh(w.dir, `git rev-parse --short HEAD`).trim());
+  w.env.DEXVRA_DEPLOY_FROM = "deadbeefdeadbeef";
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /nothing new to pull/);
+  assert.ok(!/pm2 restart/.test(calls(w)));
+});
+
+test("⚠️ …and one that is AHEAD of the checkout cannot swallow the pull", () => {
+  // A real commit, but not an ancestor: the upstream head this very run is
+  // about to pull. Believed, the deploy would start and end on the same commit
+  // — "nothing new to pull" — and restart nothing over a real change.
+  const w = world();
+  const head = push(w, ["tradebot/x.js"]);
+  w.env.DEXVRA_DEPLOY_FROM = head;
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(/pm2 restart dexvra-tradebot/.test(calls(w)), "the pull was swallowed by a starting commit from the future:\n" + r.out);
+  assert.ok(!/nothing new to pull/.test(r.out));
 });

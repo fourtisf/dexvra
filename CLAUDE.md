@@ -244,8 +244,8 @@ else", and the operator was told to re-run with `--all`.
 - The test's `curl` stub tells the API from the page now. It answered the same
   JSON for every URL, so the page fallback could never run in a test.
 - ⚠️ `deploy.sh` is replaced by the pull while it runs, and bash goes on running
-  the copy it opened. The deploy that first carries a fix to this script is
-  still verified by the OLD script.
+  the copy it opened. So the deploy that carried THIS fix was still verified by
+  the old logic. The section below ends that.
 
 **And the cold start itself got shorter** (`gt.ts` `slotFreesAt`). The board's
 first cycle runs the passes that QUEUE for a GeckoTerminal slot before
@@ -274,6 +274,90 @@ four tests.
 ```bash
 node --test --experimental-strip-types src/lib/deployScript.test.ts   # 27 tests, no network
 pm2 logs dexvra --lines 300 --nostream | grep -F '[boot] board warm'   # how long the cold board took
+```
+
+#### "bagaimana agar ini tidak terjadi lgi" — the stamp still waited on the market, and the fix needed a pull typed by hand
+
+Asked over the false red above. `2e83241` made the read out-wait the race. Two
+things were left, and either could print the same red again:
+
+1. **"Which commit are you?" was still queued behind a market read.** The only
+   place the web app answered it was `/api/tokens`, whose first answer after a
+   restart waits up to `COLD_WAIT_MS` for the board. Twenty seconds out-waits
+   that; it does not remove the dependency.
+2. **A fix to `deploy.sh` was not used by the deploy that carried it.** The
+   deploy of `2e83241` was itself verified by the old logic, and the operator
+   had to be told to type `git pull` first.
+
+**`/api/version` answers from a stamp taken at boot** (`src/lib/bootStamp.ts`,
+recorded by `instrumentation.ts`, served by `src/app/api/version/route.ts`).
+
+- The route imports nothing that can wait: no provider, no cache, no store.
+- **Measured** on the built site with every upstream made slow: `/api/version`
+  answered 0.57s after the process was spawned, and `/api/tokens` 8.57s after
+  (`[boot] board warm in 8083ms`). That 8.5s is the race the old 8s read lost.
+- ⚠️ **Taken at boot, never inlined into the route.** Next loads a route's code
+  from disk on first request. A route only the deploy calls is first loaded
+  AFTER `next build` replaced the files, so an OLD process would answer with the
+  NEW commit: a green tick over a restart that did not take. With no boot stamp
+  the route answers `build: null`, and the deploy uses its fallback.
+- **On `globalThis`**: the hook and the route are different bundles, and a
+  module-level variable is one copy per bundle.
+- ⚠️ **Its first name was `/api/build`, and `.gitignore` carries `build/`.**
+  That pattern swallows any directory of that name, so the route existed on the
+  dev box, passed every test, answered on the built site, and would never have
+  been committed. The deploy would have fallen back to `/api/tokens` for ever
+  with nothing saying the fix had not arrived. `git status` not listing the new
+  file is what said so. A test asks `git check-ignore` about the route now.
+- **`web_stamp` in `deploy.sh` is the ONE reader**, for step 2c and step 7. It
+  asks `/api/version` first, then the `build` field of `/api/tokens`. A build
+  older than the route answers 404 there, which reads as nothing.
+
+**The script hands over to the copy its own pull brought** (step 2a).
+
+- When the pull changed `scripts/deploy.sh`, the rest of the deploy is run by
+  the NEW copy, from the top (`exec`). Every step before it is safe to repeat:
+  a clean-tree check, a fetch, a fast-forward that is now a no-op.
+- ⚠️ **`DEXVRA_DEPLOY_FROM` carries the commit the deploy started at.** Without
+  it the new copy finds nothing left to pull, and a process whose stamp cannot
+  be read is never restarted onto the pull. It is believed only when it names
+  an ancestor of HEAD: a value left in a shell, or a commit AHEAD of the
+  checkout, changes nothing.
+- **Compared against `HERE`** (where this copy found the checkout), not
+  `BEFORE`. The copy that takes over finds `HERE` equal to `AFTER` and does not
+  hand over again. Compared against `BEFORE` it would loop for ever.
+- Options (`--all`, `--with-bots`) survive the hand-over.
+- ⚠️ **The deploy that first carries THIS change is still run by the copy
+  already on the box.** It is the last one that needs the pull typed first:
+
+```bash
+cd /opt/dexvra && git pull --ff-only && npm run deploy
+```
+
+Seventeen guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and two tests:
+
+- **the hand-over:** no hand-over at all, the starting commit not handed over,
+  options dropped, the comparison made against `BEFORE` (it loops, and the
+  test's own timeout is what fails it), a hand-over on every pull, any
+  `DEXVRA_DEPLOY_FROM` believed, a commit ahead of the checkout believed;
+- **the reader:** `/api/version` never asked, no fallback to `/api/tokens`, step 7
+  reading the stamp its own way again;
+- **the stamp:** every record winning, one stamp per bundle, the route answering
+  with its own inlined commit, the route importing a provider, the route
+  prerendered, the hook never recording, the hook recording after the banners.
+
+⚠️ One SURVIVED, and the script says so beside it: the `|| true` on the stamp
+pipeline. Both callers read through `$(web_stamp)`, and bash clears `set -e`
+inside a command substitution, so it changes no outcome today.
+
+⚠️ The hand-over tests leave the bots' stamps UNREADABLE on purpose. With
+readable stamps step 2c restarts what is behind by itself, and a hand-over that
+drops the starting commit passes every assertion.
+
+```bash
+node --test --experimental-strip-types src/lib/deployScript.test.ts src/lib/bootStamp.test.ts   # 44 tests, no network
+curl -s http://127.0.0.1:3005/api/version    # the commit the web app booted on, and when
 ```
 
 ⚠️ **`bash -n` proves syntax and every defect this repo has had in a script was a

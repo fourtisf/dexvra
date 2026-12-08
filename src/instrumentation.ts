@@ -24,6 +24,11 @@ export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   try {
     console.log(`[boot] build ${process.env.NEXT_PUBLIC_BUILD || "unknown"} · node ${process.version} · pid ${process.pid}`);
+    // FIRST, before anything that can fail or wait: /api/version answers the
+    // deploy from this, and a stamp recorded after the banners would be lost
+    // with them (lib/bootStamp.ts).
+    const { markBoot } = await import("./lib/bootStamp");
+    markBoot(process.env.NEXT_PUBLIC_BUILD || "unknown");
     const { gtBanner } = await import("./lib/providers/gt");
     gtBanner();
     const { chartSourceBanner } = await import("./lib/ohlcv");

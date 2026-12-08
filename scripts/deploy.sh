@@ -53,14 +53,49 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-BEFORE="$(git rev-parse --short HEAD)"
-echo "on $BRANCH at $BEFORE"
+# HERE is where THIS copy of the script found the checkout; BEFORE is where the
+# DEPLOY started. They differ only when an earlier copy handed over to this one
+# (step 2a), and the scope below must still be the whole pull.
+HERE="$(git rev-parse --short HEAD)"
+BEFORE="$HERE"
+if [ -n "${DEXVRA_DEPLOY_FROM:-}" ] \
+   && git cat-file -e "${DEXVRA_DEPLOY_FROM}^{commit}" 2>/dev/null \
+   && git merge-base --is-ancestor "$DEXVRA_DEPLOY_FROM" HEAD 2>/dev/null; then
+  BEFORE="$(git rev-parse --short "$DEXVRA_DEPLOY_FROM")"
+fi
+if [ "$BEFORE" = "$HERE" ]; then
+  echo "on $BRANCH at $HERE"
+else
+  echo "on $BRANCH at $HERE — continuing the deploy that started at $BEFORE"
+fi
 
 # ── 2. Fast-forward only ──────────────────────────────────────────────────
 step "Fetching origin/$BRANCH"
 git fetch origin "$BRANCH"
 git merge --ff-only "origin/$BRANCH" || die "cannot fast-forward — the box has commits origin does not; resolve by hand"
 AFTER="$(git rev-parse --short HEAD)"
+
+# ── 2a. Hand over to the script this pull brought ─────────────────────────
+# ⚠️ THE PULL REPLACES THIS FILE WHILE IT RUNS, and bash goes on executing the
+# copy it opened. So a fix to this script was never used by the deploy that
+# carried it: 2e83241 fixed a false "the restart did not take", and the deploy
+# that pulled 2e83241 was still verified by the OLD copy and could print the
+# same false red. The only way round was a `git pull` typed by hand first —
+# an operator having to remember something, which is the defect this script
+# exists to end.
+#
+# So when the pull changed this file, the rest of the deploy is run by the NEW
+# copy, from the top. Every step above is safe to repeat (a clean-tree check, a
+# fetch, a fast-forward that is now a no-op), and DEXVRA_DEPLOY_FROM carries
+# where the deploy started, so the scope is still the whole pull rather than
+# "nothing new to pull".
+#
+# Compared against HERE, not BEFORE: the copy that takes over finds HERE equal
+# to AFTER and does not hand over again, so this cannot loop.
+if [ "$HERE" != "$AFTER" ] && [ -n "$(git diff --name-only "$HERE" "$AFTER" -- scripts/deploy.sh)" ]; then
+  echo "scripts/deploy.sh changed in this pull — the rest of this deploy is run by the new copy"
+  DEXVRA_DEPLOY_FROM="$BEFORE" exec bash "$ROOT/scripts/deploy.sh" ${1+"$@"}
+fi
 if [ "$BEFORE" = "$AFTER" ]; then
   echo "already at $AFTER — nothing new to pull"
 else
@@ -149,11 +184,47 @@ behind_on() {                     # behind_on <sha> <ERE> [invert]
     [ -n "$(git diff --name-only "$1" HEAD | grep -E "$2" || true)" ]
   fi
 }
+# ── the web app's commit: ONE reader, for this step and for step 7 ─────────
+# ⚠️ THE STAMP IS THE `build` FIELD OF AN API ANSWER, AND NOTHING ELSE IS ONE.
+#
+# /api/version FIRST. It returns the commit the process BOOTED on and imports
+# nothing that can wait, so it answers the moment the server listens. The
+# `build` field of /api/tokens is the fallback, for a process on a build older
+# than that route (it answers 404 there, and `curl -f` reads that as nothing).
+#
+# ⚠️ THE FALLBACK IS GIVEN LONGER THAN IT TAKES TO ANSWER. A process that has
+# just restarted has an empty cache, and /api/tokens then waits up to
+# COLD_WAIT_MS (8s, lib/providers/index.ts) for the board before it answers.
+# This read once allowed exactly 8 seconds, lost that race on a cold process,
+# and fell back to the PAGE — taking the first run of hex it found there, which
+# was a webpack chunk name. So the deploy of 16ad246 ended
+#
+#     · dexvra   a37b60cbb7983921 — the restart did not take
+#     ✗ 16ad246 is checked out, but not everything is running it.
+#
+# over a web app that had restarted onto 16ad246 perfectly well. The allowance
+# is a CONTRACT with that number (deployScript.test.ts reads both): it must be
+# the larger one. And the page is never asked what it contains.
+WEB_STAMP_MAX_S=20
+stamp_of() { grep -o '"build" *: *"[^"]*"' | grep -o '[0-9a-f]\{7,\}' | head -1; }
+web_stamp() {
+  local s
+  # An unanswered read is an EMPTY answer, never an abort. Both callers read
+  # this through `$(web_stamp)`, and bash clears `set -e` inside a command
+  # substitution, so the `|| true` changes no outcome today — a mutation run
+  # says so. It is kept for a caller that is not one: under pipefail a curl
+  # that could not connect fails the whole pipeline.
+  s="$(curl -fsS --max-time 5 http://127.0.0.1:3005/api/version 2>/dev/null | stamp_of || true)"
+  if [ -z "$s" ]; then
+    s="$(curl -fsS --max-time "$WEB_STAMP_MAX_S" http://127.0.0.1:3005/api/tokens 2>/dev/null | stamp_of || true)"
+  fi
+  printf '%s' "$s"
+}
+
 HEALED=""
 if command -v pm2 >/dev/null 2>&1; then
   if [ "$DO_WEB" = "0" ]; then
-    web_now="$(curl -fsS --max-time 8 http://127.0.0.1:3005/api/tokens 2>/dev/null \
-      | grep -o '"build" *: *"[^"]*"' | grep -o '[0-9a-f]\{7,\}' | head -1 || true)"
+    web_now="$(web_stamp)"
     if behind_on "$web_now" "$WEB_PATHS_E" invert; then DO_WEB=1; HEALED="$HEALED dexvra@$web_now"; fi
   fi
   for proc in dexvra-bot dexvra-adminbot; do
@@ -369,39 +440,14 @@ verdict() {                       # verdict <label> <sha> <restarted 0|1> <paths
 # BOT_PATHS / TRADE_PATHS / WEB_PATHS_E are defined once, in step 2b.
 
 # ── the web app ───────────────────────────────────────────────────────────
-# ⚠️ THE STAMP IS THE `build` FIELD OF /api/tokens, AND NOTHING ELSE IS ONE.
-#
-# `NEXT_PUBLIC_BUILD` is inlined into a bundle whose spelling the minifier owns,
-# so the API returns it as a field, deliberately. This step used to fall back to
-# the PAGE when the API had not answered yet, and take the first run of hex it
-# found there. A Next page carries no build stamp — but it is full of chunk
-# names (`webpack-a37b60cbb7983921.js`), and those are hex. So the deploy of
-# 16ad246 ended
-#
-#     · dexvra   a37b60cbb7983921 — the restart did not take
-#     ✗ 16ad246 is checked out, but not everything is running it.
-#
-# over a web app that had restarted onto 16ad246 perfectly well. A chunk hash
-# was read as a commit, and "we could not read the stamp yet" was reported as
-# "it is running something else" — the two facts this block's own `verdict`
-# keeps apart everywhere else.
-#
-# ⚠️ AND THE API WAS GIVEN LESS TIME THAN IT TAKES TO ANSWER. A process that has
-# just restarted has an empty cache, and /api/tokens then waits up to
-# COLD_WAIT_MS (8s, lib/providers/index.ts) for the board before it answers with
-# its fallback. This read allowed exactly 8 seconds, so on a cold process the
-# two raced and the read lost — which is what sent it to the page. The allowance
-# is a CONTRACT with that number (deployScript.test.ts reads both): it must be
-# the larger one.
-WEB_STAMP_MAX_S=20
-# How long the web app gets to come up and serve its stamp. A process that is
-# not listening yet refuses at once, so this is mostly two-second sleeps.
+# Read by `web_stamp` (step 2c): /api/version, then the `build` field of
+# /api/tokens. A process that is not listening yet refuses at once, so this
+# wait is mostly two-second sleeps.
 WEB_STAMP_WAIT_S="${DEPLOY_WEB_WAIT_S:-60}"
 SERVED=""
 WEB_DEADLINE=$((SECONDS + WEB_STAMP_WAIT_S))
 while :; do
-  SERVED="$(curl -fsS --max-time "$WEB_STAMP_MAX_S" http://127.0.0.1:3005/api/tokens 2>/dev/null \
-    | grep -o '"build" *: *"[^"]*"' | grep -o '[0-9a-f]\{7,\}' | head -1 || true)"
+  SERVED="$(web_stamp)"
   [ -n "$SERVED" ] && break
   [ "$SECONDS" -ge "$WEB_DEADLINE" ] && break
   sleep 2
