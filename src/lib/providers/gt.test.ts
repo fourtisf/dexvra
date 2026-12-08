@@ -219,7 +219,11 @@ test("waitMs defaults to the shared budget wait — an omitted option may not si
 
 test("the board asks for the no-queue slot on covered chains ONLY, off the same map the scheduler reads", () => {
   const src = readFileSync("src/lib/providers/geckoterminal.ts", "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
-  assert.match(src, /const waitMs = dsCovers\(chainId\) \? 0 : undefined;/,
+  // A covered chain does not queue — UNLESS the caller says this chunk has no
+  // second source (`opts.wait`, the GT-only TOKEN pass). geckoterminal.test.ts
+  // drives both halves against a spent budget; this pins that the decision is
+  // read off `dsCovers`, the scheduler's own map.
+  assert.match(src, /const waitMs = opts\.wait \|\| !dsCovers\(chainId\) \? undefined : 0;/,
     "the board either queues for everything or for nothing");
   assert.match(src, /waitMs === undefined \? \{ lane: "background" \} : \{ waitMs, lane: "background" \}/, "…and it reaches the request, in the background lane");
   // A second list of "which chains DexScreener covers" is how two of them end

@@ -77,6 +77,9 @@ interface Feed {
   /** "Open it at the source", built by the route: `pool` is a GeckoTerminal
    *  pool id and a DexScreener pair address in that field would 404. */
   sourceUrl?: string | null;
+  /** `false` when DexScreener has no pair for this token — its widget has
+   *  nothing to load, so the panel must not fall back to it. */
+  embed?: boolean;
 }
 
 type Status = "loading" | "ok" | "none" | "error";
@@ -135,8 +138,9 @@ export function CandleChart({
   /** Fallback "open it elsewhere" link for the states with nothing to draw. */
   gtUrl?: string | null;
 }) {
-  // Resolved once: it depends only on the token, never on the feed's outcome.
-  const embedUrl = useMemo(() => dsEmbedUrl(chain, address), [chain, address]);
+  // Resolved once: where DexScreener's widget for this token WOULD live. Whether
+  // it may be shown is decided below, from the feed (`embedUrl`).
+  const embedBase = useMemo(() => dsEmbedUrl(chain, address), [chain, address]);
   const [tf, setTf] = useState<Timeframe>("15m");
   const [status, setStatus] = useState<Status>("loading");
   const [feed, setFeed] = useState<Feed | null>(null);
@@ -474,6 +478,12 @@ export function CandleChart({
    * this repo's own name for it, and it costs the most exactly where there is
    * least room.
    */
+  // ⚠️ NOT FOR A TOKEN DEXSCREENER HAS NO PAIR FOR. The route says so
+  // (`embed: false`) when DexScreener itself answered that — a PancakeSwap
+  // Infinity pool, say, which only GeckoTerminal indexes. Their widget would
+  // sit on "Loading pair…" for ever inside our panel; the apology below it
+  // retries by itself and is the honest thing to show.
+  const embedUrl = feed?.embed === false ? null : embedBase;
   const embedSrc = status === "error" ? embedUrl : null;
   const showEmbed = embedSrc !== null;
 

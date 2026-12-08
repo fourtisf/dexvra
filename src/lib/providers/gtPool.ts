@@ -8,12 +8,10 @@
 // and the drift is invisible because both answers are plausible pool addresses.
 import { CHAINS } from "../../config/chains.ts";
 import { gtGet } from "./gt.ts";
-import { gtSideOf, type GtSided } from "./gtSide.ts";
+import { gtSideOf } from "./gtSide.ts";
+import { marketFromPool, type GtPool, type LiveMarket } from "./geckoterminal.ts";
 
-interface GtPoolRow extends GtSided {
-  id?: string;
-  attributes?: { address?: string; reserve_in_usd?: string | null };
-}
+type GtPoolRow = Partial<GtPool>;
 
 const num = (v: unknown): number => {
   const n = Number(v);
@@ -24,6 +22,24 @@ const num = (v: unknown): number => {
 // same value when GT sends it, and the id is the fallback when it does not.
 const addrOf = (p: GtPoolRow): string | null =>
   p.attributes?.address ?? (p.id ? p.id.split("_").slice(1).join("_") || null : null);
+
+/** The pool a token should be charted on — and what that pool says about it. */
+export interface TopPool {
+  address: string;
+  /**
+   * The pool's own reading of the token: price, cap, depth, period stats.
+   *
+   * ⚠️ THIS RESPONSE WAS ALREADY PAID FOR. Every token page resolves its pool
+   * before it can ask for candles, and the row GeckoTerminal answers with
+   * carries the price, the reserve and the day's activity — all of which used
+   * to be thrown away for the sake of one address. That is how a token only
+   * GeckoTerminal carries printed `PRICE $0 · LIQUIDITY $0` beside a chart of
+   * its own live candles: the page had asked the one source that knew, and
+   * kept nothing but the pool id. Null when the pool is not positively the
+   * token's OWN (see `marketFromPool`).
+   */
+  market: LiveMarket | null;
+}
 
 /**
  * The pool a token should be charted on: its DEEPEST.
@@ -38,7 +54,7 @@ const addrOf = (p: GtPoolRow): string | null =>
  * caller's cache stores only facts about the token. A token GT does not index
  * is an answer, and it is `null`.
  */
-export async function topPoolAddress(network: string, address: string): Promise<string | null> {
+export async function topPool(network: string, address: string): Promise<TopPool | null> {
   // Through the shared client: it owns the base, the API key and the 429
   // cooldown that every GT caller in this app honours.
   const res = await gtGet<{ data?: GtPoolRow[] }>(`/networks/${network}/tokens/${encodeURIComponent(address)}/pools`, { page: 1 });
@@ -57,7 +73,16 @@ export async function topPoolAddress(network: string, address: string): Promise<
   const deepest = rows.reduce((best, p) =>
     num(p.attributes?.reserve_in_usd) > num(best.attributes?.reserve_in_usd) ? p : best,
   );
-  return addrOf(deepest);
+  const siblings = rows.filter((p) => p !== deepest && p.id && p.attributes) as GtPool[];
+  return {
+    address: addrOf(deepest)!,
+    market: deepest.id && deepest.attributes ? marketFromPool(deepest as GtPool, address, siblings) : null,
+  };
+}
+
+/** Just the address — for a caller with no use for the reading. */
+export async function topPoolAddress(network: string, address: string): Promise<string | null> {
+  return (await topPool(network, address))?.address ?? null;
 }
 
 /** GeckoTerminal network id for one of our chains, or null where we have no

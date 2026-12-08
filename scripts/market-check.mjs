@@ -164,13 +164,17 @@ if (!gt.map && !ds.map) {
   process.exit(c.live > 0 ? 0 : 1);
 }
 
-let recoverable = 0, nowhere = 0;
+let recoverable = 0, nowhere = 0, gtOnly = 0;
 for (const t of rows) {
   const k = String(t.address).toLowerCase();
   const g = gt.map?.get(k) || 0;
   const d = ds.map?.get(k) || 0;
   if (g > 0 || d > 0) {
     recoverable++;
+    // DexScreener ANSWERED and has no pair: GeckoTerminal is this token's only
+    // source (a PancakeSwap Infinity or other v4-style pool). The board asks
+    // about those FIRST — see the verdict below.
+    if (g > 0 && d === 0 && ds.map) gtOnly++;
     const who = g > 0 && d > 0 ? "GT+DS" : g > 0 ? "GT" : "DS";
     console.log(`  ${G("✓")} ${t.symbol.padEnd(10)} priced RIGHT NOW by ${who} at $${g || d}`);
   } else if (gt.map && ds.map) {
@@ -189,6 +193,16 @@ if (recoverable > 0) {
   console.log("the fault is on the site's side of the pipe. Read, in this order:");
   console.log("  pm2 logs dexvra --lines 100 --nostream | grep -F '[market]'   ← which provider failed, per chain");
   console.log("  pm2 logs dexvra --lines 100 --nostream | grep -F '[gt]'       ← tier and budget this box runs");
+  if (gtOnly > 0) {
+    // The case $FID was reported for: no DexScreener pair, so the chain's
+    // "has a fallback" status does not apply to the token.
+    console.log("");
+    console.log(Y(`${gtOnly} of them have NO DexScreener pair — GeckoTerminal is their only source.`));
+    console.log("The board asks about those before anything that has a fallback, a couple of chunks a");
+    console.log("minute, so a row like this prices within a cycle or two of a restart. If it is still");
+    console.log("blank after that, the background lane is spent; this line says how the pass is doing:");
+    console.log("  pm2 logs dexvra --lines 300 --nostream | grep -F 'gt-only'");
+  }
   process.exit(1);
 }
 if (nowhere === rows.length) {

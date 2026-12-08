@@ -17035,6 +17035,207 @@ on a NAME, and a search test with only lowercase queries.
 **Config a fix depends on:** nothing. `src/` only, so `npm run deploy` rebuilds
 the web app and restarts `dexvra`; the bots are untouched.
 
+## "token listing with mc and price 0 … harus bener2 ada harganya lp dll seperti di gmgn" — a token only GeckoTerminal carries lost every race
+
+Reported 2026-12-08 with three screenshots of **$FID** (FIDURIS, BSC,
+`0x60fabB10244037718b907De9ec7E17A622A8B482`):
+
+| surface | what it showed |
+| --- | --- |
+| GMGN | price $0.000379 · MC $3.79K · Liq $1.14K · 24h vol $39.67 |
+| the Xpress post, 11,088 subscribers | `Market cap: TBA · Liquidity: — · Price: TBA` |
+| dexvra.io token page | `PRICE $0 · 24H +0.0% · MCAP $0 · LIQUIDITY $0 · VOL $0 · TXNS 0`, beside a chart drawing its candles at $0.000382 |
+
+**Measured before a line changed.** GeckoTerminal prices the token
+(`price_usd 0.0003816`, `fdv_usd 3815.99`, pool `reserve_in_usd 1128.68`). Both
+DexScreener endpoints answer **nothing** (`[]`, `{"pairs":null}`): the pool is a
+**PancakeSwap Infinity CLMM**, which GeckoTerminal indexes and DexScreener does
+not. So GeckoTerminal is this token's ONLY source, on a chain every scheduler
+here treats as "has a DexScreener fallback".
+
+⚠️ **"Has a second source" is a fact about a TOKEN, and the code asked it of the
+CHAIN.** That is the Robinhood 0/66 defect, one level down, in both processes.
+
+### The site: three things, each one enough to print `$0`
+
+1. **The board could never price it.** On a covered chain a GT chunk takes a
+   free slot or leaves for DexScreener (`waitMs: 0`). The board's lane is 2
+   slots a minute against ~27 chunks, handed out in the same order every
+   cycle. The chunk lost, DexScreener answered `[]`, and the row kept the
+   store's captured zeros, for ever.
+2. **The token page printed those zeros raw.** The board has gone through
+   `figureReading` / `changeReading` since the Robinhood `$0 · $0 · $0` rows.
+   This page formatted `t.priceUsd` and `t.chg["24h"]` itself.
+3. **The page had the answer and threw it away.** The chart resolves the pool
+   through `/tokens/{address}/pools`, and that row carries the price, the cap,
+   the reserve and the day's activity. Only the address was kept.
+
+- **`indexedMarket.ts` remembers what DexScreener ANSWERED nothing for**
+  (`noteDsAnswer`) and asks GeckoTerminal about those tokens FIRST
+  (`priceGtOnly`), queuing for a slot like a GT-only chain does. The board
+  cycle is now: GT-only chains → GT-only tokens → everything with a fallback.
+  - ⚠️ **Only an ANSWER teaches it.** `fetchDsMarketX` says which chunks
+    answered; a chunk that failed marks nobody, or one bad DexScreener minute
+    would move a whole chain to the front of the GT queue.
+  - **Least-recently-asked first**, stamped when asked. Two requests a minute
+    cannot reach everybody, and a fixed order is how the same chunk wins every
+    cycle. A chunk that FAILS has had its turn too (no head-of-line blocking),
+    and the pass STOPS at the first failure: the same refusal is waiting on
+    every chunk behind it.
+  - **A fresh reading is not re-asked** (`GT_ONLY_FRESH_MS`, 3 min; the
+    last-good memory serves it), and a token GeckoTerminal ANSWERED nothing for
+    leaves the pass for `GT_ONLY_MISS_MS` (30 min). A request that failed is
+    never recorded as that.
+  - What the pass priced is left out of the chain's ordinary pass, and a chain
+    whose other providers all failed keeps it.
+  - One line, on a schedule: `[market] gt-only: N listed token(s) have no
+    DexScreener pair … asked about X this cycle, priced Y`.
+- **The pool lookup KEEPS its reading.** `gtPool.topPool` returns
+  `{address, market}`; `poolCache.poolReading` (60s, deduped) puts the reading
+  into the last-good memory the board fills from and plants the pool for the
+  chart. `resolvePoolFor` is the one resolver `/api/pool`, `/api/ohlcv` and
+  `/api/trades` call. **`/api/market`** hands the reading to the token page. It
+  costs no extra upstream request: it is the lookup the chart already makes.
+  - ⚠️ **Only from a pool that is positively the token's OWN** (base side).
+    A quote-side pool, or one GT sent no relationships for, prices nothing
+    (`marketFromPool`): those would be a stranger's figures.
+- **The token page asks for itself, and prints no figure nobody measured.**
+  `lib/tokenView.ts`: `marketCells` puts every cell through the board's two
+  reading rules, and `withMarket` lays the page's own reading over a row the
+  board could not price. A row the board DID price is never overlaid or
+  re-asked: a hole is filled, never a second opinion offered.
+- ⚠️ **Liquidity is the deepest pool's reserve, BOTH sides.** The site read
+  `total_reserve_in_usd`, which is the token's own side summed across pools:
+  $536.93 for this token against the pool's $1,128.68, the figure GMGN,
+  DexScreener and the bot print. A GT-priced row and a DS-priced row used
+  different definitions, so a row's liquidity halved and doubled with whichever
+  provider priced it that cycle. The token-side sum is the fallback only when
+  GT sent no pool.
+- ⚠️ **The last-good memory and the GT-only memo live on `globalThis`.** A
+  module-level Map is one copy per Next bundle (the Pons `quoteUsdSource: null`
+  scar), so a reading `/api/market` remembered would never have reached the
+  board. `lastGood.test.ts` loads two copies of the module.
+- **No DexScreener widget for a token DexScreener has no pair for.** When GT
+  was busy the chart fell back to their embed, which sat on "Loading pair…" for
+  ever. The route says `embed: false` when DexScreener ANSWERED "no pair", and
+  the panel shows its own apology (which retries).
+
+### The bot: the paid read stood at the back, and was abandoned three times
+
+`readPostMarket` asks DexScreener first (nothing), then GeckoTerminal. That
+request queued at BACKGROUND priority, in a queue released once every 12s on
+the keyless budget, with a 4.4s slice. When the slice ran out the request was
+abandoned, and the next attempt queued a NEW one behind it. Three attempts,
+three requests, none ever read.
+
+- **`PRIO_URGENT`** (`group/gtPairs.js`) is the front of the queue, ahead of the
+  trades feed: one request, a person waiting. It is a place in the queue, never
+  a way around the pacing. A saturated queue refuses timer work and still takes
+  it; the tier has its own ceiling (20).
+- **Only two reads ask for it**: `POST_MARKET` (the paid post, the force-post,
+  the logo repair's read) and the listing form's `FORM_MARKET`. A test counts
+  them; a timer job at the front puts the paid read back in line.
+- **`fetchGT` is one request per token at a time.** A retry JOINS the request
+  in flight, and an ANSWER is kept `GT_ANSWER_TTL_MS` (20s) for the attempt that
+  follows. `null` is never kept ("could not ask" is not "nothing there"), and an
+  urgent caller never joins a background request.
+  - ⚠️ The suite pins `GT_ANSWER_TTL_MS=0` (`scripts/run-tests.js`): against
+    stubbed fetches the memory hands one test's fixture to the next.
+    `gtUrgent.test.js` turns it on. Blank means ON.
+  - ⚠️ `curvePost.test.js` resets the in-flight reads in `beforeEach`: several
+    of its fixtures hang GeckoTerminal for 30s on an unref'd timer, and the test
+    after one of them joined that request and node cancelled the rest of the
+    file.
+
+### Measured end to end
+
+The built site, a scratch store (two Solana rows, then this token with its
+zeros), `GT_MAX_RPM=2` to starve the lane as production does:
+
+```
+boot      bsc $FID seed 0 0 0
+          [market] bsc: every provider failed this cycle — over this process's GeckoTerminal budget
+cycle 2   [market] gt-only: 1 listed token(s) have no DexScreener pair … asked about 1 this cycle, priced 1
+          bsc $FID live 0.0003815985 · mcap 3815.99 · liq 1132.37 · vol 39.81 · 6 buys / 0 sells · +3.5%
+```
+
+The token page on a fresh boot, in a real browser: dashes at mount, and
+`PRICE $0.000382 · 24H +3.5% · MCAP $3.8K · LIQUIDITY $1.1K · VOL $40 · TXNS 6`
+six seconds later. `chart:preview` gained the unpriced row, the page's own
+reading and the no-embed case: 71/71.
+
+⚠️ Five guards pinned a SPELLING and went red over code that keeps their rule:
+`topPoolAddress(network, address)` in two tests, the two `Promise.allSettled`
+spread lines, `const waitMs = dsCovers(chainId) ? 0 : undefined;`, and a
+600-character window in `market:check`'s exit-code guard. They assert the
+property now. `market:check` names the GT-only case under its red verdict.
+
+```bash
+npm test                                   # indexedMarket · gtPool · tokenView · lastGood · geckoterminal · chartRoute
+cd bot && node scripts/run-tests.js test/gtUrgent.test.js test/curvePost.test.js
+npm run chart:preview                      # needs the built site running
+cd /opt/dexvra && npm run market:check -- bsc
+pm2 logs dexvra --lines 300 --nostream | grep -F 'gt-only'
+```
+
+Sixty-five guarantees are MUTATION-TESTED rather than argued, 44 on the site
+and 21 in the bot. Each mutant fails between one and seven tests:
+
+- **the memo:** DexScreener misses never noted, a failed chunk teaching it, a
+  GT-only chain noted too, the memory never expiring, DexScreener pricing a
+  token without clearing it;
+- **the pass:** no rotation, the turn never stamped, fresh readings re-asked,
+  GeckoTerminal's "nothing" never backing off or ignored by the plan, a failure
+  recorded as that, going on after a failure, not queuing, chunks unbounded;
+- **the board:** the pass not awaited before the covered chains, its readings
+  dropped, a failed chain discarding them;
+- **the reader:** liquidity back to the token-side sum or with no fallback, the
+  wait option ignored, covered chains always queuing;
+- **the pool reading:** a stranger's side priced, no price read as $0, the
+  published 6h count ignored, the lookup dropping the reading, the first pool
+  taken, a failed lookup read as "no pool", the reading not kept for the board,
+  a route resolving its pool elsewhere;
+- **the memory:** one per bundle, the TTL ignored, nothing written;
+- **the page:** a live row overlaid, a priceless reading going live, each raw
+  cell printed (price, cap, change, txns), a captured 0 as a live `$0`, the
+  score left on the zeros, a live row polling, a miss blanking the reading;
+- **the embed:** the route forgetting DexScreener has no pair, the panel
+  embedding regardless;
+- **the bot's queue:** urgent drained after the feed or last, realtime no
+  longer ahead of background, a saturated queue refusing the paid read, the
+  ceiling no longer binding background, the urgent tier unbounded, an unknown
+  tier read as the fast one, urgent skipping the pacing gap;
+- **the bot's reader:** the post or the form back at background priority,
+  `fetchMarket` or `gtTurn` ignoring urgent, retries not joining, urgent joining
+  a background request, background never joining urgent, a refused request
+  remembered, blank read as 0, the memo never read, an explicit 0 not switching
+  it off, a settled request joined for ever, a timer job marking itself urgent.
+
+⚠️ Two survived their first run, and both were test gaps. The 6h-count fixture
+had the published count and the estimate both at 0/0. And the "only two reads
+are urgent" scan matched `urgent: true` and `PRIO_URGENT` in one list, so
+`marketdata.js` was already on it and an urgent `fetchPrice` changed nothing.
+
+⚠️ **What this does NOT do.**
+
+- The post already published with TBA stays as posted. The site row prices by
+  itself after the deploy.
+- A paid post for a token with no DexScreener pair can still publish TBA if
+  GeckoTerminal is in its 429 cooldown for the whole retry window. The
+  `postFigures` watch pages that, with the reason.
+- For a minute or two after a restart the board row is a dash until the pass
+  reaches it (the memo and the memory are per process). The token page asks for
+  itself in that window.
+- It raises no ceiling. `GECKOTERMINAL_API_KEY` is still the only thing that
+  does.
+
+**Config a fix depends on:** nothing. `GT_ONLY_FRESH_MS`, `GT_ONLY_MISS_MS`,
+`GT_ONLY_TTL_MS` (repo-root `.env`) and `GT_ANSWER_TTL_MS` (`bot/.env`) are
+knobs with working defaults. ⚠️ This touches `src/` AND `bot/`, so
+`npm run deploy` rebuilds the site and restarts both bot processes. ⚠️ It
+changes one figure on deploy, deliberately: a GT-priced row's liquidity now
+reads both sides of its deepest pool, roughly double what it showed.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

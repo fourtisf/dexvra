@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { CHAINS } from "@/config/chains";
 import { cached } from "@/lib/cache";
 import { gtGet } from "@/lib/providers/gt";
-import { readWhy, safeAddress, topPoolAddress } from "@/lib/providers/gtPool";
-import { cachedPool } from "@/lib/providers/poolCache";
+import { readWhy, safeAddress } from "@/lib/providers/gtPool";
+import { resolvePoolFor } from "@/lib/providers/poolCache";
 import { publicNote } from "@/lib/publicNote";
 import { TRADES_TTL_MS } from "@/lib/trades";
 import type { Trade } from "@/lib/types";
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
   let pool = safeAddress(hint) ? hint : null;
   if (!pool && safeAddress(address)) {
     try {
-      pool = await cachedPool(network, address, () => topPoolAddress(network, address));
+      pool = await resolvePoolFor(chain, network, address);
     } catch (err) {
       // The DETAIL stays — it just goes to the operator, not to the visitor.
       console.warn(`[trades] ${network}/${address}: pool lookup failed — ${readWhy(err)}`);

@@ -129,7 +129,13 @@ const STEP = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
  *  between two page loads. */
 const stub = async (page, mode) => {
   await page.route("**/api/tokens", (r) =>
-    r.fulfill({ json: { tokens: [TOKEN], heat: [], signals: [], wire: [], trackedVol24h: 8300, live: true, updatedAt: Date.now() } }));
+    r.fulfill({ json: { tokens: [tokenRow()], heat: [], signals: [], wire: [], trackedVol24h: 8300, live: true, updatedAt: Date.now() } }));
+  // The token page's OWN reading — asked for only while the board row is
+  // unpriced. Counted, because "a live row never asks" is half the contract.
+  await page.route("**/api/market**", (r) => {
+    marketAsked++;
+    return r.fulfill({ json: marketReply() });
+  });
   await page.route("**/api/feargreed", (r) =>
     r.fulfill({ json: { value: 55, label: "Neutral", updatedMinutesAgo: 3, source: "live" } }));
   await page.route("**/api/trades**", (r) => r.fulfill({ json: { trades: [], live: false } }));
@@ -154,6 +160,10 @@ const stub = async (page, mode) => {
       return r.fulfill({ json: { ok: false, network: CHAIN, pool: null, tf, candles: [], why: "No pool indexed for this token yet — nothing to chart." } });
     if (m === "error")
       return r.fulfill({ json: { ok: false, network: CHAIN, pool: null, tf, candles: [], why: "Couldn't read the chart just now (GeckoTerminal 429 (rate limited); DexScreener 403)." } });
+    // The same failure for a token DexScreener ANSWERED it has no pair for —
+    // the route says so (`embed: false`), and their widget must not be framed.
+    if (m === "error-nopair")
+      return r.fulfill({ json: { ok: false, network: CHAIN, pool: null, tf, candles: [], why: "Couldn't read the chart just now — live data is busy; this refreshes by itself in a moment.", embed: false } });
     // The FALLBACK, drawn. With GeckoTerminal healthy this state never occurs
     // in a preview run, and it is the one state where the panel says something
     // extra — so it has to be looked at deliberately or the chip ships unseen.
@@ -170,6 +180,30 @@ const stub = async (page, mode) => {
     return r.fulfill({ json: { ok: true, network: CHAIN, pool: POOL, tf, candles: candles(160, STEP[tf] ?? 900), why: null, source: "geckoterminal", sourceUrl: `https://www.geckoterminal.com/${CHAIN}/pools/${POOL}` } });
   });
 };
+
+/** The board row the page is handed, and what /api/market says about it —
+ *  swapped between loads. `marketAsked` counts the page's own requests. */
+let tokenRow = () => TOKEN;
+let marketReply = () => ({ market: null, at: null, stale: false, why: null });
+let marketAsked = 0;
+// GeckoTerminal's own answer for the reported token ($FID, BSC), as
+// /api/market hands it to the page.
+const OWN_READING = {
+  priceUsd: 0.0003815985085, mcap: 3815.985085, liq: 1128.6781,
+  chg: { "5m": 0, "1h": 0, "6h": 0, "24h": 3.5 },
+  vol: { "5m": 0, "1h": 0, "6h": 0, "24h": 39.8085460059 },
+  txns: { "5m": { buys: 0, sells: 0 }, "1h": { buys: 0, sells: 0 }, "6h": { buys: 0, sells: 0 }, "24h": { buys: 6, sells: 0 } },
+  ageMinutes: 159000, logoUrl: null, poolAddress: POOL,
+};
+/** The row as the board serves it when NO provider priced it: the store's
+ *  captured-at-listing zeros. This is the state that printed "$0 · $0 · $0". */
+const UNPRICED = {
+  ...TOKEN, priceUsd: 0, mcap: 0, liq: 0, source: "seed", score: 29, poolAddress: null,
+  chg: { "5m": 0, "1h": 0, "6h": 0, "24h": 0 },
+  vol: { "5m": 0, "1h": 0, "6h": 0, "24h": 0 },
+  txns: { "5m": { buys: 0, sells: 0 }, "1h": { buys: 0, sells: 0 }, "6h": { buys: 0, sells: 0 }, "24h": { buys: 0, sells: 0 } },
+};
+const statCells = (page) => page.$$eval(".tp-stats .ds", (els) => Object.fromEntries(els.map((e) => [e.querySelector(".k").textContent.trim(), e.querySelector(".v").textContent.trim()])));
 
 /** What /api/holders answers — swapped between loads to see both states. */
 let holdersReply = () => ({ count: 1570, source: "blockscout", why: null });
@@ -498,6 +532,68 @@ try {
     await page.locator(".tp-chart-wrap").screenshot({ path: `${SHOT_DIR}/chart-embed.png` });
   });
   mode = "ok";
+
+  // ── …and NOT for a token DexScreener has no pair for ─────────────────────
+  //
+  // $FID's pool is a PancakeSwap Infinity CLMM: GeckoTerminal indexes it and
+  // DexScreener does not. Whenever GeckoTerminal was busy, that token's panel
+  // fell back to DexScreener's widget, which sat on "Loading pair…" for ever
+  // inside OUR page. The route knows (DexScreener ANSWERED "no pair"), so the
+  // panel shows its own apology — which retries by itself — instead.
+  await section("no embed for a token DexScreener does not carry", async () => {
+    mode = "error-nopair";
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".ck-empty", { timeout: 20000 });
+    check("a token DexScreener has no pair for is NOT handed to its widget", (await page.locator(".ck iframe").count()) === 0);
+    check("…the panel says so itself, and keeps retrying", /couldn't read/i.test(await page.locator(".ck-empty").innerText()));
+    check("…and it is not sized or styled as the embed", (await page.locator(".ck--embed").count()) === 0);
+    await page.locator(".tp-chart-wrap").screenshot({ path: `${SHOT_DIR}/chart-no-embed.png` });
+  });
+  mode = "ok";
+
+  // ── a row the BOARD could not price ──────────────────────────────────────
+  //
+  // The reported page: `PRICE $0 · 24H +0.0% · MCAP $0 · LIQUIDITY $0 · VOL $0 ·
+  // TXNS 0` beside a chart of the token's live candles. Those were the store's
+  // captured-at-listing zeros, formatted raw. Two rules, both looked at here:
+  // a figure nobody measured is a dash, and the page asks for its own reading
+  // and lays it over the row.
+  await section("a row the board could not price", async () => {
+    tokenRow = () => UNPRICED;
+    marketReply = () => ({ market: null, at: null, stale: false, why: "Couldn't read this token's market just now — live data is busy; this refreshes by itself in a moment." });
+    marketAsked = 0;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".tp-stats", { timeout: 20000 });
+    let c = await statCells(page);
+    check("an unmeasured price is a DASH, never $0", c["Price"] === "—", c["Price"]);
+    check("…and so are the cap, the liquidity and the volume", c["MCAP"] === "—" && c["Liquidity"] === "—" && c["Vol · 24h"] === "—", `${c["MCAP"]} · ${c["Liquidity"]} · ${c["Vol · 24h"]}`);
+    check("…and the change is not a fabricated +0.0%", c["24h"] === "—", c["24h"]);
+    check("…and the transaction count is not a fabricated 0", c["Txns · 24h"] === "—", c["Txns · 24h"]);
+    check("the header price says the same thing", (await page.locator(".tp-px").innerText()).trim() === "—", await page.locator(".tp-px").innerText());
+    check("the page ASKED for its own reading", marketAsked >= 1, `${marketAsked} request(s)`);
+    await page.locator(".tp-side").screenshot({ path: `${SHOT_DIR}/stats-unpriced.png` });
+
+    marketReply = () => ({ market: OWN_READING, at: Date.now(), stale: false, why: null });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForFunction(() => /\$0\.000382/.test(document.querySelector(".tp-stats")?.textContent ?? ""), null, { timeout: 20000 });
+    c = await statCells(page);
+    check("the page's own reading fills the row — the price", c["Price"] === "$0.000382", c["Price"]);
+    check("…the market cap", c["MCAP"] === "$3.8K", c["MCAP"]);
+    check("…the liquidity, BOTH sides of the pool (what GMGN prints)", c["Liquidity"] === "$1.1K", c["Liquidity"]);
+    check("…the volume and the change", c["Vol · 24h"] === "$40" && c["24h"] === "+3.5%", `${c["Vol · 24h"]} · ${c["24h"]}`);
+    check("…and the day's transactions", c["Txns · 24h"] === "6", c["Txns · 24h"]);
+    check("the header carries it too", (await page.locator(".tp-px").innerText()).trim() === "$0.000382");
+    await page.locator(".tp-side").screenshot({ path: `${SHOT_DIR}/stats-own-reading.png` });
+
+    // A row the board DID price is the board's answer: never a second request.
+    tokenRow = () => TOKEN;
+    marketAsked = 0;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".tp-stats", { timeout: 20000 });
+    await page.waitForTimeout(600);
+    check("a LIVE row never asks for a second opinion", marketAsked === 0, `${marketAsked} request(s)`);
+  });
+  tokenRow = () => TOKEN;
 
   // ── the DexScreener fallback, drawn ──────────────────────────────────────
   //

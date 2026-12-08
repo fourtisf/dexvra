@@ -76,6 +76,12 @@ const res = spawnSync(process.execPath, ["--test", ...files], {
     PUMP_MOTION: process.env.PUMP_MOTION || "0",
     // …and the trending "Blue Flame", likewise: trendingMotion.test.js drives it.
     TRENDING_MOTION: process.env.TRENDING_MOTION || "0",
+    // The bot keeps a GeckoTerminal ANSWER for a few seconds so a paid post's
+    // retries read one request instead of queueing three (marketdata.fetchGT).
+    // Against stubbed fetches that memory would hand one test's fixture to the
+    // next test asking about the same token. Off in the suite; gtUrgent.test.js
+    // turns it on and drives it, and pins that blank means ON.
+    GT_ANSWER_TTL_MS: process.env.GT_ANSWER_TTL_MS || "0",
     // The identity check (the free-listing door and the listing form) reads the token's own
     // contract (an RPC) — none exists here. tokenIdentity.test.js turns it back
     // on with stubbed readers, and pins that blank means ON.

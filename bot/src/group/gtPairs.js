@@ -237,25 +237,52 @@ const GT_MIN_GAP_MS = Math.ceil(60000 / GT_RPM);
 // a rate limit into a memory leak, and a buy alert that arrives ten minutes
 // late is not a buy alert.
 const GT_QUEUE_MAX = 200;
+// The urgent tier's own ceiling. A paid post and a prompted form are one
+// request each; twenty waiting at once is a bug, not a busy day.
+const GT_URGENT_MAX = 20;
 
+/**
+ * ⚠️ A PERSON WAITING ON ONE REQUEST IS NOT A TIMER JOB — and is not the buy
+ * bot's feed either.
+ *
+ * "$FID — Market cap: TBA · Liquidity: — · Price: TBA" went out to 11,088
+ * subscribers over a token GeckoTerminal priced in the same minute. Its pool is
+ * a PancakeSwap Infinity CLMM, which DexScreener does not index, so GT was the
+ * post's ONLY source — and the read queued at BACKGROUND priority, in a queue
+ * released once every twelve seconds on the keyless budget, behind every timer
+ * job on the box, with a 4.4s slice to be answered in. It never was. Nothing
+ * was down; the one read a customer paid for was standing at the back.
+ *
+ * URGENT is the front: a paid post's market read and the listing form's
+ * lookup. One request each, a few times a day — so going ahead of the trades
+ * feed costs that feed one slot, once, and nothing it would notice. It is a
+ * place in the queue, never a way around the pacing: the request still waits
+ * for the next slot, and the budget is spent exactly as before.
+ */
+const PRIO_URGENT = -1; // one request, a person waiting on it (a paid post, a prompted form)
 const PRIO_REALTIME = 0; // the buy bot's trades feed
 const PRIO_BACKGROUND = 1; // everything on a timer
 
-const gtQueue = [[], []];
+// Drained in THIS order. Keyed by tier rather than indexed, so a fourth tier
+// cannot silently alias one of these.
+const GT_TIERS = [PRIO_URGENT, PRIO_REALTIME, PRIO_BACKGROUND];
+const gtQueue = { [PRIO_URGENT]: [], [PRIO_REALTIME]: [], [PRIO_BACKGROUND]: [] };
+const gtQueued = () => GT_TIERS.reduce((n, t) => n + gtQueue[t].length, 0);
+/** The tier to release from next — undefined when nothing is waiting. */
+const gtNextTier = () => GT_TIERS.find((t) => gtQueue[t].length > 0);
 let gtNextFreeAt = 0;
 let gtTimer = null;
 
 function gtDrain() {
   if (gtTimer) return;
-  const next = gtQueue[PRIO_REALTIME].length ? PRIO_REALTIME : PRIO_BACKGROUND;
-  if (!gtQueue[next].length) return;
+  if (gtNextTier() === undefined) return;
   const wait = Math.max(0, gtNextFreeAt - Date.now());
   gtTimer = setTimeout(() => {
     gtTimer = null;
     // Re-pick the tier AFTER waiting: a realtime request that arrived during the
     // gap must not sit behind the background one that was queued first.
-    const tier = gtQueue[PRIO_REALTIME].length ? PRIO_REALTIME : PRIO_BACKGROUND;
-    const release = gtQueue[tier].shift();
+    const tier = gtNextTier();
+    const release = tier === undefined ? null : gtQueue[tier].shift();
     if (release) {
       gtNextFreeAt = Date.now() + GT_MIN_GAP_MS;
       release();
@@ -273,9 +300,20 @@ function gtDrain() {
  *  is saturated, which the caller must treat as "unavailable" — the same as any
  *  other failed read. */
 function gtSlot(priority = PRIO_BACKGROUND) {
-  const p = priority === PRIO_REALTIME ? PRIO_REALTIME : PRIO_BACKGROUND;
-  if (gtQueue[0].length + gtQueue[1].length >= GT_QUEUE_MAX) {
+  // Anything unrecognised is BACKGROUND: an unknown tier must never be read as
+  // a faster one.
+  const p = GT_TIERS.includes(priority) ? priority : PRIO_BACKGROUND;
+  // ⚠️ A saturated queue refuses TIMER work, never a person. The ceiling exists
+  // so a rate limit cannot become a memory leak, and 200 queued background
+  // requests are exactly when the one paid read most needs the front; an urgent
+  // request is one per order and cannot be what fills it.
+  if (p !== PRIO_URGENT && gtQueued() >= GT_QUEUE_MAX) {
     return Promise.reject(new Error("GeckoTerminal request queue is full"));
+  }
+  // …but "never refused" is not "unbounded": a caller that marks everything
+  // urgent would turn the front of the queue into the whole queue.
+  if (p === PRIO_URGENT && gtQueue[PRIO_URGENT].length >= GT_URGENT_MAX) {
+    return Promise.reject(new Error("GeckoTerminal urgent queue is full"));
   }
   return new Promise((resolve) => {
     gtQueue[p].push(resolve);
@@ -284,7 +322,12 @@ function gtSlot(priority = PRIO_BACKGROUND) {
 }
 
 /** Queue depth, for the diagnostics scripts. */
-const gtPressure = () => ({ realtime: gtQueue[0].length, background: gtQueue[1].length, rpm: GT_RPM });
+const gtPressure = () => ({
+  urgent: gtQueue[PRIO_URGENT].length,
+  realtime: gtQueue[PRIO_REALTIME].length,
+  background: gtQueue[PRIO_BACKGROUND].length,
+  rpm: GT_RPM,
+});
 
 /**
  * The line an operator greps to answer "which GeckoTerminal tier and what
@@ -607,6 +650,7 @@ module.exports = {
   gtSlot,
   gtPressure,
   gtBanner,
+  PRIO_URGENT,
   PRIO_REALTIME,
   PRIO_BACKGROUND,
   gtAddr,

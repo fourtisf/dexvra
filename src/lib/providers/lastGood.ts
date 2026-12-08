@@ -24,7 +24,16 @@ import type { LiveMarket } from "./geckoterminal.ts";
 /** How long a previously observed market may stand in for a missed one. */
 export const LAST_GOOD_TTL_MS = 3 * 60 * 60 * 1000;
 
-const mem = new Map<string, { at: number; m: LiveMarket }>();
+/**
+ * ⚠️ ON `globalThis`, NOT IN A MODULE VARIABLE. Next builds one bundle per
+ * route, and a module-level Map is one copy PER BUNDLE — the Pons
+ * `quoteUsdSource: null` scar. The board loader runs in whichever bundle's
+ * request happened to find the cache expired, so each of them was filling from
+ * its own private memory; and a reading the token page's pool lookup takes
+ * (`rememberGood`, below) would never reach the board at all.
+ */
+const g = globalThis as { __dexvraLastGood?: Map<string, { at: number; m: LiveMarket }> };
+const mem = g.__dexvraLastGood ?? (g.__dexvraLastGood = new Map<string, { at: number; m: LiveMarket }>());
 
 /**
  * ⚠️ SERVING A LAST-KNOWN READING IS THE SYSTEM WORKING, AND IT WAS BEING
@@ -112,6 +121,34 @@ export function fillFromLastGood(
     filled.push(key);
   }
   return filled;
+}
+
+/**
+ * Remember ONE reading taken outside the board cycle — the token page's pool
+ * lookup already holds the pool's price, depth and stats (see gtPool.topPool),
+ * and throwing them away is how a token only GeckoTerminal carries sat on its
+ * captured zeros while its own chart drew real candles beside them.
+ *
+ * It never replaces a NEWER reading: the board cycle is the authority, and a
+ * pool lookup served from an hour-old cache entry must not roll a price back.
+ */
+export function rememberGood(chain: string, address: string, m: LiveMarket, now = Date.now()): void {
+  const key = `${chain}:${address.toLowerCase()}`;
+  const cur = mem.get(key);
+  if (cur && cur.at > now) return;
+  mem.set(key, { at: now, m });
+}
+
+/** The remembered reading for one token, with its age — or null past the TTL.
+ *  Read-only: an expired entry is left for `fillFromLastGood` to drop. */
+export function lastGoodOf(
+  chain: string,
+  address: string,
+  now = Date.now(),
+  ttl = LAST_GOOD_TTL_MS,
+): { at: number; m: LiveMarket } | null {
+  const hit = mem.get(`${chain}:${address.toLowerCase()}`);
+  return hit && now - hit.at <= ttl ? hit : null;
 }
 
 /** Test hook — the memory is module state and tests must not leak into each

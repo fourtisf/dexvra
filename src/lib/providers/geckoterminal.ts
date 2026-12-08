@@ -7,7 +7,7 @@ import { gtGet, gtInCooldown } from "./gt.ts";
 // runtime. `dsCovers` is the one owner of "does this chain have a second
 // source" and the scheduler already orders the cycle on it.
 import { dsCovers } from "./dexscreener.ts";
-import { ownOrdered, type GtSided } from "./gtSide.ts";
+import { gtSideOf, ownOrdered, type GtSided } from "./gtSide.ts";
 import type { PeriodKey, TxSplit } from "@/lib/types";
 
 // GeckoTerminal free API (no key). We fetch live market data for a SPECIFIC
@@ -52,15 +52,20 @@ interface GtToken {
   };
   relationships?: { top_pools?: { data?: { id: string }[] } };
 }
-interface GtPool extends GtSided {
+export interface GtPool extends GtSided {
   id: string;
   attributes: {
     address?: string;
     reserve_in_usd: string | null;
     pool_created_at: string | null;
+    /** The pool's own reading of its BASE token — present on the pool list
+     *  (`/tokens/{a}/pools`), which is what `marketFromPool` reads. */
+    base_token_price_usd?: string | null;
+    fdv_usd?: string | null;
+    market_cap_usd?: string | null;
     price_change_percentage: Partial<Record<"m5" | "h1" | "h6" | "h24", string>>;
     volume_usd: Partial<Record<"m5" | "h1" | "h6" | "h24", string>>;
-    transactions: Partial<Record<"m5" | "h1" | "h24", { buys: number; sells: number }>>;
+    transactions: Partial<Record<"m5" | "h1" | "h6" | "h24", { buys: number; sells: number }>>;
   };
 }
 
@@ -95,14 +100,10 @@ function borrowChg(top: GtPool | undefined, siblings: GtPool[], k: "m5" | "h1" |
   return null;
 }
 
-function mapMarket(
-  token: GtToken,
-  pool: GtPool | undefined,
-  poolId: string | undefined,
-  siblings: GtPool[] = [],
-): LiveMarket | null {
-  const price = num(token.attributes.price_usd);
-  if (price == null || price <= 0) return null;
+/** The per-period half of a market — change, volume, counts, age — read off
+ *  ONE pool. Shared by the board's reader and by `marketFromPool`, because two
+ *  copies of "what does this pool say" is how one of them comes to disagree. */
+function poolStats(pool: GtPool | undefined, siblings: GtPool[]) {
   const pa = pool?.attributes;
   const win = (k: "m5" | "h1" | "h6" | "h24") =>
     num(pa?.price_change_percentage?.[k]) ?? borrowChg(pool, siblings, k) ?? 0;
@@ -121,21 +122,74 @@ function mapMarket(
   const tx = (p?: { buys: number; sells: number }): TxSplit => ({ buys: p?.buys ?? 0, sells: p?.sells ?? 0 });
   const t24 = tx(pa?.transactions?.h24);
   const ratio = vol["24h"] > 0 ? Math.min(vol["6h"] / vol["24h"], 1) : 0.25;
-  const t6 = { buys: Math.round(t24.buys * ratio), sells: Math.round(t24.sells * ratio) };
+  // GT publishes a 6h count on some responses and not on others; a published
+  // one is a reading, the ratio is an estimate, and a reading wins.
+  const t6 = pa?.transactions?.h6
+    ? tx(pa.transactions.h6)
+    : { buys: Math.round(t24.buys * ratio), sells: Math.round(t24.sells * ratio) };
   const ageMinutes = pa?.pool_created_at
     ? Math.max(0, Math.round((Date.now() - Date.parse(pa.pool_created_at)) / 60000))
     : null;
-  const img = token.attributes.image_url;
   return {
-    priceUsd: price,
-    mcap: num(token.attributes.market_cap_usd) ?? num(token.attributes.fdv_usd),
-    liq: num(token.attributes.total_reserve_in_usd) ?? num(pa?.reserve_in_usd),
     chg,
     vol,
     txns: { "5m": tx(pa?.transactions?.m5), "1h": tx(pa?.transactions?.h1), "6h": t6, "24h": t24 },
     ageMinutes,
+  };
+}
+
+function mapMarket(
+  token: GtToken,
+  pool: GtPool | undefined,
+  poolId: string | undefined,
+  siblings: GtPool[] = [],
+): LiveMarket | null {
+  const price = num(token.attributes.price_usd);
+  if (price == null || price <= 0) return null;
+  const pa = pool?.attributes;
+  const img = token.attributes.image_url;
+  return {
+    priceUsd: price,
+    mcap: num(token.attributes.market_cap_usd) ?? num(token.attributes.fdv_usd),
+    // ⚠️ THE DEEPEST POOL'S RESERVE — BOTH SIDES — NOT `total_reserve_in_usd`.
+    //
+    // That field is the token's OWN side summed across its pools: $FID read
+    // $536.93 here while its one pool holds $1,128.68, which is the figure
+    // GMGN, DexScreener (`liquidity.usd`) and the bot's own reader print. So a
+    // row's liquidity HALVED AND DOUBLED from cycle to cycle depending on which
+    // provider happened to price it, and the site disagreed with the channel
+    // post about one token. One definition everywhere: the deepest pool, both
+    // sides. The token-side sum is the fallback only when GT sent no pool.
+    liq: num(pa?.reserve_in_usd) ?? num(token.attributes.total_reserve_in_usd),
+    ...poolStats(pool, siblings),
     logoUrl: img && img !== "missing.png" ? img : null,
     poolAddress: poolAddrOf(pool, poolId),
+  };
+}
+
+/**
+ * A market reading from ONE pool row — the shape `/tokens/{address}/pools`
+ * returns, which the chart's pool lookup already pays for.
+ *
+ * ⚠️ ONLY FROM A POOL THAT IS POSITIVELY THIS TOKEN'S OWN (base side). The row
+ * carries `base_token_price_usd` and the base token's cap; on a pool where our
+ * token is the QUOTE those are a stranger's figures ($BTC published as $LTC —
+ * gtSide.ts), and on a pool GT sent no relationships for there is no way to
+ * know which side we are. Both answer null: a missing reading is a dash, a
+ * stranger's reading is a wrong number.
+ */
+export function marketFromPool(pool: GtPool | undefined | null, address: string, siblings: GtPool[] = []): LiveMarket | null {
+  if (!pool || gtSideOf(pool, address) !== "base") return null;
+  const pa = pool.attributes;
+  const price = num(pa?.base_token_price_usd);
+  if (price == null || price <= 0) return null;
+  return {
+    priceUsd: price,
+    mcap: num(pa?.market_cap_usd) ?? num(pa?.fdv_usd),
+    liq: num(pa?.reserve_in_usd),
+    ...poolStats(pool, siblings),
+    logoUrl: null, // the pool list carries no token artwork
+    poolAddress: poolAddrOf(pool, pool.id),
   };
 }
 
@@ -212,6 +266,7 @@ async function fetchChunk(
 export async function fetchListedMarket(
   chainId: string,
   addresses: string[],
+  opts: { wait?: boolean } = {},
 ): Promise<Map<string, LiveMarket>> {
   const network = CHAINS[chainId]?.geckoNetwork;
   const out = new Map<string, LiveMarket>();
@@ -233,7 +288,13 @@ export async function fetchListedMarket(
   // there the wait is the difference between a priced row and a dash; it is the
   // same fact `partitionByFallback` orders the cycle on, read from the same map
   // rather than from a second list of chains.
-  const waitMs = dsCovers(chainId) ? 0 : undefined;
+  //
+  // ⚠️ …AND THAT FACT IS PER TOKEN, NOT PER CHAIN. A token DexScreener does not
+  // carry (a PancakeSwap Infinity or other v4-style pool) is GT-only wherever
+  // it lives, and on a "covered" chain it lost the slot every cycle and then
+  // found nothing at the fallback. `opts.wait` is how the caller that KNOWS a
+  // chunk has no second source (indexedMarket's GT-only pass) asks to queue.
+  const waitMs = opts.wait || !dsCovers(chainId) ? undefined : 0;
 
   const chunks: string[][] = [];
   for (let i = 0; i < addresses.length; i += GT_MULTI_MAX) chunks.push(addresses.slice(i, i + GT_MULTI_MAX));

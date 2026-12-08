@@ -11,9 +11,11 @@ import { TokenTrades } from "@/components/TokenTrades";
 import { UnlistedToken } from "@/components/UnlistedToken";
 import { TierTag, TrendingBadge } from "@/components/TierTag";
 import { CHAINS } from "@/config/chains";
-import { fmtAge, fmtCap, fmtNum, fmtPrice } from "@/lib/format";
+import { fmtAge } from "@/lib/format";
 import { scoreTier } from "@/lib/score";
 import { holdersCell, holdersTitle } from "@/lib/holderCell";
+import { marketCells, withMarket, type MarketReading } from "@/lib/tokenView";
+import type { BoardToken } from "@/lib/types";
 
 export default function TokenPage() {
   const params = useParams<{ chain: string; address: string }>();
@@ -22,13 +24,22 @@ export default function TokenPage() {
   const router = useRouter();
   const { data, watchlist, toggleWatch, toast } = useApp();
 
-  const t = useMemo(
+  const row = useMemo(
     () =>
       (data?.tokens ?? []).find(
         (x) => x.chain === chain && x.address.toLowerCase() === address.toLowerCase(),
       ),
     [data, chain, address],
   );
+
+  // ⚠️ A ROW THE BOARD COULD NOT PRICE ASKS FOR ITSELF. The board prices every
+  // listing from a background budget; this page has a visitor waiting on it.
+  // $FID read "PRICE $0 · MCAP $0 · LIQUIDITY $0" here while the chart one
+  // panel over drew its live candles — so the page asks /api/market, which
+  // answers out of the pool lookup that chart already makes (no extra upstream
+  // request), and lays the reading over the row. A live row is left alone.
+  const own = useOwnMarket(row);
+  const t = useMemo(() => (row ? withMarket(row, own) : undefined), [row, own]);
 
   // ⚠️ HOLDERS ARE ASKED FOR, NEVER ASSUMED. The row's `holders` is a stored
   // default nobody measured — "HOLDERS 0" on $SFX, 1,570 on DexScreener — so a
@@ -50,8 +61,10 @@ export default function TokenPage() {
 
   const c = CHAINS[t.chain];
   const network = c?.geckoNetwork ?? null;
-  const up = t.chg["24h"] >= 0;
-  const col = up ? "#3DDC97" : "#F76A85";
+  // Every market cell through the board's own reading rules: a figure nobody
+  // measured is a dash, never "$0" and never "+0.0%" (lib/tokenView.ts).
+  const cells = marketCells(t);
+  const col = cells.up == null ? "var(--muted)" : cells.up ? "#3DDC97" : "#F76A85";
   const watching = watchlist.has(t.key);
   const st = scoreTier(t.score);
   const copyCa = () => {
@@ -60,17 +73,17 @@ export default function TokenPage() {
   };
 
   const stats: [string, string, string?, string?][] = [
-    ["Price", fmtPrice(t.priceUsd)],
-    ["24h", `${up ? "+" : ""}${t.chg["24h"].toFixed(1)}%`, up ? "up" : "dn"],
-    ["MCAP", fmtCap(t.mcap)],
-    ["Liquidity", fmtCap(t.liq)],
-    ["Vol · 24h", fmtCap(t.vol["24h"])],
+    ["Price", cells.price],
+    ["24h", cells.change, cells.up == null ? undefined : cells.up ? "up" : "dn"],
+    ["MCAP", cells.mcap],
+    ["Liquidity", cells.liq],
+    ["Vol · 24h", cells.vol],
     // The REASON rides the cell as a tooltip: "—" alone cannot say whether the
     // explorer is down or the token is not indexed, and every round of this
     // report began with nobody able to tell.
     ["Holders", holdersCell(holders, t.holders), undefined, holdersTitle(holders, t.holders)],
     ["Tax", t.taxPct != null ? `${t.taxPct}%` : "—"],
-    ["Txns · 24h", fmtNum(t.txns["24h"].buys + t.txns["24h"].sells)],
+    ["Txns · 24h", cells.txns],
   ];
 
   return (
@@ -91,8 +104,8 @@ export default function TokenPage() {
           </div>
         </div>
         <div className="tp-price">
-          <div className="tp-px">{fmtPrice(t.priceUsd)}</div>
-          <div className="tp-chg" style={{ color: col }}>{up ? "+" : ""}{t.chg["24h"].toFixed(1)}%</div>
+          <div className="tp-px">{cells.price}</div>
+          <div className="tp-chg" style={{ color: col }}>{cells.change}</div>
         </div>
         <div className="tp-actions">
           <button
@@ -164,6 +177,44 @@ export default function TokenPage() {
       <TokenTrades t={t} />
     </section>
   );
+}
+
+/**
+ * This token's own market reading, asked for ONLY while the board has none.
+ *
+ * Re-asked on a slow clock while the row stays unpriced — the route serves a
+ * reading for a minute and refreshes behind it — and dropped the moment the
+ * board prices the row, because then the board is the answer.
+ */
+const OWN_MARKET_POLL_MS = 45_000;
+function useOwnMarket(row: BoardToken | undefined): MarketReading | null {
+  const [m, setM] = useState<MarketReading | null>(null);
+  const need = !!row && row.source !== "live";
+  const chain = row?.chain;
+  const address = row?.address;
+  useEffect(() => {
+    if (!need || !chain || !address) {
+      setM(null);
+      return;
+    }
+    const ac = new AbortController();
+    const ask = () =>
+      fetch(`/api/market?${new URLSearchParams({ chain, address })}`, { signal: ac.signal })
+        .then((r) => r.json())
+        .then((j: { market: MarketReading | null }) => {
+          // A miss never blanks a reading already on screen: "we could not ask
+          // this time" is not "the market went away".
+          if (j.market) setM(j.market);
+        })
+        .catch(() => {});
+    void ask();
+    const timer = setInterval(() => void ask(), OWN_MARKET_POLL_MS);
+    return () => {
+      ac.abort();
+      clearInterval(timer);
+    };
+  }, [need, chain, address]);
+  return need ? m : null;
 }
 
 interface HolderFeed {

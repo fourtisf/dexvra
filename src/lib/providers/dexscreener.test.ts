@@ -137,7 +137,19 @@ test("the market cycle awaits the GT-only chains before the covered ones start",
   // longer list.
   const src = readFileSync(join(import.meta.dirname, "index.ts"), "utf8");
   assert.match(src, /const \[gtOnly, covered\] = partitionByFallback/);
-  assert.match(src, /\.\.\.\(await Promise\.allSettled\(gtOnly\.map\(fetchOne\)\)\),\s*\n\s*\.\.\.\(await Promise\.allSettled\(covered\.map\(fetchOne\)\)\),/, "the GT-only group is no longer awaited ahead of the covered group");
+  // ⚠️ ORDER, by position — not one literal. The first cut of this matched the
+  // two spread lines verbatim and went red the day a THIRD group was put
+  // between them (the GT-only TOKENS of the covered chains), over code that
+  // keeps the rule and extends it. Three awaits, in this order, or it is not a
+  // priority: GT-only chains → GT-only tokens → everything with a fallback.
+  const code = src.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+  const chains = code.indexOf("await Promise.allSettled(gtOnly.map(fetchOne))");
+  const tokens = code.indexOf("await priceGtOnly(");
+  const rest = code.indexOf("await Promise.allSettled(covered.map(fetchCovered))");
+  assert.ok(chains > 0, "the GT-only group is no longer awaited on its own");
+  assert.ok(tokens > chains, "the GT-only TOKENS are no longer asked after the GT-only chains");
+  assert.ok(rest > tokens, "the covered chains start before the tokens with no second source were asked");
+  assert.ok(!/Promise\.allSettled\(covered\.map\(fetchOne\)\)/.test(code), "the covered chains re-ask what the GT-only pass already priced");
 });
 
 // "bagaimana kalo pair dengan tokenized stok" — a Pons launch "Paired NVDA" is

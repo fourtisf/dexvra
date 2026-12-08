@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cached } from "@/lib/cache";
 import { gtCooldownLeftMs, gtGet, gtInCooldown } from "@/lib/providers/gt";
-import { networkOf, readWhy, safeAddress, topPoolAddress } from "@/lib/providers/gtPool";
-import { cachedPool } from "@/lib/providers/poolCache";
+import { networkOf, readWhy, safeAddress } from "@/lib/providers/gtPool";
+import { resolvePoolFor } from "@/lib/providers/poolCache";
 import { publicNote } from "@/lib/publicNote";
 import { dsCandles, dsChartCovers, dsPairUrl, type DsCandles } from "@/lib/providers/dsChart";
 import { TF, chartPrefOf, normalizeCandles, tfOf, type ChartPref, type Candle, type Timeframe } from "@/lib/ohlcv";
@@ -41,6 +41,18 @@ export interface OhlcvResponse {
    *  for a person reading a chart panel, not for a log. */
   why: string | null;
   /**
+   * `false` = DO NOT FALL BACK TO DEXSCREENER'S WIDGET for this token.
+   *
+   * The panel embeds DexScreener's own chart when neither source could draw.
+   * For a token DexScreener has no pair for — a PancakeSwap Infinity pool, any
+   * v4-style market it does not index — that widget sits on "Loading pair…"
+   * for ever inside OUR panel, which reads as our page being broken. That is
+   * the `dsEmbedUrl` rule ("null for a chain DexScreener does not index"), and
+   * it is a fact about a TOKEN as much as about a chain. Sent only when
+   * DexScreener ANSWERED that it has no pair; absent means the embed may try.
+   */
+  embed?: boolean;
+  /**
    * WHICH SOURCE DREW THIS. Not decoration, and not a debug flag.
    *
    * The two sources resolve their own pools independently — GeckoTerminal's
@@ -69,7 +81,7 @@ export interface OhlcvResponse {
 
 const BUILD = process.env.NEXT_PUBLIC_BUILD ?? "unknown";
 
-const fail = (tf: Timeframe, why: string, network: string | null = null, pool: string | null = null): OhlcvResponse => ({
+const fail = (tf: Timeframe, why: string, network: string | null = null, pool: string | null = null, embed = true): OhlcvResponse => ({
   ok: false,
   build: BUILD,
   network,
@@ -79,13 +91,23 @@ const fail = (tf: Timeframe, why: string, network: string | null = null, pool: s
   why,
   source: null,
   sourceUrl: null,
+  ...(embed ? {} : { embed: false }),
 });
 
 /** A GT read that ANSWERED with nothing (404 / 4xx) versus one that never
  *  happened. Only the first may be cached — caching a 429 would let a two
  *  minute backoff blank every chart on the site for the TTL, which is the
  *  bot's `changeFromCandles` lesson, one surface over. */
-class Unreadable extends Error {}
+class Unreadable extends Error {
+  /** @param dsNoPair DexScreener ANSWERED that it has no pair for this token —
+   *  so its widget has nothing to load either (see `OhlcvResponse.embed`). */
+  constructor(
+    message: string,
+    readonly dsNoPair = false,
+  ) {
+    super(message);
+  }
+}
 
 async function fetchCandles(network: string, pool: string, token: string, tf: Timeframe): Promise<Candle[] | null> {
   const spec = TF[tf];
@@ -122,7 +144,7 @@ interface GtOut {
   answered: boolean;
 }
 
-async function fromGeckoTerminal(network: string, address: string, tf: Timeframe, hint: string | null): Promise<GtOut> {
+async function fromGeckoTerminal(chain: string, network: string, address: string, tf: Timeframe, hint: string | null): Promise<GtOut> {
   // A caller-supplied pool is a HINT, not an authority: the token page passes
   // the pool GeckoTerminal named, but a preview built from DexScreener carries
   // a PAIR address GT has never indexed. So a 404 on the hint is not the end of
@@ -138,7 +160,7 @@ async function fromGeckoTerminal(network: string, address: string, tf: Timeframe
     // deep pool that has a year of them. Costs one extra request, in the one case
     // where we were about to draw nothing anyway.
     if (candles == null || candles.length === 0) {
-      const resolved = await cachedPool(network, address, () => topPoolAddress(network, address));
+      const resolved = await resolvePoolFor(chain, network, address);
       if (!resolved)
         return {
           candles,
@@ -246,7 +268,7 @@ async function load(chain: string, address: string, tf: Timeframe, hint: string 
   const askDs = async (): Promise<DsCandles | null> =>
     dsAvailable ? await dsCandles(chain, address, tf) : null;
   const askGtNow = async (): Promise<GtOut | null> =>
-    askGt && !gtInCooldown() ? await fromGeckoTerminal(network!, address, tf, hint) : null;
+    askGt && !gtInCooldown() ? await fromGeckoTerminal(chain, network!, address, tf, hint) : null;
 
   // ⚠️ A PLAIN BOOLEAN, NOT A TYPE PREDICATE. `x is DsCandles` also narrows the
   // FALSE branch — to `null` — so every use of `ds` after these blocks read as
@@ -362,7 +384,10 @@ async function load(chain: string, address: string, tf: Timeframe, hint: string 
   // a shape nobody can fix.
   const dsWhy = dsSilent ? (ds?.why ?? "DexScreener was not asked") + (pin && ds?.url ? ` [tried ${ds.url}]` : "") : null;
   const reasons = [gtSilent ? gt.why : null, dsWhy].filter(Boolean).join("; ");
-  throw new Unreadable(reasons || "no source answered");
+  // DexScreener ANSWERED and has no pair: GeckoTerminal is this token's only
+  // chart, and the panel must not fall back to a widget that cannot load.
+  const dsNoPair = dsAnswered && dsAvailable && ds!.pair == null;
+  throw new Unreadable(reasons || "no source answered", dsNoPair);
 }
 
 export async function GET(req: NextRequest) {
@@ -406,6 +431,7 @@ export async function GET(req: NextRequest) {
     // replaced carried the upstream's own Cloudflare probe
     // (window.__CF$cv$params={r:'…'}) onto a public token page.
     console.warn(`[chart] ${chain}/${pool ?? "-"}: ${readWhy(err)}`);
-    return NextResponse.json(fail(tf, publicNote("the chart", err), networkOf(chain), pool));
+    const embed = !(err instanceof Unreadable && err.dsNoPair);
+    return NextResponse.json(fail(tf, publicNote("the chart", err), networkOf(chain), pool, embed));
   }
 }

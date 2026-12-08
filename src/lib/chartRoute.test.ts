@@ -43,7 +43,9 @@ test("a pool address from the caller is a HINT, and a 404 on it re-resolves", ()
   // Distance-free: a character window between two lines breaks the moment a
   // comment is added between them, which is a test about formatting.
   assert.match(ROUTE, /if \(candles == null \|\| candles\.length === 0\)/, "a 404 OR an empty list re-resolves");
-  assert.match(ROUTE, /topPoolAddress\(network, address\)/, "…to the pool GT does know");
+  // The PROPERTY, not the spelling: it re-resolves through the one resolver
+  // (which keeps the reading the lookup also carries — poolCache.poolReading).
+  assert.match(ROUTE, /resolvePoolFor\(chain, network, address\)/, "…to the pool GT does know");
   assert.match(ROUTE, /deeper\.length > 0 \|\| candles == null/, "and a worse answer there never replaces a good one");
 });
 
@@ -116,8 +118,22 @@ test("the address and pool that go into an upstream path are bounded", () => {
 test("one owner answers 'which pool do we chart?'", () => {
   // Two copies of that lookup drift into two plausible-looking pool addresses
   // with nothing to say which is right.
-  assert.match(POOL, /topPoolAddress/);
-  assert.match(ROUTE, /topPoolAddress/);
+  // ⚠️ This used to match the NAME `topPoolAddress` in both routes, so it went
+  // red the day they moved to the resolver that also KEEPS what the lookup
+  // read — over code that keeps the rule on more routes through one owner. The
+  // rule: every route that needs a pool asks the one resolver, none of them
+  // talks to GeckoTerminal's pool list itself, and the lookup lives in gtPool.
+  const code = (src: string) => src.replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+  for (const [name, src] of Object.entries({
+    "api/pool": POOL,
+    "api/ohlcv": ROUTE,
+    "api/trades": read("src/app/api/trades/route.ts"),
+  })) {
+    assert.match(code(src), /resolvePoolFor\(chain, network, address\)/, `${name} resolves its pool somewhere else`);
+    assert.ok(!/\/tokens\/[^`"']*\/pools/.test(code(src)), `${name} asks GeckoTerminal for the pool list itself`);
+  }
+  assert.match(GTPOOL, /export async function topPool\(/);
+  assert.match(code(read("src/lib/providers/poolCache.ts")), /await topPool\(network, address\)/, "the resolver no longer goes through gtPool");
   assert.ok(!/api\.geckoterminal\.com/.test(POOL), "the route no longer holds its own copy");
 });
 
@@ -409,4 +425,56 @@ test("⚠️ the time-axis anchor is the renderer's, and CSS does not override i
   assert.match(CHART, /textAnchor=\{anchor\}/);
   const ck = CSS.slice(CSS.indexOf("CANDLESTICK CHART"), CSS.indexOf("GENERAL TIDY-UPS"));
   assert.ok(!/\.ck-axis-x\{[^}]*text-anchor/.test(ck), "no text-anchor in the chart's stylesheet");
+});
+
+// ── the pool lookup KEEPS its reading, and the token page can ask for it ────
+//
+// $FID (BSC) read `PRICE $0 · MCAP $0 · LIQUIDITY $0` on its token page beside
+// a chart of its own live candles: the chart's pool lookup had the price, the
+// cap and the reserve in its hands and kept one address. Source guards — the
+// modules below reach for the "@/" alias or the extension-less cache import;
+// gtPool.test.ts drives the lookup itself and chart:preview drives the page.
+const OWNER = read("src/lib/providers/poolCache.ts");
+const MARKET_ROUTE = read("src/app/api/market/route.ts");
+
+test("⚠️ the pool lookup's reading reaches the board's memory AND the pool cache", () => {
+  const src = code(OWNER);
+  const i = src.indexOf("export function poolReading");
+  assert.ok(i > 0, "poolReading moved — this test is asserting nothing");
+  const body = src.slice(i, src.indexOf("export function resolvePoolFor"));
+  assert.match(body, /await topPool\(network, address\)/);
+  assert.match(body, /if \(top\?\.market\) rememberGood\(chain, address, top\.market\);/, "the reading is thrown away again — one visit no longer prices the row");
+  assert.match(body, /if \(top\?\.address\) rememberPool\(network, address, top\.address\);/, "the chart pays a second lookup for a pool we just resolved");
+  assert.match(body, /cached\(poolReadKey\(network, address\), POOL_READ_TTL_MS,/, "four panels opening together are four upstream requests again");
+  // The three address-only routes ride the same lookup, so nothing is asked twice.
+  assert.match(src, /cachedPool\(network, address, async \(\) => \(await poolReading\(chain, network, address\)\)\?\.address \?\? null\)/);
+});
+
+test("/api/market answers the token page out of that lookup — three answers, never collapsed", () => {
+  const src = code(MARKET_ROUTE);
+  assert.match(src, /await poolReading\(chain, network, address\)/, "the route makes a GeckoTerminal request of its own");
+  assert.ok(!/gtGet\(/.test(src), "a second private GeckoTerminal call on the token page");
+  // The chain is validated BEFORE anything is keyed on it.
+  assert.ok(src.indexOf("!CHAINS[chain] || !safeAddress(address)") < src.indexOf("poolReading(chain"), "an unvalidated chain reaches a cache key");
+  // "We could not ask" serves the LAST reading with its age — never a blank,
+  // never a zero — and the upstream's own words stay in the server log.
+  assert.match(src, /stale: !!last/);
+  assert.match(src, /publicNote\("this token's market", err\)/, "an upstream failure reaches a public page verbatim");
+  assert.match(src, /console\.warn\(`\[market\] \$\{chain\}\/\$\{address\}: token-page read failed/, "…and the operator is told nothing");
+  assert.match(src, /build: BUILD/, "every answer names the build that produced it");
+});
+
+test("⚠️ no DexScreener widget for a token DexScreener has no pair for", () => {
+  // Its pool is on a venue only GeckoTerminal indexes, so whenever GT was busy
+  // the panel framed a widget stuck on "Loading pair…" for ever. The route
+  // knows — DexScreener ANSWERED "no pair" — and says so; the panel obeys.
+  const route = code(ROUTE);
+  assert.match(route, /const dsNoPair = dsAnswered && dsAvailable && ds!\.pair == null;/, "the route no longer notices that DexScreener has no pair");
+  assert.match(route, /throw new Unreadable\(reasons \|\| "no source answered", dsNoPair\);/, "…or no longer carries it out of the loader");
+  assert.match(route, /const embed = !\(err instanceof Unreadable && err\.dsNoPair\);/);
+  assert.match(route, /\.\.\.\(embed \? \{\} : \{ embed: false \}\)/, "the answer no longer carries it");
+  const chart = code(CHART);
+  assert.match(chart, /const embedUrl = feed\?\.embed === false \? null : embedBase;/, "the panel embeds DexScreener for a token it does not carry");
+  // …and ONLY then: a refusal or a timeout says nothing about the pair.
+  assert.ok(!/embed: false/.test(route.replace(/\.\.\.\(embed \? \{\} : \{ embed: false \}\)/, "")), "the embed is switched off somewhere else too");
 });

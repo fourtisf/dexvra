@@ -43,10 +43,12 @@ const gtGate = require("./group/gtPairs");
  *  cooldown is armed or the queue is saturated — the caller must then treat GT
  *  as unavailable and fall through to DexScreener, which is what it already
  *  does for a timeout. */
-async function gtTurn() {
+async function gtTurn(urgent = false) {
   if (gtGate.inCooldown()) return false;
   try {
-    await gtGate.gtSlot(gtGate.PRIO_BACKGROUND);
+    // BACKGROUND unless a person is waiting on this one read — see PRIO_URGENT
+    // in group/gtPairs for what that is and why it is not the buy bot's tier.
+    await gtGate.gtSlot(urgent ? gtGate.PRIO_URGENT : gtGate.PRIO_BACKGROUND);
   } catch (_) {
     return false;
   }
@@ -288,11 +290,71 @@ async function changeFromCandles(chain, pool, token, now = Date.now()) {
   return out;
 }
 
-async function fetchGT(chain, address) {
+/**
+ * ⚠️ ONE GeckoTerminal request per token at a time — and an ANSWER is kept for
+ * a few seconds.
+ *
+ * A paid post asks up to three times (`readPostMarket`), each attempt bounded.
+ * On the keyless budget the queue releases once every twelve seconds, so an
+ * attempt's slice usually ends BEFORE its request is released — and the next
+ * attempt then queued a SECOND request behind the first, abandoning it. Three
+ * attempts, three requests, none of them ever read: `$FID` published TBA over a
+ * token GeckoTerminal was pricing, with the bot paying for the answer three
+ * times and looking at none of them.
+ *
+ * So a retry JOINS the request already in flight, and an answer that landed
+ * after its caller gave up is still there for the attempt that follows.
+ *
+ *  • Only an ANSWER is remembered. `null` is "could not ask" as often as it is
+ *    "nothing there" (a cooldown, a full queue, a 5xx), and remembering it
+ *    would make one refused request the verdict for every retry behind it.
+ *  • An URGENT caller never joins a BACKGROUND request: that one may be
+ *    minutes from the front of its queue, which is the wait being fixed.
+ */
+const GT_ANSWER_TTL_DEFAULT_MS = 20_000;
+/** Read per call, not at require time: the suite pins it to 0 (a memory of
+ *  answers hands one test's fixture to the next) and one test turns it on. */
+function gtAnswerTtlMs() {
+  const raw = String(process.env.GT_ANSWER_TTL_MS || "").trim();
+  if (raw === "") return GT_ANSWER_TTL_DEFAULT_MS; // Number('') is 0 — blank is ABSENT
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 120_000) : GT_ANSWER_TTL_DEFAULT_MS;
+}
+const _gtInflight = new Map(); // key -> { p, urgent }
+const _gtAnswers = new Map(); // key -> { at, v }
+const GT_ANSWERS_MAX = 500;
+
+function fetchGT(chain, address, opts = {}) {
+  const urgent = !!(opts && opts.urgent);
+  const key = `${chain}:${address}`;
+  const ttl = gtAnswerTtlMs();
+  const hit = ttl > 0 ? _gtAnswers.get(key) : null;
+  if (hit && Date.now() - hit.at < ttl) return Promise.resolve(hit.v);
+  const cur = _gtInflight.get(key);
+  if (cur && (cur.urgent || !urgent)) return cur.p;
+  const p = fetchGTOnce(chain, address, urgent).then((v) => {
+    if (v && gtAnswerTtlMs() > 0) {
+      if (_gtAnswers.size >= GT_ANSWERS_MAX) _gtAnswers.clear();
+      _gtAnswers.set(key, { at: Date.now(), v });
+    }
+    return v;
+  });
+  const entry = { p, urgent };
+  _gtInflight.set(key, entry);
+  // Dropped the moment it settles — and only if it is still OURS: an urgent
+  // request may have replaced a background one under the same key.
+  const done = () => {
+    if (_gtInflight.get(key) === entry) _gtInflight.delete(key);
+  };
+  p.then(done, done);
+  return p;
+}
+
+async function fetchGTOnce(chain, address, urgent) {
   const net = chainOf(chain) && chainOf(chain).geckoNetwork;
   if (!net) return null;
   try {
-    if (!(await gtTurn())) return null; // GT is rate limited — DexScreener fills in
+    if (!(await gtTurn(urgent))) return null; // GT is rate limited — DexScreener fills in
     const res = await fetch(`${GT}/networks/${net}/tokens/${address}?include=top_pools`, {
       headers: HEADERS,
       signal: AbortSignal.timeout(8000),
@@ -896,6 +958,10 @@ async function logoFromCurve(out, ctx) {
  * @param {object}  [opts]
  * @param {boolean} [opts.cheap] Ask DexScreener FIRST and stop there the moment
  *   it has the price and the market cap — see `fetchPrice` below for why.
+ * @param {boolean} [opts.urgent] A person is waiting on THIS read (a paid post,
+ *   the listing form): its GeckoTerminal request goes to the front of the
+ *   queue. Never set by a timer job — the front is only the front while almost
+ *   nothing stands in it.
  * @returns {Promise<{priceUsd:number|null,mcap:number|null,liq:number|null,vol24h:number|null,change24h:number|null,poolAddress:string|null}|null>}
  */
 async function fetchMarket(chain, address, opts = {}) {
@@ -969,12 +1035,16 @@ async function fetchMarket(chain, address, opts = {}) {
   const gtMs = Number.isFinite(opts.budgetMs) && opts.budgetMs > 0
     ? Math.max(1000, Math.floor(opts.budgetMs * GT_STAGE_SHARE))
     : 0;
+  // `opts.urgent` — a person is waiting on this one read (a paid post, the
+  // listing form): it goes to the FRONT of the GeckoTerminal queue, and a retry
+  // joins it rather than queueing again (see fetchGT).
+  const gtOpts = { urgent: !!opts.urgent };
   const gt = gtMs
-    ? await bounded(fetchGT(chain, address), gtMs, () => {
+    ? await bounded(fetchGT(chain, address, gtOpts), gtMs, () => {
         log.debug(`[market] ${chain}/${address}: GT passed its ${gtMs}ms slice — falling through to the pads`);
         return null;
       })
-    : await fetchGT(chain, address);
+    : await fetchGT(chain, address, gtOpts);
   // Only skip DexScreener when GT already has EVERYTHING. GT often returns a
   // price+mcap but no liquidity (reserve_in_usd null) for GT-primary chains
   // (Robinhood/Plasma) — without this, "Liquidity: —" stuck forever.
@@ -1104,6 +1174,13 @@ module.exports = {
   _changeFromPools: changeFromPools,
   _changeFromCandles: changeFromCandles,
   _resetCandleCache: () => _candles.clear(),
+  _resetGtAnswers: () => {
+    _gtAnswers.clear();
+    _gtInflight.clear();
+  },
+  _gtAnswerTtlMs: gtAnswerTtlMs,
+  _fetchGT: fetchGT,
+  GT_ANSWER_TTL_DEFAULT_MS,
   CANDLE_TTL_MS,
   CHANGE_POOL_MIN_SHARE,
   _pickTrusted: pickTrusted,

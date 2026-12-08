@@ -65,6 +65,11 @@ const _lookups = {
   identity: (chain, address) => (tokenIdentity.enabled() ? tokenIdentity.readX(chain, address, { budgetMs: AUTOFILL_MAX_MS }) : null),
 };
 
+/** How the listing form reads the market: at the FRONT of the GeckoTerminal
+ *  queue (marketdata `opts.urgent`). Nothing else changes — same GT-first
+ *  order, same merge — so the form's autofill is exactly what it was, sooner. */
+const FORM_MARKET = { urgent: true };
+
 // The pair check is ONE request to DexScreener's documented pair endpoint (the
 // chain is already picked), so it gets a tighter ceiling than the autofill: a
 // person just pasted and is waiting for the next card.
@@ -262,7 +267,10 @@ async function captureAddress(ctx, f, input, { waited = false } = {}) {
     // The discovery gets a budget INSIDE the form's ceiling, so a source
     // that hangs costs its own answer and never the ones that arrived.
     bounded(() => _lookups.fetchTokenInfo(f.chain, input, INFO_OPTS)),
-    bounded(() => _lookups.fetchMarket(f.chain, input)),
+    // URGENT: a person pasted this contract and is waiting on the card. The
+    // figures this read finds are also what the paid post falls back on
+    // (`f.market`), so a lookup lost to the background queue costs twice.
+    bounded(() => _lookups.fetchMarket(f.chain, input, FORM_MARKET)),
     bounded(() => _lookups.fetchTokenDescription(f.chain, input)),
     // On Solana this shares the discovery's own metadata read (one request).
     bounded(() => _lookups.identity(f.chain, input)),

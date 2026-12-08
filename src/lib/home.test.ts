@@ -842,7 +842,13 @@ test("market:check never turns its exit code on one source's rate limit", () => 
   assert.match(src, /if \(!gt\.map && !ds\.map\) \{/, "the both-unreachable branch is gone");
   assert.match(src, /process\.exit\(c\.live > 0 \? 0 : 1\)/, "an unaskable source turns the exit code again");
   // The one genuine red: a blank row a source prices right now.
-  assert.match(src, /if \(recoverable > 0\) \{[\s\S]{0,600}process\.exit\(1\)/, "a recoverable blank row no longer fails the check");
+  // ⚠️ The BLOCK, not a character window. This matched `process.exit(1)` within
+  // 600 characters of the `if`, so it went red the day the verdict learned to
+  // name the GT-only case under it — a test about how long the explanation is.
+  const red = src.slice(src.indexOf("if (recoverable > 0) {"), src.indexOf("if (nowhere === rows.length)"));
+  assert.ok(red.length > 0, "the recoverable branch moved — this test is asserting nothing");
+  assert.match(red, /process\.exit\(1\);\s*\}\s*$/, "a recoverable blank row no longer fails the check");
+  assert.ok(!/process\.exit\(0\)/.test(red), "…and nothing inside it may exit green");
   // A token no source has is the board being HONEST, never a failure.
   assert.match(src, /nowhere === rows\.length[\s\S]{0,600}process\.exit\(0\)/, "an unindexed token fails the check again");
 });

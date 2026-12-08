@@ -106,9 +106,27 @@ export async function fetchDsMarket(
   chainId: string,
   addresses: string[],
 ): Promise<Map<string, LiveMarket>> {
+  return (await fetchDsMarketX(chainId, addresses)).map;
+}
+
+/** What DexScreener priced, and WHICH addresses it actually answered about. */
+export interface DsAnswer {
+  map: Map<string, LiveMarket>;
+  /**
+   * Lowercased addresses whose chunk ANSWERED. An address in here and absent
+   * from `map` is a fact about the token — DexScreener has no pair of its own
+   * for it — while one missing from both was in a chunk that failed, which is
+   * a fact about us. `indexedMarket` schedules on the first and must never
+   * learn it from the second ("it answered with nothing" ≠ "it did not answer").
+   */
+  answered: Set<string>;
+}
+
+export async function fetchDsMarketX(chainId: string, addresses: string[]): Promise<DsAnswer> {
   const ds = CHAINS[chainId]?.dexscreener;
   const out = new Map<string, LiveMarket>();
-  if (!ds || addresses.length === 0) return out;
+  const answered = new Set<string>();
+  if (!ds || addresses.length === 0) return { map: out, answered };
 
   const chunks: string[][] = [];
   for (let i = 0; i < addresses.length; i += DS_MULTI_MAX) chunks.push(addresses.slice(i, i + DS_MULTI_MAX));
@@ -137,6 +155,9 @@ export async function fetchDsMarket(
         const cur = best.get(key);
         if (!cur || liq > cur.liq) best.set(key, { liq, m });
       }
+      // Only AFTER the body parsed: a chunk that threw anywhere above answered
+      // about nobody.
+      for (const a of asked) answered.add(a);
     } catch (err) {
       failed++;
       lastErr = err;
@@ -145,7 +166,7 @@ export async function fetchDsMarket(
   if (chunks.length > 0 && failed === chunks.length)
     throw lastErr instanceof Error ? lastErr : new Error(`DexScreener failed (${chainId})`);
   for (const [k, v] of best) out.set(k, v.m);
-  return out;
+  return { map: out, answered };
 }
 
 /** Below this depth a pair may not set a quote asset's price: one thin pool

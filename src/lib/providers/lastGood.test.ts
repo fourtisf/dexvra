@@ -138,3 +138,45 @@ test("a chain that never needed a fill says nothing at all", () => {
   assert.equal(shouldReport("ethereum", 0, 0), null);
   assert.equal(shouldReport("ethereum", 0, 60_000), null);
 });
+
+// ── a reading taken OUTSIDE the board cycle ─────────────────────────────────
+//
+// The token page's pool lookup carries the pool's price, depth and activity.
+// `rememberGood` is how that reaches the board: one visit prices the row for
+// every surface on the next cycle.
+{
+  const { rememberGood, lastGoodOf } = await import("./lastGood.ts");
+
+  test("a reading remembered from a token page fills the board's next cycle", () => {
+    resetLastGood();
+    const t0 = 5_000_000;
+    rememberGood("bsc", "0xFiD", market(0.00038), t0);
+    const cycle = new Map<string, LiveMarket>(); // the providers missed it again
+    const filled = fillFromLastGood("bsc", cycle, ["0xFID"], t0 + 30_000);
+    assert.deepStrictEqual(filled, ["0xfid"], "the page's reading never reached the board");
+    assert.strictEqual(cycle.get("0xfid")?.priceUsd, 0.00038);
+  });
+
+  test("lastGoodOf reports the reading with its age, and nothing past the TTL", () => {
+    resetLastGood();
+    const t0 = 6_000_000;
+    rememberGood("bsc", "0xA", market(2), t0);
+    assert.strictEqual(lastGoodOf("bsc", "0xa", t0 + 1000)?.at, t0);
+    assert.strictEqual(lastGoodOf("bsc", "0xA", t0 + LAST_GOOD_TTL_MS + 1), null, "a frozen reading was served as one");
+    assert.strictEqual(lastGoodOf("solana", "0xA", t0), null, "the chain is part of the key");
+  });
+
+  test("⚠️ the memory is ONE per process, not one per bundle", async () => {
+    // Next builds a bundle per route and a module-level Map is one copy per
+    // bundle: /api/market's bundle would remember a reading the board's bundle
+    // could never see. Two COPIES of the module, as production loads it.
+    resetLastGood();
+    const a = await import("./lastGood.ts?bundle=a");
+    const b = await import("./lastGood.ts?bundle=b");
+    a.rememberGood("bsc", "0xShared", market(3));
+    assert.strictEqual(b.lastGoodOf("bsc", "0xshared")?.m.priceUsd, 3, "each bundle keeps its own memory");
+    const cycle = new Map<string, LiveMarket>();
+    assert.deepStrictEqual(b.fillFromLastGood("bsc", cycle, ["0xShared"]), ["0xshared"]);
+    resetLastGood();
+  });
+}

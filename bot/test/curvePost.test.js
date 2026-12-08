@@ -87,6 +87,13 @@ const cheap = { cheap: true, need: POST_NEED };
 // already carries.
 const lpRegistry = require("../../shared/launchpads");
 test.beforeEach(() => {
+  // A GeckoTerminal request still IN FLIGHT is joined by the next read of the
+  // same token (marketdata.fetchGT) — which is the fix for a paid post queueing
+  // three requests. Several fixtures here hang GeckoTerminal for 30s on an
+  // unref'd timer; without this, the test AFTER one of them joins that hung
+  // request and node cancels the rest of the file. Module state outliving one
+  // test is how the next one lies.
+  market._resetGtAnswers();
   ponsChain._reset();
   lpRegistry.reload();
 });

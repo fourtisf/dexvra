@@ -26,7 +26,7 @@ import { SEED_FEAR_GREED, fetchFearGreed } from "./feargreed";
 import { type LiveMarket } from "./geckoterminal";
 import { POOLS_TRADE_CHAIN, fetchLaunchMarket } from "./poolstrade";
 import { fetchPonsFallbackMarket, fetchPonsLaunch } from "./pons";
-import { fetchIndexedMarket } from "./indexedMarket";
+import { fetchIndexedMarket, gtOnlyTokens, priceGtOnly } from "./indexedMarket";
 import { partitionByFallback } from "./dexscreener";
 import { fillFromLastGood, shouldReport } from "./lastGood";
 import { pickLogo, resolveLogo } from "./tokenLogo";
@@ -161,6 +161,28 @@ async function fetchChainMarket(chain: string, addrs: string[]): Promise<Map<str
   return out;
 }
 
+/** Said on a schedule, never per cycle: how many listed tokens only
+ *  GeckoTerminal carries, and whether the priority pass is keeping up. A pass
+ *  that silently prices nobody is the state this whole feature exists to end,
+ *  and a line every minute is a line nobody reads. */
+const GT_ONLY_REPORT_MS = 15 * 60_000;
+const gtOnlySaid = globalThis as { __dexvraGtOnlySaid?: { at: number; known: number } };
+function reportGtOnly(r: { priced: Map<string, Map<string, LiveMarket>>; known: number; asked: number; waiting: number; stopped: string | null }): void {
+  if (r.known === 0) return;
+  const now = Date.now();
+  const prev = gtOnlySaid.__dexvraGtOnlySaid;
+  if (prev && prev.known === r.known && now - prev.at < GT_ONLY_REPORT_MS) return;
+  gtOnlySaid.__dexvraGtOnlySaid = { at: now, known: r.known };
+  let priced = 0;
+  for (const m of r.priced.values()) priced += m.size;
+  console.log(
+    `[market] gt-only: ${r.known} listed token(s) have no DexScreener pair, so GeckoTerminal is their only source — ` +
+      `asked about ${r.asked} this cycle, priced ${priced}` +
+      (r.waiting ? `, ${r.waiting} waiting their turn` : "") +
+      (r.stopped ? ` (stopped: ${r.stopped})` : ""),
+  );
+}
+
 /** Merge live market data onto the paid listings. Any listing without live
  *  data keeps its fallback figures, so the board always renders. */
 async function loadListedTokens(): Promise<BoardToken[]> {
@@ -194,10 +216,32 @@ async function loadListedTokens(): Promise<BoardToken[]> {
   // landing on DexScreener as designed. Costs the covered chains ~a second of
   // start latency inside a 60s cycle.
   const [gtOnly, covered] = partitionByFallback(Object.entries(byChain));
-  const marketResults = [
-    ...(await Promise.allSettled(gtOnly.map(fetchOne))),
-    ...(await Promise.allSettled(covered.map(fetchOne))),
-  ];
+  const gtOnlyResults = await Promise.allSettled(gtOnly.map(fetchOne));
+  // ⚠️ THEN THE TOKENS THAT CANNOT RECOVER, on the chains that can. "Has a
+  // second source" is a fact about a TOKEN: one DexScreener does not carry (a
+  // PancakeSwap Infinity or other v4-style pool) lost the GeckoTerminal slot on
+  // its "covered" chain every cycle and then found nothing at the fallback —
+  // $FID read `$0 · $0 · $0` beside its own live chart. They are asked before
+  // any chunk that has somewhere else to go (indexedMarket.priceGtOnly), and
+  // whatever that prices is not re-asked by the chain's ordinary pass below.
+  const early = await priceGtOnly(Object.fromEntries(covered)).catch((err) => {
+    // Never the reason a cycle fails: this pass only ever ADDS readings.
+    console.warn(`[market] gt-only pass failed — ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  });
+  if (early) reportGtOnly(early);
+  const fetchCovered = async ([chain, addrs]: [string, string[]]) => {
+    const mine = early?.priced.get(chain);
+    if (!mine?.size) return fetchOne([chain, addrs]);
+    const rest = addrs.filter((a) => !mine.has(a.toLowerCase()));
+    // A chain whose every other provider failed is still ALIVE for the tokens
+    // already priced — throwing here would discard them with the failure.
+    const others = rest.length ? await fetchOne([chain, rest]).catch(() => null) : null;
+    const map = new Map(others?.map ?? []);
+    for (const [addr, m] of mine) map.set(addr, m);
+    return { chain, map };
+  };
+  const marketResults = [...gtOnlyResults, ...(await Promise.allSettled(covered.map(fetchCovered)))];
   const anyLive = marketResults.some((r) => r.status === "fulfilled" && r.value.map.size > 0);
   if (!anyLive) throw new Error("no live market data for any listing");
 
@@ -211,15 +255,23 @@ async function loadListedTokens(): Promise<BoardToken[]> {
   for (const [chain, addrs] of Object.entries(byChain)) {
     const map = live.get(chain) ?? new Map<string, LiveMarket>();
     const filled = fillFromLastGood(chain, map, addrs);
+    // ⚠️ A GT-ONLY TOKEN BETWEEN TWO OF ITS TURNS IS NOT A MISS. The priority
+    // pass re-asks one only once its reading is a few minutes old, and this
+    // memory serves it in between BY DESIGN — counting that as "the providers
+    // missed it" would flip this line started → recovered → started every few
+    // minutes for ever, which is the flood the transition rule exists to end.
+    // How that pass is doing has its own line (`gt-only`, above).
+    const byDesign = new Set(gtOnlyTokens(chain, addrs).map((a) => a.toLowerCase()));
+    const missed = filled.filter((a) => !byDesign.has(a));
     // Transition only — see lastGood.ts. At WARN every cycle this was six lines
     // a minute describing the ordinary state of this box, and it buried
     // everything else in pm2.
-    const say = shouldReport(chain, filled.length);
+    const say = shouldReport(chain, missed.length);
     if (say === "recovered")
       console.log(`[market] ${chain}: every token priced again — the last-known stand-in is no longer needed`);
     else if (say)
       console.warn(
-        `[market] ${chain}: serving the last-known reading for ${filled.length} token(s) the providers missed` +
+        `[market] ${chain}: serving the last-known reading for ${missed.length} token(s) the providers missed` +
           `${say === "still" ? " (still)" : ""} — a lost GeckoTerminal chunk, not a dead chain`,
       );
     if (!live.has(chain) && map.size > 0) live.set(chain, map);

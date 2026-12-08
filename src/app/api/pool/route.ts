@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { networkOf, readWhy, safeAddress, topPoolAddress } from "@/lib/providers/gtPool";
-import { cachedPool } from "@/lib/providers/poolCache";
+import { networkOf, readWhy, safeAddress } from "@/lib/providers/gtPool";
+import { resolvePoolFor } from "@/lib/providers/poolCache";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +19,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ network: null, poolAddress: null }, { status: 200 });
   }
   try {
-    const poolAddress = await cachedPool(network, address, () => topPoolAddress(network, address));
+    const poolAddress = await resolvePoolFor(chain, network, address);
     // A null here is an ANSWER: GeckoTerminal indexes no pool for this token.
     return NextResponse.json({ network, poolAddress, why: poolAddress ? null : "No pool indexed for this token yet." });
   } catch (err) {
-    // ⚠️ AND A NULL HERE IS A SILENCE. `topPoolAddress` is careful to throw for
+    // ⚠️ AND A NULL HERE IS A SILENCE. The resolver is careful to throw for
     // everything that is not a 404 — a rate-limit cooldown included — and this
     // catch used to flatten that into the same `poolAddress: null` the answer
     // uses. One field, two opposite meanings, and the caller could not tell.

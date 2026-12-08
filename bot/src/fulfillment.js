@@ -81,6 +81,14 @@ const POST_MARKET = {
   // asked and the post published TBA. `fetchMarket` reserves the remainder for
   // the pad and the curve contract.
   budgetMs: MARKET_BUDGET_MS,
+  // ⚠️ AND IT IS NOT A TIMER JOB. For a token DexScreener does not carry (a
+  // PancakeSwap Infinity or other v4-style pool) GeckoTerminal is the post's
+  // ONLY source, and at background priority that request stood behind every
+  // pipeline on the box in a queue released once every twelve seconds — `$FID`
+  // went out as "Market cap: TBA · Price: TBA" over a token GT was pricing.
+  // Front of the queue, and the retries join the one request rather than
+  // queueing three (marketdata.fetchGT).
+  urgent: true,
 };
 
 /**

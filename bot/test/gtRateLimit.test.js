@@ -62,7 +62,10 @@ test("the background client goes through the same gate as the buy bot", () => {
     .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
     .join("\n");
   const gtFetches = (code.match(/fetch\(`\$\{GT\}/g) || []).length;
-  const gates = (code.match(/await gtTurn\(\)/g) || []).length;
+  // `gtTurn(` — with or without the urgency it was handed. Pinning the empty
+  // parentheses turned this red the day one gate learned which tier to use,
+  // over code that gates exactly as many fetches as before.
+  const gates = (code.match(/await gtTurn\(/g) || []).length;
   assert.ok(gtFetches > 0, "there are GT fetches to gate");
   assert.strictEqual(gates, gtFetches, `${gtFetches} GT fetches but ${gates} gates`);
 });

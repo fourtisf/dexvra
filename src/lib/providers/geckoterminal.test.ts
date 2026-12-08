@@ -8,8 +8,11 @@ import assert from "node:assert";
 // board's lane holds 2 slots a minute and the third chunk would be refused by
 // design (gt.test.ts pins that). Read at module load, so set before the import.
 process.env.GT_INTERACTIVE_RESERVE = "0";
+// Short, so the test that proves a request QUEUES does not cost the suite the
+// shipped three seconds. Nothing else in this file depends on the wait.
+process.env.GT_BUDGET_WAIT_MS = "350";
 const { GT_MULTI_MAX, fetchListedMarket } = await import("./geckoterminal.ts");
-const { _gtReset } = await import("./gt.ts");
+const { _gtReset, gtBudgetRpm, gtBudgetWaitMs } = await import("./gt.ts");
 
 // ⚠️ The 429 cooldown is PROCESS-WIDE by design (providers/gt.ts), so a test
 // that earns one silences every test after it — which showed up as two
@@ -211,6 +214,63 @@ test("a dust sibling may never supply the change", async () => {
     ]));
     const m = (await fetchListedMarket("solana", [a])).get(a.toLowerCase());
     assert.strictEqual(m?.chg["24h"], 0, "the dust pool's reading was refused");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// ── liquidity: the deepest pool, BOTH sides ─────────────────────────────────
+//
+// `total_reserve_in_usd` is the token's OWN side summed across its pools. $FID
+// read $536.93 from it while its one pool holds $1,128.68 — the figure GMGN,
+// DexScreener and the bot print — so a row's liquidity halved and doubled from
+// cycle to cycle with whichever provider happened to price it.
+
+test("⚠️ liquidity is the top pool's reserve, not the token-side sum", async () => {
+  try {
+    const a = addr(7);
+    const payload = poolsPayload(a, [gtPool("solana_pMain", "1128.6781", { h24: "3.5" })]);
+    (payload.data[0].attributes as { total_reserve_in_usd: string | null }).total_reserve_in_usd = "536.92516116945";
+    mockGtPayload(payload);
+    const m = (await fetchListedMarket("solana", [a])).get(a.toLowerCase());
+    assert.strictEqual(m?.liq, 1128.6781, "the site printed half of what GMGN prints for the same pool");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("with no pool sent at all, the token-side sum still stands in", async () => {
+  try {
+    const urls = mockGt();
+    const a = addr(8);
+    const m = (await fetchListedMarket("solana", [a])).get(a.toLowerCase());
+    assert.strictEqual(urls.length, 1);
+    assert.strictEqual(m?.liq, 50000, "a token GT priced lost its only depth figure");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+// ── a covered chain does not queue — unless the chunk has no second source ──
+
+test("⚠️ on a spent budget a covered chain is refused AT ONCE, and `wait` is what queues", async () => {
+  // solana is DexScreener-covered: its chunks take a free slot or leave for the
+  // fallback. A token DexScreener does not carry has no fallback to leave for,
+  // and `wait` is how the caller that knows that asks to queue instead.
+  try {
+    mockGt();
+    const spend = Array.from({ length: gtBudgetRpm() }, (_, i) => addr(100 + i));
+    for (const a of spend) await fetchListedMarket("solana", [a]); // this minute's budget, gone
+    const calls = mockGt();
+
+    let t = Date.now();
+    await assert.rejects(() => fetchListedMarket("solana", [addr(1)]), /budget/);
+    assert.ok(Date.now() - t < gtBudgetWaitMs() / 2, "a covered chunk queued for a slot it has a fallback for");
+
+    t = Date.now();
+    await assert.rejects(() => fetchListedMarket("solana", [addr(1)], { wait: true }), /budget/);
+    assert.ok(Date.now() - t >= gtBudgetWaitMs() - 60, "a chunk with NO second source did not queue at all");
+    assert.strictEqual(calls.length, 0, "neither may fire past the budget");
   } finally {
     globalThis.fetch = realFetch;
   }
