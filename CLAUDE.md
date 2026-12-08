@@ -17421,6 +17421,121 @@ and restarts both bot processes. For an edit to land, the account that POSTED
 the message must still be an admin with posting rights in that channel, as for
 the artwork repair.
 
+### "price mc ada skrg chart candle yg tidak ada" — the one token class with no second chart got an apology
+
+Reported with the $FID page straight after the deploy above: the stat cells
+filled (`PRICE $0.000382 · MCAP $3.8K · LIQUIDITY $1.1K`) and the panel beside
+them read **"Chart unavailable right now — Couldn't read the chart just now —
+live data is busy"**.
+
+**Reproduced before a line changed.** The built site on a starved budget
+answers exactly that for this token, with `embed: false`, and the log says why:
+`[chart] bsc/-: over this process's GeckoTerminal budget`. Nothing was down.
+Three facts meet on this token:
+
+- Candles have ONE free source, GeckoTerminal, and this process gets 5 requests
+  a minute for the whole site.
+- One open token page spends that budget by itself: a pool lookup, the candles,
+  and the trade list re-read every 25 seconds for as long as the tab is open.
+- DexScreener has no pair for a PancakeSwap Infinity pool, so its widget (the
+  approved fallback) is switched off for this token. An apology was all that
+  was left, on exactly the tokens with no second source.
+
+Four changes. The first is what makes a chart appear; the other three make our
+own chart win more often.
+
+**1. GeckoTerminal's own embed, where DexScreener's cannot load**
+(`src/lib/gtEmbed.ts`). In the error state the panel frames
+`geckoterminal.com/<network>/pools/<pool>?embed=1&info=0&swaps=0…`. The
+visitor's browser loads it, so it costs the quota that just ran out nothing.
+
+- **Only where DexScreener's widget cannot be shown** (`const embedUrl = dsEmbed
+  ?? gtEmbed`). The fallback an operator approved keeps its place. Still one
+  iframe, still reachable only from the error state, and the native chart takes
+  the panel back by itself when a retry lands.
+- ⚠️ **A POOL id, never a token address.** GeckoTerminal's token page has no
+  embed mode. A value that is not shaped like a pool id is refused, not encoded
+  and framed: it lands in an iframe `src` on a public page.
+- **Measured.** The embed URL for the FID pool answers 200 with no
+  `X-Frame-Options` and no `frame-ancestors`, and echoes the five keys as its
+  own query. In a real browser against the built site the frame drew
+  GeckoTerminal's chart widget inside our panel: its toolbar, the title
+  `FID/USD · 15 · Pancakeswap Infinity (CLMM)`, and 15m selected, which is the
+  timeframe our own row had (`resolution=` carries it over).
+- ⚠️ **Not seen from the sandbox: the candles inside their widget.** Their data
+  host refused the headless browser there. A visitor's browser fetches that
+  data itself, as it does on geckoterminal.com.
+
+**2. The failure carries the pool we already know** (`poolCache.knownPool`).
+The embed needs a pool id, the page's hint is null for a row priced without
+one, and resolving a pool is the request that just failed. So the route answers
+from memory: the pool cache, expired or not, then the last reading (which
+survives a restart). It never asks anybody; the test drives it with `fetch`
+refusing.
+
+**3. The trade list may not take the chart's slot** (`gt.ts`, the `feed` lane).
+The trade list stops `GT_CHART_RESERVE` (1) slot short of the budget, so a
+chart or the pool lookup in front of it always has one a minute. One, not more:
+the trade list has no second source either. The lane is never capped below the
+background lane.
+
+**4. A pool nobody is trading is not re-read twice a minute**
+(`trades.tradesTtlFor`). When the newest trade is older than 15 minutes, or the
+pool has none in the window, the list stands for 3 minutes. $FID had one trade
+in 24 hours and was costing two requests a minute. `cached()` takes a TTL that
+is a function of the value for this; it is asked once, when the value is
+stored. A stamp in the future is clock skew and reads as recent.
+
+⚠️ One guard pinned a spelling (`const embedUrl = feed?.embed === false …`) and
+would have gone red over code that keeps its rule; it names `dsEmbed` now.
+`poolCache.ts` imports with `.ts` extensions so a test can load it.
+`chart:preview` gained both cases (a pool known → their embed; nobody knows one
+→ our apology): 79/79.
+
+```bash
+node --test --experimental-strip-types src/lib/gtEmbed.test.ts src/lib/providers/poolCache.test.ts src/lib/tradesTtl.test.ts src/lib/providers/gt.test.ts src/lib/cache.test.ts
+npm run chart:preview                      # needs the built site running
+pm2 logs dexvra --lines 300 --nostream | grep -F '[chart]'   # why a chart could not be read
+```
+
+Twenty-nine guarantees are MUTATION-TESTED rather than argued. Each mutant
+fails between one and three tests:
+
+- **the embed URL:** the pool id unchecked, its length floor or ceiling
+  dropped, our chain key used as the network, `embed=1` dropped, their info and
+  swaps panels left on, any resolution sent, the timeframe never carried;
+- **the panel:** GeckoTerminal outranking DexScreener, the embed never shown,
+  built from the token address, shown outside the error state, the frame title
+  naming DexScreener;
+- **the route:** the known pool dropped, or computed and not sent;
+- **the lookup:** only a fresh pool entry known, the last reading ignored, the
+  pool cache ignored;
+- **the lanes:** the feed lane using the whole budget, the reserve defaulting
+  to 0, the feed cap falling under the background cap, the trades route out of
+  the feed lane;
+- **the TTL:** the route restating a fixed one, a quiet pool or an empty list
+  keeping the short one, the oldest trade deciding, a future stamp read as
+  quiet, every pool read as quiet, a function TTL ignored.
+
+⚠️ Two survived their first run, and both were gaps on my side. The `embed=1`
+mutant hit the same text in a comment, not the code. The future-stamp fixture
+was 30 seconds ahead, inside the quiet threshold either way.
+
+⚠️ **What this does NOT do.**
+
+- It raises no ceiling. Our own chart still needs a GeckoTerminal slot, and
+  `GECKOTERMINAL_API_KEY` is still the only thing that raises the budget.
+- The embed is their page: their toolbar and their mark, and our LIN/LOG and
+  drag controls are hidden while it is on screen.
+- With no pool known at all (a cold process, a token never priced), there is
+  nothing to frame and the panel still apologises and retries.
+- The first trade after a quiet spell can reach the trade list up to three
+  minutes late.
+
+**Config a fix depends on:** nothing. `GT_CHART_RESERVE` (repo-root `.env`) is
+the one new knob. `src/` and a root script only, so `npm run deploy` rebuilds
+the web app and restarts `dexvra`; the bots are untouched.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

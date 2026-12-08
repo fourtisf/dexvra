@@ -61,6 +61,7 @@ import {
 } from "@/lib/chartScale";
 import { fmtCap, fmtPrice } from "@/lib/format";
 import { dsEmbedUrl } from "@/lib/dsEmbed";
+import { gtEmbedUrl } from "@/lib/gtEmbed";
 
 interface Feed {
   ok: boolean;
@@ -467,7 +468,7 @@ export function CandleChart({
       : 0;
 
   /**
-   * Is the panel showing DEXSCREENER'S OWN CHART rather than ours?
+   * Is the panel showing a THIRD PARTY'S CHART (an embed) rather than ours?
    *
    * ⚠️ EVERY CONTROL IN OUR HEADER IS INERT WHILE IT IS. LIN/LOG, the
    * timeframes and ⤢ Auto all drive the native renderer; over a third-party
@@ -478,12 +479,25 @@ export function CandleChart({
    * this repo's own name for it, and it costs the most exactly where there is
    * least room.
    */
-  // ⚠️ NOT FOR A TOKEN DEXSCREENER HAS NO PAIR FOR. The route says so
-  // (`embed: false`) when DexScreener itself answered that — a PancakeSwap
-  // Infinity pool, say, which only GeckoTerminal indexes. Their widget would
-  // sit on "Loading pair…" for ever inside our panel; the apology below it
-  // retries by itself and is the honest thing to show.
-  const embedUrl = feed?.embed === false ? null : embedBase;
+  // ⚠️ DEXSCREENER'S WIDGET IS NOT FOR A TOKEN IT HAS NO PAIR FOR. The route
+  // says so (`embed: false`) when DexScreener itself answered that — a
+  // PancakeSwap Infinity pool, say, which only GeckoTerminal indexes. Their
+  // widget would sit on "Loading pair…" for ever inside our panel.
+  const dsEmbed = feed?.embed === false ? null : embedBase;
+  // …AND THAT TOKEN IS EXACTLY THE ONE WITH NO SECOND SOURCE OF CANDLES, so an
+  // apology was all it ever got whenever our own GeckoTerminal read was out of
+  // budget ("price mc ada skrg chart candle yg tidak ada"). GeckoTerminal's own
+  // embed is shown there instead: the visitor's browser loads it, so it costs
+  // the quota that just ran out nothing. Only where DexScreener's cannot load —
+  // the fallback an operator already approved keeps its place — and only with a
+  // pool GeckoTerminal itself named: the route sends the one it knows with the
+  // failure, and the page's own hint covers a response that never arrived.
+  const gtEmbed = useMemo(
+    () => gtEmbedUrl(chain, feed?.pool ?? poolHint ?? null, tf),
+    [chain, feed?.pool, poolHint, tf],
+  );
+  const embedUrl = dsEmbed ?? gtEmbed;
+  const embedBy = dsEmbed ? "DexScreener" : "GeckoTerminal";
   const embedSrc = status === "error" ? embedUrl : null;
   const showEmbed = embedSrc !== null;
 
@@ -608,9 +622,10 @@ export function CandleChart({
 
         {/* ⚠️ AN APOLOGY IS WORSE THAN SOMEBODY ELSE'S WATERMARK. Where we could
             not READ a chart, DexScreener's own is embedded rather than an empty
-            panel — the operator's explicit call ("gpp ada watermark"), and it
-            reverses only the ALTERNATIVE, never the default: the native chart
-            is still what a reader gets whenever either source can draw one.
+            panel — or GeckoTerminal's, for a token DexScreener has no pair for
+            (lib/gtEmbed). The operator's explicit call ("gpp ada watermark"),
+            and it reverses only the ALTERNATIVE, never the default: the native
+            chart is still what a reader gets whenever either source can draw.
             `status === "none"` deliberately does NOT get it — that is a fact
             about the TOKEN (no pool has traded yet), and their chart would be
             just as empty while implying the failure was ours. */}
@@ -618,7 +633,7 @@ export function CandleChart({
           <div className="ck-embed">
             <iframe
               src={embedSrc}
-              title={`${symbol} chart on DexScreener`}
+              title={`${symbol} chart on ${embedBy}`}
               loading="lazy"
               // Their chart is a TradingView widget: it needs scripts and its
               // own origin. No sandbox that would leave a blank frame — a

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cached } from "@/lib/cache";
 import { gtCooldownLeftMs, gtGet, gtInCooldown } from "@/lib/providers/gt";
 import { networkOf, readWhy, safeAddress } from "@/lib/providers/gtPool";
-import { resolvePoolFor } from "@/lib/providers/poolCache";
+import { knownPool, resolvePoolFor } from "@/lib/providers/poolCache";
 import { publicNote } from "@/lib/publicNote";
 import { dsCandles, dsChartCovers, dsPairUrl, type DsCandles } from "@/lib/providers/dsChart";
 import { TF, chartPrefOf, normalizeCandles, tfOf, type ChartPref, type Candle, type Timeframe } from "@/lib/ohlcv";
@@ -432,6 +432,13 @@ export async function GET(req: NextRequest) {
     // (window.__CF$cv$params={r:'…'}) onto a public token page.
     console.warn(`[chart] ${chain}/${pool ?? "-"}: ${readWhy(err)}`);
     const embed = !(err instanceof Unreadable && err.dsNoPair);
-    return NextResponse.json(fail(tf, publicNote("the chart", err), networkOf(chain), pool, embed));
+    // ⚠️ THE POOL WE ALREADY KNOW TRAVELS WITH THE FAILURE. Where DexScreener's
+    // widget cannot be shown, the panel falls back to GeckoTerminal's own embed
+    // (lib/gtEmbed) — and that needs a pool id. The caller's hint is null for
+    // any row the board priced without one, so without this the one token class
+    // that has no second chart source would also have no embed. It is read from
+    // memory only: asking GeckoTerminal for it is the request that just failed.
+    const poolKnown = pool ?? knownPool(chain, network, address);
+    return NextResponse.json(fail(tf, publicNote("the chart", err), networkOf(chain), poolKnown, embed));
   }
 }

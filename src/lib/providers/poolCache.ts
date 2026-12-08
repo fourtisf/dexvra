@@ -13,9 +13,9 @@
 // suite on the same box — and one 429 arms a process-wide cooldown that blanks
 // EVERY chart on the site until it lifts. So every resolution we do not have to
 // repeat is a chart that draws.
-import { cached, cache } from "../cache";
-import { topPool, type TopPool } from "./gtPool";
-import { rememberGood } from "./lastGood";
+import { cached, cache } from "../cache.ts";
+import { topPool, type TopPool } from "./gtPool.ts";
+import { lastGoodOf, rememberGood } from "./lastGood.ts";
 
 /**
  * A token's deepest pool is not a per-minute fact. It changes when liquidity
@@ -85,6 +85,30 @@ export function poolReading(chain: string, network: string, address: string): Pr
  */
 export function resolvePoolFor(chain: string, network: string, address: string): Promise<string | null> {
   return cachedPool(network, address, async () => (await poolReading(chain, network, address))?.address ?? null);
+}
+
+/**
+ * The pool we ALREADY know for this token — WITHOUT asking anybody.
+ *
+ * For the one moment nothing may be asked: the chart could not be read because
+ * our GeckoTerminal budget ran out or its cooldown is armed, and the panel
+ * wants to show GeckoTerminal's own embed instead of an apology (lib/gtEmbed).
+ * That embed needs a pool id, and resolving one is a GeckoTerminal request —
+ * the very thing that just failed. So this reads what is already in hand:
+ *
+ *   1. the pool cache, EXPIRED OR NOT. A pool id is good for far longer than
+ *      its TTL says (the TTL only bounds how long we go without re-checking
+ *      which pool is deepest), and an hour-old id still names this token's
+ *      market.
+ *   2. the last reading the board or a token page took, which carries the pool
+ *      it was read from — and which survives a restart (gtOnlyFile).
+ *
+ * Null when neither knows: then there is honestly nothing to embed.
+ */
+export function knownPool(chain: string, network: string, address: string): string | null {
+  const held = cache.getStale<string | null>(poolKey(network, address));
+  if (held) return held;
+  return lastGoodOf(chain, address)?.m.poolAddress ?? null;
 }
 
 /** Forget it, because the pool we handed out answered with nothing. Without

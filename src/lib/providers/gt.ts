@@ -172,9 +172,32 @@ export const gtBudgetWaitMs = (): number => BUDGET_WAIT_MS;
  * `GT_INTERACTIVE_RESERVE` defaults to the larger half of the budget.
  */
 const INTERACTIVE_RESERVE = num(process.env.GT_INTERACTIVE_RESERVE, Math.ceil(MAX_RPM / 2), 0);
-export type GtLane = "interactive" | "background";
+export type GtLane = "interactive" | "feed" | "background";
 /** How many slots a minute the background lane may take. */
 export const gtBackgroundCap = (): number => Math.max(1, MAX_RPM - INTERACTIVE_RESERVE);
+
+/**
+ * ⚠️ …AND THE TRADES FEED MAY NOT TAKE THE CHART'S SLOT.
+ *
+ * "price mc ada skrg chart candle yg tidak ada": the stat cells had filled and
+ * the panel beside them read "Chart unavailable right now". Both halves of a
+ * token page come out of the same handful of slots, and they are not equal: the
+ * trade list is POLLED for as long as the page is open, while the chart asks
+ * once and then once per its own TTL. So an open page's feed keeps the rolling
+ * window full, and the candle request that arrives next — a first visit, a
+ * timeframe switch — waits its three seconds and gives up. One open tab could
+ * starve its own chart.
+ *
+ * The `feed` lane is the trade list's: it stops `GT_CHART_RESERVE` slots short
+ * of the budget, so there is always one a minute a chart (or the pool lookup in
+ * front of it) can have. One, not more: the trade list has no second source
+ * either, and "buy and sale not works" was its own report — this reserves the
+ * last slot, it does not hand the lane over. Never below the background cap,
+ * or a reserve set too high would rank a visitor's feed under the board.
+ */
+const CHART_RESERVE = num(process.env.GT_CHART_RESERVE, 1, 0);
+/** How many of this minute's slots the trades feed may take. */
+export const gtFeedCap = (): number => Math.max(gtBackgroundCap(), MAX_RPM - CHART_RESERVE);
 const TIMEOUT_MS = 9000;
 
 // Next can hold more than one instance of a module; a per-instance cooldown
@@ -272,7 +295,7 @@ function trySlot(cap: number): Promise<boolean> {
  * that has a reserved slot free right now. Only the check is serialised.
  */
 async function slot(waitMs: number, lane: GtLane = "interactive"): Promise<boolean> {
-  const cap = lane === "background" ? gtBackgroundCap() : MAX_RPM;
+  const cap = lane === "background" ? gtBackgroundCap() : lane === "feed" ? gtFeedCap() : MAX_RPM;
   const giveUpAt = Date.now() + waitMs;
   for (;;) {
     if (await trySlot(cap)) return true;
@@ -330,7 +353,9 @@ export interface GtOpts {
    * because for it the wait is the difference between data and none.
    */
   waitMs?: number;
-  /** `background` for anything no visitor is waiting on — see GT_INTERACTIVE_RESERVE. */
+  /** `background` for anything no visitor is waiting on (GT_INTERACTIVE_RESERVE);
+   *  `feed` for the polled trade list, which leaves a slot for a chart
+   *  (GT_CHART_RESERVE). Everything else may use the whole budget. */
   lane?: GtLane;
 }
 

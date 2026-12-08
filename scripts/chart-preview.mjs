@@ -151,6 +151,10 @@ const stub = async (page, mode) => {
   // boundary: their chart is not ours to test.
   await page.route("https://dexscreener.com/**", (r) =>
     r.fulfill({ contentType: "text/html", body: '<!doctype html><title>ds</title><body style="margin:0;background:#0b0d12">' }));
+  // GeckoTerminal's embed, for a token DexScreener has no pair for. Stubbed for
+  // the same reason: what is measured here is our panel, not their widget.
+  await page.route("https://www.geckoterminal.com/**", (r) =>
+    r.fulfill({ contentType: "text/html", body: '<!doctype html><title>gt</title><body style="margin:0;background:#0b0d12">' }));
   await page.route("**/api/token-preview**", (r) =>
     r.fulfill({ json: { chain: CHAIN, token: { name: "Floki", symbol: "FLOKI", priceUsd: 0.001186, mcap: 1190000, logoUrl: null, poolAddress: POOL, source: "dexscreener" } } }));
   await page.route("**/api/ohlcv**", (r) => {
@@ -162,8 +166,10 @@ const stub = async (page, mode) => {
       return r.fulfill({ json: { ok: false, network: CHAIN, pool: null, tf, candles: [], why: "Couldn't read the chart just now (GeckoTerminal 429 (rate limited); DexScreener 403)." } });
     // The same failure for a token DexScreener ANSWERED it has no pair for —
     // the route says so (`embed: false`), and their widget must not be framed.
+    // `nopairPool` is the pool the ROUTE says it already knows — the real one
+    // sends it with the failure, so the panel can frame GeckoTerminal's embed.
     if (m === "error-nopair")
-      return r.fulfill({ json: { ok: false, network: CHAIN, pool: null, tf, candles: [], why: "Couldn't read the chart just now — live data is busy; this refreshes by itself in a moment.", embed: false } });
+      return r.fulfill({ json: { ok: false, network: CHAIN, pool: nopairPool, tf, candles: [], why: "Couldn't read the chart just now — live data is busy; this refreshes by itself in a moment.", embed: false } });
     // The FALLBACK, drawn. With GeckoTerminal healthy this state never occurs
     // in a preview run, and it is the one state where the panel says something
     // extra — so it has to be looked at deliberately or the chip ships unseen.
@@ -184,6 +190,8 @@ const stub = async (page, mode) => {
 /** The board row the page is handed, and what /api/market says about it —
  *  swapped between loads. `marketAsked` counts the page's own requests. */
 let tokenRow = () => TOKEN;
+/** The pool /api/ohlcv reports on the "DexScreener has no pair" failure. */
+let nopairPool = null;
 let marketReply = () => ({ market: null, at: null, stale: false, why: null });
 let marketAsked = 0;
 // GeckoTerminal's own answer for the reported token ($FID, BSC), as
@@ -533,23 +541,62 @@ try {
   });
   mode = "ok";
 
-  // ── …and NOT for a token DexScreener has no pair for ─────────────────────
+  // ── …and for a token DexScreener has no pair for: GECKOTERMINAL'S embed ──
   //
   // $FID's pool is a PancakeSwap Infinity CLMM: GeckoTerminal indexes it and
-  // DexScreener does not. Whenever GeckoTerminal was busy, that token's panel
-  // fell back to DexScreener's widget, which sat on "Loading pair…" for ever
-  // inside OUR page. The route knows (DexScreener ANSWERED "no pair"), so the
-  // panel shows its own apology — which retries by itself — instead.
-  await section("no embed for a token DexScreener does not carry", async () => {
+  // DexScreener does not. DexScreener's widget would sit on "Loading pair…" for
+  // ever inside OUR page, so the route switches it off (`embed: false`) — and
+  // that left an apology as the only thing this token class ever got whenever
+  // our own metered GeckoTerminal read was out of budget. Reported as "price mc
+  // ada skrg chart candle yg tidak ada". GeckoTerminal's own embed is framed
+  // there instead: the visitor's browser loads it, so it costs the quota that
+  // just ran out nothing.
+  await section("GeckoTerminal's embed for a token DexScreener does not carry", async () => {
     mode = "error-nopair";
+    // The pool comes from the ROUTE here, with the row carrying none — the case
+    // the route's `knownPool` exists for.
+    nopairPool = POOL;
+    tokenRow = () => ({ ...TOKEN, poolAddress: null });
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".ck--embed iframe", { timeout: 20000 });
+    const frame = page.locator(".ck--embed iframe");
+    const src = String(await frame.getAttribute("src"));
+    check("a token DexScreener has no pair for is NOT handed to its widget", !/dexscreener\.com/.test(src), src.slice(0, 60));
+    check("…it gets GeckoTerminal's own chart for its POOL instead of an apology", src.startsWith(`https://www.geckoterminal.com/${CHAIN}/pools/${POOL}?`), src.slice(0, 90));
+    check("…as an embed: a chart, not their whole site", /[?&]embed=1(&|$)/.test(src) && /info=0/.test(src) && /swaps=0/.test(src));
+    check("…opening on the timeframe our own row had selected", /resolution=15m/.test(src));
+    check("…and the frame says whose chart it is", /GeckoTerminal/.test(String(await frame.getAttribute("title"))));
+    check("…with the apology gone and our inert controls dropped", (await page.locator(".ck-empty").count()) === 0 && (await page.locator(".ck-ctl").count()) === 0);
+    check("…exactly one frame", (await page.locator(".ck iframe").count()) === 1);
+    await page.locator(".tp-chart-wrap").screenshot({ path: `${SHOT_DIR}/chart-gt-embed.png` });
+
+    // The page's own hint is enough when the response carries no pool.
+    nopairPool = null;
+    tokenRow = () => TOKEN;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForSelector(".ck--embed iframe", { timeout: 20000 });
+    check("the page's own pool hint is enough to frame it", String(await page.locator(".ck--embed iframe").getAttribute("src")).includes(`geckoterminal.com/${CHAIN}/pools/${POOL}?`));
+  });
+
+  // ── …and when NOBODY knows a pool, the panel says so itself ───────────────
+  //
+  // GeckoTerminal's token page has no embed mode, so without a pool id there is
+  // honestly nothing to frame — and framing some other page would be worse than
+  // the apology, which retries by itself.
+  await section("no embed when no pool is known", async () => {
+    mode = "error-nopair";
+    nopairPool = null;
+    tokenRow = () => ({ ...TOKEN, poolAddress: null });
     await page.reload({ waitUntil: "networkidle" });
     await page.waitForSelector(".ck-empty", { timeout: 20000 });
-    check("a token DexScreener has no pair for is NOT handed to its widget", (await page.locator(".ck iframe").count()) === 0);
+    check("with no pool known, nothing is framed", (await page.locator(".ck iframe").count()) === 0);
     check("…the panel says so itself, and keeps retrying", /couldn't read/i.test(await page.locator(".ck-empty").innerText()));
     check("…and it is not sized or styled as the embed", (await page.locator(".ck--embed").count()) === 0);
     await page.locator(".tp-chart-wrap").screenshot({ path: `${SHOT_DIR}/chart-no-embed.png` });
   });
   mode = "ok";
+  nopairPool = null;
+  tokenRow = () => TOKEN;
 
   // ── a row the BOARD could not price ──────────────────────────────────────
   //

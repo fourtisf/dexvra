@@ -474,7 +474,45 @@ test("⚠️ no DexScreener widget for a token DexScreener has no pair for", () 
   assert.match(route, /const embed = !\(err instanceof Unreadable && err\.dsNoPair\);/);
   assert.match(route, /\.\.\.\(embed \? \{\} : \{ embed: false \}\)/, "the answer no longer carries it");
   const chart = code(CHART);
-  assert.match(chart, /const embedUrl = feed\?\.embed === false \? null : embedBase;/, "the panel embeds DexScreener for a token it does not carry");
+  assert.match(chart, /const dsEmbed = feed\?\.embed === false \? null : embedBase;/, "the panel embeds DexScreener for a token it does not carry");
   // …and ONLY then: a refusal or a timeout says nothing about the pair.
   assert.ok(!/embed: false/.test(route.replace(/\.\.\.\(embed \? \{\} : \{ embed: false \}\)/, "")), "the embed is switched off somewhere else too");
+});
+
+test("⚠️ a token only GeckoTerminal charts gets GeckoTerminal's embed, not an apology", () => {
+  // "price mc ada skrg chart candle yg tidak ada" — $FID on BSC, a PancakeSwap
+  // Infinity pool. DexScreener has no pair for it, so its widget is switched
+  // off (the test above), and that left "Chart unavailable right now" as the
+  // only thing to show whenever our own metered GeckoTerminal read was out of
+  // budget — on exactly the tokens with no second source of candles.
+  const chart = code(CHART);
+  // ONE owner builds the URL, from a POOL — never the component, and never
+  // from the token address (GeckoTerminal's token page has no embed mode).
+  assert.match(chart, /gtEmbedUrl\(chain, feed\?\.pool \?\? poolHint \?\? null, tf\)/);
+  assert.ok(!/geckoterminal\.com\/[^`"']*embed/.test(chart), "the component builds an embed URL of its own");
+  // ⚠️ ONLY WHERE DEXSCREENER'S CANNOT LOAD. The fallback an operator already
+  // approved keeps its place; this fills the hole underneath it.
+  assert.match(chart, /const embedUrl = dsEmbed \?\? gtEmbed;/, "GeckoTerminal's embed outranks DexScreener's, or is never reached");
+  // Still one iframe, still reachable only from the ERROR state: "no candles
+  // yet" is a fact about the token, and their chart would be just as empty.
+  assert.equal((chart.match(/<iframe/g) ?? []).length, 1);
+  assert.match(chart, /const embedSrc = status === "error" \? embedUrl : null;/);
+  // The frame says whose chart it is — a screen reader gets no watermark.
+  assert.match(chart, /title=\{`\$\{symbol\} chart on \$\{embedBy\}`\}/);
+});
+
+test("⚠️ the failure carries the pool we already KNOW — and asks nobody for it", () => {
+  // The embed needs a pool id. The page's hint is null for any row the board
+  // priced without one, and resolving a pool is a GeckoTerminal request — the
+  // very thing that just failed. So the route answers from memory.
+  const route = code(ROUTE);
+  assert.match(route, /const poolKnown = pool \?\? knownPool\(chain, network, address\);/);
+  assert.match(route, /fail\(tf, publicNote\("the chart", err\), networkOf\(chain\), poolKnown, embed\)/, "the known pool never reaches the panel");
+  // `knownPool` itself is DRIVEN in providers/poolCache.test.ts, with fetch
+  // refusing: a source scan cannot tell a lookup from a request.
+  const owner = code(read("src/lib/providers/poolCache.ts"));
+  const body = owner.slice(owner.indexOf("export function knownPool"));
+  const fn = body.slice(0, body.indexOf("\n}\n") + 3);
+  assert.ok(fn.length > 40, "knownPool was not found");
+  assert.ok(!/topPool\(|poolReading\(|cached\(|gtGet\(|await /.test(fn), "knownPool makes a request");
 });

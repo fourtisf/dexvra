@@ -87,18 +87,29 @@ const g2 = globalThis as { __appInflight?: Map<string, Promise<unknown>> };
 const inflight: Map<string, Promise<unknown>> =
   g2.__appInflight ?? (g2.__appInflight = new Map());
 
+/**
+ * How long a loaded value stays fresh: a number, or a function of the VALUE.
+ *
+ * The function form exists because how soon something is worth asking again can
+ * depend on what the answer was. A pool nobody has traded on for an hour does
+ * not need its trade list re-read twice a minute, and every such read is a slot
+ * out of a budget a chart is waiting on (lib/trades `tradesTtlFor`). It is
+ * asked once, when the value is stored — never on a read.
+ */
+export type Ttl<T> = number | ((value: T) => number);
+
 /** One deduped refresh per key. Resolves to the stale copy rather than
  *  rejecting whenever there is one, so a caller that is no longer awaiting it
  *  (the stale-while-revalidate path below) can never leave an unhandled
  *  rejection behind — in Node 18 that ends the process. */
-function refresh<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promise<T> {
+function refresh<T>(key: string, ttlMs: Ttl<T>, loader: () => Promise<T>): Promise<T> {
   const existing = inflight.get(key) as Promise<T> | undefined;
   if (existing) return existing;
 
   const load = (async () => {
     try {
       const value = await loader();
-      cache.set(key, value, ttlMs);
+      cache.set(key, value, typeof ttlMs === "function" ? ttlMs(value) : ttlMs);
       return value;
     } catch (err) {
       const stale = cache.getStale<T>(key);
@@ -138,7 +149,7 @@ function refresh<T>(key: string, ttlMs: number, loader: () => Promise<T>): Promi
  */
 export async function cached<T>(
   key: string,
-  ttlMs: number,
+  ttlMs: Ttl<T>,
   loader: () => Promise<T>,
 ): Promise<T> {
   const hit = cache.get<T>(key);

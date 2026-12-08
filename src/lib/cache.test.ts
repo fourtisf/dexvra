@@ -194,3 +194,50 @@ test("within() resolves at once when the value is already there", async () => {
   assert.deepEqual(r, { ok: true, value: "here" });
   assert.ok(Date.now() - began < 50, "waited for the deadline it did not need");
 });
+
+test("⚠️ a TTL may follow the VALUE — and is asked once, when it is stored", async () => {
+  // A pool nobody has traded on for an hour does not need its trade list
+  // re-read twice a minute, and every such read is a slot a chart was waiting
+  // for (lib/trades `tradesTtlFor`). So how long an answer stands can depend on
+  // what the answer was.
+  let asked = 0;
+  const ttl = (v: { quiet: boolean }) => {
+    asked++;
+    return v.quiet ? 60_000 : -1; // a quiet answer stands; a busy one is stale at once
+  };
+  let loads = 0;
+  const load = (quiet: boolean) => async () => {
+    loads++;
+    return { quiet, n: loads };
+  };
+
+  // A QUIET answer is kept: the second read costs nothing.
+  const q1 = await cached("ttlfn:quiet", ttl, load(true));
+  const q2 = await cached("ttlfn:quiet", ttl, load(true));
+  assert.equal(q1.n, 1);
+  assert.equal(q2.n, 1, "a fresh entry was loaded again");
+  assert.equal(loads, 1);
+  assert.equal(asked, 1, "the TTL is decided when the value is stored, never on a read");
+
+  // A BUSY answer is stale immediately: the next read serves it and refreshes.
+  const b1 = await cached("ttlfn:busy", ttl, load(false));
+  assert.equal(b1.n, 2);
+  assert.equal(cache.get("ttlfn:busy"), undefined, "the function's TTL was ignored — the entry is still fresh");
+  const b2 = await cached("ttlfn:busy", ttl, load(false));
+  assert.equal(b2.n, 2, "the stale copy is served while the refresh runs");
+  await tick();
+  assert.equal(loads, 3, "…and the refresh ran behind it");
+});
+
+test("a background refresh re-decides the TTL from the NEW value", async () => {
+  // The quiet pool trades again: the refreshed list must go back to the short
+  // TTL, not inherit the long one its predecessor earned.
+  const ttl = (v: { quiet: boolean }) => (v.quiet ? -1 : 60_000);
+  let quiet = true;
+  const load = async () => ({ quiet });
+  await cached("ttlfn:flip", ttl, load); // stored already-stale (quiet → -1)
+  quiet = false;
+  await cached("ttlfn:flip", ttl, load); // serves the stale copy, refreshes behind it
+  await tick();
+  assert.deepEqual(cache.get("ttlfn:flip"), { quiet: false }, "the refreshed value did not get its own TTL");
+});

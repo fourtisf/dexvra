@@ -5,7 +5,7 @@ import { gtGet } from "@/lib/providers/gt";
 import { readWhy, safeAddress } from "@/lib/providers/gtPool";
 import { resolvePoolFor } from "@/lib/providers/poolCache";
 import { publicNote } from "@/lib/publicNote";
-import { TRADES_TTL_MS } from "@/lib/trades";
+import { tradesTtlFor } from "@/lib/trades";
 import type { Trade } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,10 @@ async function fetchOnce(network: string, pool: string): Promise<Trade[]> {
     // the most recent ~300 trades for the pool — we surface the freshest 60.
     `/networks/${network}/pools/${pool}/trades`,
     { trade_volume_in_usd_greater_than: 0 },
+    // ⚠️ THE `feed` LANE: this is the one request a token page repeats for as
+    // long as it stays open, and it may not take the slot that page's own chart
+    // is waiting for (gt.ts `GT_CHART_RESERVE`).
+    { lane: "feed" },
   );
   // A 404 is an ANSWER about the pool — GeckoTerminal does not index it — and
   // an answer is cacheable. Throwing here is what made an unindexed pool cost a
@@ -97,7 +101,9 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const trades = await cached(`trades:${network}:${pool}`, TRADES_TTL_MS, () => fetchTrades(network, pool));
+    // The TTL follows the POOL: a quiet one is not re-read twice a minute (see
+    // `tradesTtlFor`) — those reads are slots a chart needed.
+    const trades = await cached(`trades:${network}:${pool}`, tradesTtlFor, () => fetchTrades(network, pool));
     // An empty list from a pool that DOES exist is an answer: nothing has
     // traded in the window. It is not the same as "we could not look".
     return NextResponse.json({ trades, why: trades.length ? null : "No trades in this pool's recent window." });

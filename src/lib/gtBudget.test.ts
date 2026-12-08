@@ -21,7 +21,10 @@ test("⚠️ the trades poll never lands inside its own cache window", () => {
   // cache coalesced concurrent viewers and nothing else.
   assert.ok(TRADES_POLL_MS > TRADES_TTL_MS, `${TRADES_POLL_MS}ms poll vs ${TRADES_TTL_MS}ms ttl`);
   assert.match(PANEL, /const POLL_MS = TRADES_POLL_MS;/, "the panel derives it, never restates it");
-  assert.match(ROUTE, /TRADES_TTL_MS/);
+  // The route takes its TTL from the same owner — through `tradesTtlFor`,
+  // which answers TRADES_TTL_MS for a pool that is trading (lib/tradesTtl.test).
+  assert.match(ROUTE, /import \{ tradesTtlFor \} from "@\/lib\/trades";/);
+  assert.match(ROUTE, /cached\(`trades:\$\{network\}:\$\{pool\}`, tradesTtlFor,/, "the route restates a TTL of its own");
 });
 
 test("a pool GeckoTerminal does not index costs ONE request, not one per poll", () => {

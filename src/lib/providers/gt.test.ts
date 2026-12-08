@@ -9,7 +9,7 @@ process.env.GT_MIN_GAP_MS = "0"; // the pacing gap is not what these pin
 // Short enough to assert on, long enough that "it waited" is measurable. Read
 // at module load, which is why it is set before the import.
 process.env.GT_BUDGET_WAIT_MS = "150";
-const { _gtReset, gtArmCooldown, gtBackgroundCap, gtBaseFor, gtBudgetRpm, gtGet, gtHeadersFor, gtInCooldown, gtSpentThisMinute } = await import("./gt.ts");
+const { _gtReset, gtArmCooldown, gtBackgroundCap, gtBaseFor, gtBudgetRpm, gtFeedCap, gtGet, gtHeadersFor, gtInCooldown, gtSpentThisMinute } = await import("./gt.ts");
 const { readFileSync } = await import("node:fs");
 /** Read the module's SOURCE. The env knobs are read at load, so the shape of
  *  the knob is what a test can pin without a second module instance. */
@@ -295,6 +295,48 @@ test("⚠️ a background caller WAITING for its cap does not hold up a page req
     assert.ok(Date.now() - t0 < 60, `the page request waited ${Date.now() - t0}ms behind a background waiter`);
     assert.equal((await waiting).ok, false, "the background waiter still gives up at its own deadline");
   });
+});
+
+test("⚠️ the trades feed cannot take the slot a chart is waiting for", async () => {
+  // "price mc ada skrg chart candle yg tidak ada": the trade list is POLLED for
+  // as long as a token page is open, so it kept the rolling window full and the
+  // page's own candle request waited its three seconds and gave up.
+  const budget = gtBudgetRpm(), feed = gtFeedCap(), bg = gtBackgroundCap();
+  assert.ok(feed < budget, `the feed lane stops short of the budget (${feed} of ${budget})`);
+  assert.ok(feed >= bg, "a visitor's feed never ranks under the board's background work");
+  let hits = 0;
+  await withFetch(async () => { hits++; return reply(200, { ok: 1 }); }, async () => {
+    for (let i = 0; i < feed; i++) assert.equal((await gtGet(`/trades${i}`, undefined, { waitMs: 0, lane: "feed" })).ok, true);
+    const held = await gtGet("/trades-over", undefined, { waitMs: 0, lane: "feed" });
+    assert.equal(held.ok, false, "the feed stops at its cap");
+    assert.equal(held.status, 0, "…as 'could not ask', never as an answer about the pool");
+    for (let i = feed; i < budget; i++) assert.equal((await gtGet(`/ohlcv${i}`)).ok, true, "a chart still finds its slot");
+  });
+  assert.equal(hits, budget, "the whole budget is used, and no more");
+});
+
+test("the feed lane is the trade list's alone — a chart and a pool lookup use the whole budget", () => {
+  const strip = (p: string) => readFileSync(p, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "");
+  assert.match(strip("src/app/api/trades/route.ts"), /\{ lane: "feed" \}/, "the polled trade list is not in the feed lane");
+  for (const p of ["src/app/api/ohlcv/route.ts", "src/lib/providers/gtPool.ts", "src/app/api/token-preview/route.ts"])
+    assert.doesNotMatch(strip(p), /lane: "feed"/, `${p} must not be held back behind a chart's reserve`);
+  // The reserve is a knob with a default of ONE: the trade list has no second
+  // source either, so this keeps the last slot back and no more.
+  assert.match(readGt(), /num\(process\.env\.GT_CHART_RESERVE, 1, 0\)/);
+});
+
+test("⚠️ a chart reserve set too high never ranks a visitor's feed under the board", async () => {
+  // The knobs are read at load, so a second module instance is the only way to
+  // drive one. A reserve larger than the whole budget must leave the feed lane
+  // at the background cap — never below it, and never at zero.
+  process.env.GT_CHART_RESERVE = "99";
+  try {
+    const hi = await import("./gt.ts?chart-reserve-high");
+    assert.equal(hi.gtFeedCap(), hi.gtBackgroundCap());
+    assert.ok(hi.gtFeedCap() >= 1);
+  } finally {
+    delete process.env.GT_CHART_RESERVE;
+  }
 });
 
 test("only callers nobody is waiting on are in the background lane", () => {
