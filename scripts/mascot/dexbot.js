@@ -44,27 +44,28 @@ const BASE = {
   marks: [], // 2D marks drawn beside the figure on a sticker
   // what an animated sticker moves; these are the values of a still
   offset: [0, 0, 0], blink: 0, eyeScale: 1, spin: 0, wave: 0, tear: [0, 1],
+  squash: [1, 1, 1], ant: [0, 0], screenT: 0,
 };
 
 // Each pose says only what differs from BASE.
 const POSES = {
-  hello: { label: "Halo", note: "Sapaan / sambutan" },
+  hello: { label: "GM", note: "Greeting" },
   // both arms down: the still the avatar is cut from, not a sticker
-  idle: { label: "Diam", note: "Pose netral", sticker: false, arms: [mirror(REST_R), REST_R] },
+  idle: { label: "Idle", note: "Neutral pose", sticker: false, arms: [mirror(REST_R), REST_R] },
   thumbsup: {
-    label: "Sip", note: "Setuju / berhasil",
+    label: "Nice", note: "Agreement / well done",
     arms: [mirror(REST_R), [[0.64, 0, 0.02], [1.06, -0.4, 0.22], [1.16, -0.1, 0.58], [-1, 0, 0]]],
     palm: [PALM_L, [0, 0, 1]], hand: [0, 2],
     head: [0.04, 0, -0.08], bodyYaw: 0.1, eye: 2, mouth: 1,
   },
   lfg: {
-    label: "LFG", note: "Merayakan / pump",
+    label: "LFG", note: "Celebration / pump",
     arms: [mirror(UP_R), UP_R], spread: 0.32,
     head: [0, -0.06, 0], bodyYaw: 0, eye: 1, mouth: 1, screen: 2, beam: [1.5, 0.6],
     marks: [["spark", 0.1, 0.2, 0.05], ["spark", 0.9, 0.16, 0.04], ["spark", 0.86, 0.62, 0.028], ["spark", 0.13, 0.66, 0.03]],
   },
   gem: {
-    label: "Gem", note: "Menemukan token bagus",
+    label: "Gem", note: "A good token found",
     arms: [mirror(WAVE_R), [[0.64, 0, 0.02], [1.06, -0.38, 0.24], [1.24, -0.14, 0.56], [0.42, 0.1, 0.9]]],
     palm: [PALM_L, [-0.1, 1, 0]],
     head: [0.26, 0, -0.05], bodyYaw: 0.06, eye: 4, mouth: 4, gaze: [0.02, 0],
@@ -72,7 +73,7 @@ const POSES = {
     marks: [["spark", 0.93, 0.3, 0.036], ["spark", 0.7, 0.3, 0.024]],
   },
   moon: {
-    label: "To the moon", note: "Harga naik",
+    label: "To the moon", note: "Price going up",
     arms: [[[-0.64, 0, 0.02], [-1.02, -0.44, -0.02], [-1.2, -0.92, -0.06], [-0.18, -0.98, 0]],
            [[0.64, 0.02, 0.02], [1.18, 0.34, 0.1], [1.5, 1.02, 0.16], [0.3, 0.95, 0.05]]],
     hand: [1, 1], head: [0.06, -0.08, 0.05], bodyYaw: -0.12, lean: [0, -0.3],
@@ -80,30 +81,30 @@ const POSES = {
     cam: { tgty: 0.40, fov: 2.95, tgtx: 0.16 },
   },
   alert: {
-    label: "Awas", note: "Peringatan scam / risiko",
+    label: "Scam alert", note: "Scam or risk warning",
     arms: [[[-0.64, 0, 0.02], [-1.12, -0.2, 0.4], [-1.1, 0.3, 0.86], [0, 1, 0.06]], REST_R],
     palm: [[0, 0, 1], PALM_R], hand: [0, 1], spread: 0.2,
     head: [0, 0.04, 0], bodyYaw: -0.1, eye: 6, mouth: 2, screen: 1, alert: 1,
   },
   sad: {
-    label: "Sedih", note: "Rugi / gagal",
+    label: "Rekt", note: "Loss / failed trade",
     arms: [mirror(LIMP_R), LIMP_R], head: [0, 0.2, 0.1], bodyYaw: 0.1,
     eye: 5, mouth: 3, glow: 0.55, beam: [0.5, 0.3],
   },
   love: {
-    label: "Suka", note: "Terima kasih / apresiasi",
+    label: "Love it", note: "Thanks / appreciation",
     arms: [mirror(CHEEK_R), CHEEK_R], head: [0, 0, 0.07], bodyYaw: 0,
     eye: 3, mouth: 0,
     marks: [["heart", 0.12, 0.2, 0.05, -0.3], ["heart", 0.9, 0.24, 0.04, 0.3], ["heart", 0.82, 0.08, 0.026, 0.15]],
   },
   sleep: {
-    label: "Tidur", note: "Offline / maintenance",
+    label: "GN", note: "Good night / offline",
     arms: [mirror(LIMP_R), LIMP_R], head: [0, 0.12, 0.16], bodyYaw: 0.08,
     eye: 7, mouth: 4, glow: 0.5, beam: [0.4, 0.25],
     marks: [["text", 0.8, 0.2, 0.07, "Z", 0.2], ["text", 0.88, 0.1, 0.05, "Z", 0.2], ["text", 0.94, 0.03, 0.036, "z", 0.2]],
   },
   think: {
-    label: "Hmm", note: "Sedang memproses",
+    label: "Hmm", note: "Thinking / processing",
     arms: [mirror(REST_R), [[0.64, 0, 0.02], [0.98, -0.46, 0.5], [0.46, 0.16, 0.9], [-0.45, 0.88, 0.1]]],
     palm: [PALM_L, [0, 0, 1]], hand: [0, 1],
     head: [-0.1, -0.04, -0.08], bodyYaw: 0.06, eye: 0, mouth: 5, gaze: [-0.05, 0.06],
@@ -116,183 +117,6 @@ const pose = (name) => {
   if (!p) throw new Error(`no such pose: ${name} (have: ${Object.keys(POSES).join(", ")})`);
   return { ...BASE, ...p, name };
 };
-
-// ── motion ─────────────────────────────────────────────────────────────────
-// An animated sticker is the same pose, asked for at every phase `u` of one
-// loop (0 ≤ u < 1). Two rules make the loop seamless, and a test holds them:
-//   · everything that moves is a WHOLE number of turns (turn) or a bump that
-//     is zero at both ends, so the frame at u = 1 is the frame at u = 0;
-//   · a mark comes and goes by its SIZE, never by its opacity. The white
-//     outline is cut from what is opaque, so a mark that faded in would have
-//     its outline snap on at one frame.
-const TAU = Math.PI * 2;
-// the gem is cut with eight-fold symmetry: turned this far it is itself again
-const FACET = Math.PI / 4;
-const turn = (u, k = 1, ph = 0) => Math.sin(TAU * (k * u + ph));
-// a smooth bump of half-width w around `at`, measured round the loop
-const bump = (u, at, w) => {
-  const d = Math.abs(((((u - at) % 1) + 1.5) % 1) - 0.5);
-  return d < w ? 0.5 + 0.5 * Math.cos((Math.PI * d) / w) : 0;
-};
-const ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const rz = ([x, y, z], a) => [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a), z];
-// the forearm swings about the elbow, in the picture plane; the hand leads it
-const swing = ([S, E, W, v], a, lead = 1.4) => [S, E, add(E, rz([W[0] - E[0], W[1] - E[1], W[2] - E[2]], a)), rz(v, a * lead)];
-const nudge = ([S, E, W, v], dE, dW) => [S, add(E, dE), add(W, dW), v];
-// a hanging arm trails the body's hover by a moment
-const sway = (arm, u, k = 2, a = 1) => nudge(arm, [0, -0.008 * a * turn(u, k, -0.12), 0], [0, -0.022 * a * turn(u, k, -0.15), 0]);
-// a mark that drifts along a line and is born and gone by its size
-const drift = (u, ph, from, to) => { const t = (((u + ph) % 1) + 1) % 1; return { t, x: from[0] + (to[0] - from[0]) * t, y: from[1] + (to[1] - from[1]) * t, size: Math.sin(Math.PI * t) ** 0.6 }; };
-
-// What every animated sticker shares: it hovers, its thruster flickers, the
-// gem on its antenna turns, and an open eye blinks once a loop.
-const LIFE = { seconds: 2.4, bob: 0.05, bobs: 2, blink: 0.58 };
-
-// life: what differs from LIFE.   at(P, u): what differs from the pose at this
-// phase; P already carries the hover.
-const ANIMS = {
-  hello: {
-    at: (P, u) => ({
-      // a wave away from the head: swung as far in as out, the hand ends on the ear
-      arms: [swing(P.arms[0], 0.17 + 0.25 * turn(u, 4)), sway(P.arms[1], u)],
-      head: [P.head[0] + 0.03 * turn(u, 1, 0.25), P.head[1], P.head[2] + 0.045 * turn(u, 1)],
-      mouth: u > 0.08 && u < 0.46 ? 1 : 0,
-    }),
-  },
-  thumbsup: {
-    at: (P, u) => {
-      const push = 0.5 - 0.5 * Math.cos(TAU * 2 * u); // the thumb is pushed forward twice
-      return {
-        arms: [sway(P.arms[0], u), nudge(P.arms[1], [0, 0.02 * push, 0.03 * push], [0, 0.05 * push, 0.09 * push])],
-        head: [P.head[0], P.head[1] + 0.045 * turn(u, 2, 0.1), P.head[2]],
-        marks: [["spark", 0.8, 0.52, 0.046 * bump(u, 0.25, 0.17), 0.4], ["spark", 0.86, 0.66, 0.03 * bump(u, 0.75, 0.17), 0.2]],
-      };
-    },
-  },
-  lfg: {
-    life: { bob: 0.06, bobs: 4 },
-    at: (P, u) => {
-      const up = turn(u, 4); // both arms pump with the bounce
-      const arm = (a, sx) => nudge(a, [0, 0.035 * up, 0], [0.025 * sx * up, 0.09 * up, 0]);
-      return {
-        arms: [arm(P.arms[0], -1), arm(P.arms[1], 1)],
-        head: [P.head[0], P.head[1], 0.05 * turn(u, 2)],
-        beam: [P.beam[0] * (1 + 0.25 * up), P.beam[1]],
-        // a spark has four points: a quarter turn brings it back to itself
-        marks: P.marks.map(([k, x, y, s], i) => [k, x, y, s * (0.6 + 0.4 * turn(u, 2, i * 0.27)), (((Math.PI / 2) * u) % (Math.PI / 2)) * (i % 2 ? -1 : 1)]),
-      };
-    },
-  },
-  gem: {
-    at: (P, u) => {
-      const lift = 0.035 * turn(u, 2, -0.12); // the gem floats a little above the palm's own hover
-      return {
-        arms: [sway(P.arms[0], u, 2, 0.6), nudge(P.arms[1], [0, 0.4 * lift, 0], [0, lift, 0])],
-        prop: [P.prop[0], P.prop[1] + lift, P.prop[2], P.prop[3]],
-        head: [P.head[0] + 0.03 * turn(u, 1), P.head[1], P.head[2]],
-        eyeScale: 1 + 0.09 * turn(u, 4),
-        marks: [["spark", 0.93, 0.3, 0.04 * bump(u, 0.2, 0.2), 0.3], ["spark", 0.7, 0.3, 0.028 * bump(u, 0.55, 0.2), 0.1], ["spark", 0.9, 0.52, 0.026 * bump(u, 0.85, 0.18), 0.5]],
-      };
-    },
-  },
-  moon: {
-    life: { bob: 0.03, bobs: 3 },
-    at: (P, u) => ({
-      // it shakes the way anything under thrust does
-      offset: [0.012 * turn(u, 10), P.offset[1], 0],
-      lean: [P.lean[0], P.lean[1] + 0.02 * turn(u, 2)],
-      beam: [P.beam[0] * (1 + 0.1 * turn(u, 9)), P.beam[1] * (1 + 0.07 * turn(u, 5))],
-      // the air going past, along the line it flies on: four streaks, each
-      // falling the height of the frame
-      marks: [[0.3, 0.0, 0.11], [0.97, 0.3, 0.09], [0.42, 0.55, 0.07], [0.9, 0.8, 0.1]].map(([x, ph, len]) => {
-        const d = drift(u, ph, [x, 0.08], [x - 0.84 * Math.tan(-P.lean[1]), 0.92]);
-        return ["streak", d.x, d.y, len * d.size, 0.009, -P.lean[1]];
-      }),
-    }),
-  },
-  alert: {
-    life: { bob: 0.03 },
-    at: (P, u) => ({
-      // every light flashes, four times a loop; the head says no; the raised hand wags
-      glow: 0.42 + 0.68 * (0.5 + 0.5 * Math.tanh(2.6 * turn(u, 4))),
-      head: [0.13 * turn(u, 2), P.head[1], P.head[2]],
-      arms: [swing(P.arms[0], 0.1 * turn(u, 4), 1), sway(P.arms[1], u)],
-      offset: [0.01 * turn(u, 8), P.offset[1], 0],
-    }),
-  },
-  sad: {
-    life: { bob: 0.028, bobs: 1 },
-    at: (P, u) => {
-      // the tear wells up, runs down the glass, and is gone before the next
-      const size = ramp(0, 0.2, u) * (1 - ramp(0.8, 1, u));
-      return {
-        arms: [sway(P.arms[0], u, 1, 1.4), sway(P.arms[1], u, 1, 1.4)],
-        head: [P.head[0], P.head[1] + 0.07 * (0.5 - 0.5 * Math.cos(TAU * u)), P.head[2]],
-        // a light that is giving up: two short dips
-        glow: P.glow * (1 - 0.3 * bump(u, 0.32, 0.04) - 0.2 * bump(u, 0.4, 0.03)),
-        tear: [size > 0 ? 0.2 * ramp(0.18, 0.92, u) ** 1.5 : 0, size],
-      };
-    },
-  },
-  love: {
-    at: (P, u) => ({
-      lean: [P.lean[0], P.lean[1] + 0.045 * turn(u, 1)],
-      head: [P.head[0], P.head[1], P.head[2] + 0.03 * turn(u, 1, 0.1)],
-      // the heart eyes beat twice a loop, lub-dub
-      eyeScale: 1 + 0.13 * (bump(u, 0.1, 0.07) + 0.7 * bump(u, 0.26, 0.07) + bump(u, 0.6, 0.07) + 0.7 * bump(u, 0.76, 0.07)),
-      marks: [[0.14, 0.0, 0.052, -0.3], [0.9, 0.33, 0.042, 0.3], [0.8, 0.66, 0.03, 0.15], [0.2, 0.5, 0.028, -0.1]].map(([x, ph, s, r]) => {
-        const d = drift(u, ph, [x, 0.3], [x + 0.03 * Math.sign(x - 0.5), 0.07]);
-        return ["heart", d.x + 0.012 * Math.sin(TAU * d.t), d.y, s * d.size, r + 0.25 * Math.sin(TAU * d.t)];
-      }),
-    }),
-  },
-  sleep: {
-    life: { bob: 0.035, bobs: 1 },
-    at: (P, u) => ({
-      arms: [sway(P.arms[0], u, 1, 1.2), sway(P.arms[1], u, 1, 1.2)],
-      lean: [P.lean[0] + 0.02 * turn(u, 1), P.lean[1]],
-      head: [P.head[0], P.head[1] + 0.02 * turn(u, 1), P.head[2] + 0.025 * turn(u, 1, -0.1)],
-      glow: P.glow * (1 + 0.22 * turn(u, 1)),
-      // three Z's leave the head one after another and grow as they rise
-      marks: [0, 1 / 3, 2 / 3].map((ph) => {
-        const d = drift(u, ph, [0.74, 0.27], [0.92, 0.07]);
-        return ["text", d.x, d.y, (0.03 + 0.065 * d.t) * d.size, "Z", 0.2 + 0.15 * Math.sin(TAU * d.t)];
-      }),
-    }),
-  },
-  think: {
-    life: { blink: 0.72 },
-    at: (P, u) => ({
-      arms: [sway(P.arms[0], u), nudge(P.arms[1], [0, 0, 0], [0, 0.012 * turn(u, 4), 0])],
-      head: [P.head[0] + 0.04 * turn(u, 1, 0.25), P.head[1], P.head[2] + 0.05 * turn(u, 1)],
-      gaze: [P.gaze[0] + 0.05 * turn(u, 1, 0.25), P.gaze[1] + 0.015 * turn(u, 2)],
-      wave: (TAU * 2 * u) % TAU, // the mouth's squiggle runs along, two waves a loop
-      marks: [["text", 0.14, 0.18 + 0.014 * turn(u, 2), 0.09 * (1 + 0.08 * turn(u, 2, 0.25)), "?", -0.2 + 0.12 * turn(u, 2)]],
-    }),
-  },
-};
-
-/** The pose `name` at phase u (0 ≤ u < 1) of its loop. */
-function frameAt(name, u) {
-  const P = pose(name);
-  const A = ANIMS[name];
-  if (!A) throw new Error(`pose ${name} has no animation (have: ${Object.keys(ANIMS).join(", ")})`);
-  const L = { ...LIFE, ...(A.life || {}) };
-  const alive = {
-    ...P,
-    offset: [0, L.bob * turn(u, L.bobs), 0],
-    beam: [P.beam[0] * (1 + 0.14 * turn(u, 7) + 0.08 * turn(u, 12, 0.3)), P.beam[1] * (1 + 0.07 * turn(u, L.bobs, 0.25))],
-    lean: [P.lean[0] + 0.012 * turn(u, L.bobs, 0.2), P.lean[1] + 0.012 * turn(u, 1)],
-    spin: (FACET * 2 * u) % FACET,
-    // only an open oval eye has a lid to close
-    blink: [0, 8].includes(P.eye) ? bump(u, L.blink, 0.045) : 0,
-  };
-  return { ...alive, ...A.at(alive, u) };
-}
-
-/** How long one loop of `name` lasts, in seconds. */
-const loopSeconds = (name) => ({ ...LIFE, ...((ANIMS[name] || {}).life || {}) }).seconds;
 
 // ── camera ─────────────────────────────────────────────────────────────────
 const CAMS = {
@@ -316,7 +140,10 @@ const camera = (c) => {
  * Returns [{ name, buffer }] — or, given `each`, hands every result to it as it
  * is made and keeps none (an animation is hundreds of frames).
  */
-async function render(jobs, { log = () => {}, each = null } = {}) {
+async function render(jobs, { log = () => {}, each = null, cache = null } = {}) {
+  const crypto = require("crypto");
+  const fragSrc = FRAG();
+  if (cache) fs.mkdirSync(cache, { recursive: true });
   // required HERE, not at the top: the pose table is read by a test, and a
   // box without a browser must still be able to load it
   const { chromium } = require("playwright");
@@ -378,13 +205,23 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
     };
 
     // the little marks a sticker carries beside the figure
+    // Effects that are drawn BARE: no white outline, and they may fade. They
+    // are light and paper thrown around the figure (confetti, a shock ring, a
+    // glint), not part of the sticker's silhouette. A mark of one of these
+    // kinds whose last element is "back" is drawn behind the figure.
+    const BARE = new Set(["confetti", "ring", "dot", "twinkle", "burst", "arc", "dash"]);
+
     // `outline` (px): draw each mark as its own white silhouette, grown by that
     // much — but never by more than the mark can carry. A mark of an animation
     // is born from nothing, and under a fixed outline its first frames are a
     // white blob with a speck in it.
-    const drawMarks = (ctx, W, marks, alert, outline = 0) => {
+    // `layer`: undefined draws the marks that carry an outline; "back" and
+    // "front" draw the bare effects of that layer.
+    const drawMarks = (ctx, W, marks, alert, outline = 0, layer) => {
       for (const m of marks) {
         const [kind, fx, fy, fs] = m;
+        const bare = BARE.has(kind);
+        if (layer ? !bare || (m[m.length - 1] === "back") !== (layer === "back") : bare) continue;
         const x = fx * W, y = fy * W, s = fs * W;
         if (!(s > W * 0.004)) continue; // an animated mark is born and gone by its size
         const grow = outline ? Math.min(outline * (kind === "streak" ? 0.6 : 1), s * 0.55) : 0;
@@ -395,6 +232,11 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
           if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2; return true; }
           ctx.fillStyle = fill; ctx.shadowColor = glow; ctx.shadowBlur = blur;
           return false;
+        };
+        const star4 = () => {
+          ctx.beginPath();
+          ctx.moveTo(0, -s); ctx.quadraticCurveTo(0, 0, s, 0); ctx.quadraticCurveTo(0, 0, 0, s);
+          ctx.quadraticCurveTo(0, 0, -s, 0); ctx.quadraticCurveTo(0, 0, 0, -s);
         };
         if (kind === "streak") {
           // the air going past a robot in flight: s is its length, m[4] its width
@@ -407,10 +249,8 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
           ctx.beginPath(); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
         } else if (kind === "spark") {
           ctx.rotate(m[4] || 0);
-          const solid = paint("#EFFFFB", "#22D3EE", s * 0.6);
-          ctx.beginPath();
-          ctx.moveTo(0, -s); ctx.quadraticCurveTo(0, 0, s, 0); ctx.quadraticCurveTo(0, 0, 0, s);
-          ctx.quadraticCurveTo(0, 0, -s, 0); ctx.quadraticCurveTo(0, 0, 0, -s);
+          const solid = paint(m[5] || "#EFFFFB", m[6] || "#22D3EE", s * 0.6);
+          star4();
           ctx.fill();
           if (solid) ctx.stroke();
         } else if (kind === "heart") {
@@ -422,15 +262,191 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
           ctx.bezierCurveTo(s * 0.7, -s * 1.2, s * 1.5, -s * 0.2, 0, s * 0.9);
           ctx.fill();
           if (solid) ctx.stroke();
+          else if (m[5] === "lit") {
+            // the light on a heart: what makes it a thing and not a flat shape.
+            // Asked for by the animation; a still's hearts stay as they were rendered.
+            ctx.shadowBlur = 0; ctx.fillStyle = "rgba(255,255,255,.55)";
+            ctx.beginPath(); ctx.ellipse(-s * 0.42, -s * 0.38, s * 0.2, s * 0.12, -0.6, 0, Math.PI * 2); ctx.fill();
+          }
         } else if (kind === "text") {
           ctx.rotate(m[5] || 0);
           ctx.font = `800 ${s * 1.6}px Sora`;
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          const cols = m[6] || ["#4BFCA6", "#22D3EE"];
           const g = ctx.createLinearGradient(-s, -s, s, s);
-          g.addColorStop(0, "#4BFCA6"); g.addColorStop(1, "#22D3EE");
-          const solid = paint(g, "#22D3EE", s * 0.4);
+          g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]);
+          const solid = paint(g, cols[1], s * 0.4);
           ctx.fillText(m[4], 0, 0);
           if (solid) ctx.strokeText(m[4], 0, 0);
+        } else if (kind === "drop") {
+          // a tear that has left the face
+          const solid = paint("#8FE9FF", "#22D3EE", s * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(0, -s * 1.5);
+          ctx.bezierCurveTo(s * 0.9, -s * 0.2, s, s * 0.9, 0, s);
+          ctx.bezierCurveTo(-s, s * 0.9, -s * 0.9, -s * 0.2, 0, -s * 1.5);
+          ctx.fill();
+          if (solid) ctx.stroke();
+          else { ctx.shadowBlur = 0; ctx.fillStyle = "rgba(255,255,255,.8)"; ctx.beginPath(); ctx.arc(-s * 0.3, s * 0.2, s * 0.22, 0, Math.PI * 2); ctx.fill(); }
+        } else if (kind === "bubble") {
+          // a snore: a film of light with one highlight
+          if (outline) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, 0, s + grow * 0.6, 0, Math.PI * 2); ctx.fill(); }
+          else {
+            const g = ctx.createRadialGradient(-s * 0.3, -s * 0.3, s * 0.1, 0, 0, s);
+            g.addColorStop(0, "rgba(210,250,255,.55)"); g.addColorStop(0.75, "rgba(70,200,235,.42)"); g.addColorStop(1, "rgba(34,211,238,.85)");
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = s * 0.13;
+            ctx.beginPath(); ctx.arc(0, 0, s * 0.68, Math.PI * 1.08, Math.PI * 1.42); ctx.stroke();
+          }
+        } else if (kind === "warn") {
+          // a warning sign: a rounded triangle and its mark
+          ctx.rotate(m[4] || 0);
+          const tri = () => { ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 1.02, s * 0.78); ctx.lineTo(-s * 1.02, s * 0.78); ctx.closePath(); };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = s * 0.3 + grow * 2; tri(); ctx.stroke(); ctx.fill(); }
+          else {
+            const g = ctx.createLinearGradient(0, -s, 0, s);
+            g.addColorStop(0, "#FFE066"); g.addColorStop(1, "#FF8A1F");
+            ctx.fillStyle = g; ctx.strokeStyle = "#1A0B0B"; ctx.lineWidth = s * 0.3;
+            ctx.shadowColor = "#FF3B3B"; ctx.shadowBlur = s * 0.5;
+            tri(); ctx.stroke(); ctx.shadowBlur = 0; ctx.fill();
+            ctx.fillStyle = "#1A0B0B";
+            ctx.beginPath(); ctx.roundRect(-s * 0.1, -s * 0.42, s * 0.2, s * 0.62, s * 0.1); ctx.fill();
+            ctx.beginPath(); ctx.arc(0, s * 0.48, s * 0.12, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (kind === "moon") {
+          // the moon it is flying to
+          ctx.rotate(m[4] || 0);
+          const crescent = () => { ctx.beginPath(); ctx.arc(0, 0, s, Math.PI * 0.32, Math.PI * 1.68); ctx.bezierCurveTo(-s * 0.1, -s * 0.52, -s * 0.1, s * 0.52, s * 0.54, s * 0.84); ctx.closePath(); };
+          const solid = paint("#FFE9A3", "#FFD34D", s * 0.8);
+          crescent(); ctx.fill();
+          if (solid) ctx.stroke();
+        } else if (kind === "cloud") {
+          // a small rain cloud: three lobes on a flat foot
+          const lobes = () => {
+            ctx.beginPath();
+            ctx.arc(-s * 0.55, s * 0.12, s * 0.42, 0, Math.PI * 2);
+            ctx.arc(s * 0.02, -s * 0.16, s * 0.56, 0, Math.PI * 2);
+            ctx.arc(s * 0.6, s * 0.14, s * 0.4, 0, Math.PI * 2);
+            ctx.rect(-s * 0.6, s * 0.05, s * 1.2, s * 0.48);
+          };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2; lobes(); ctx.fill(); ctx.stroke(); }
+          else {
+            const g = ctx.createLinearGradient(0, -s * 0.7, 0, s * 0.55);
+            g.addColorStop(0, "#C9D6E6"); g.addColorStop(1, "#5E728C");
+            ctx.fillStyle = g; lobes(); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,.45)";
+            ctx.beginPath(); ctx.ellipse(-s * 0.05, -s * 0.38, s * 0.3, s * 0.13, -0.2, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (kind === "bulb") {
+          // an idea: a lit bulb on its cap
+          ctx.rotate(m[4] || 0);
+          const glass = () => { ctx.beginPath(); ctx.arc(0, -s * 0.22, s * 0.78, Math.PI * 0.72, Math.PI * 0.28); ctx.lineTo(s * 0.34, s * 0.62); ctx.lineTo(-s * 0.34, s * 0.62); ctx.closePath(); };
+          const cap = () => { ctx.beginPath(); ctx.roundRect(-s * 0.32, s * 0.62, s * 0.64, s * 0.38, s * 0.1); };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2; glass(); ctx.fill(); ctx.stroke(); cap(); ctx.fill(); ctx.stroke(); }
+          else {
+            const g = ctx.createRadialGradient(-s * 0.2, -s * 0.45, s * 0.05, 0, -s * 0.2, s * 0.9);
+            g.addColorStop(0, "#FFFFFF"); g.addColorStop(0.35, "#FFF2A8"); g.addColorStop(1, "#FFB020");
+            ctx.fillStyle = g; ctx.shadowColor = "#FFD34D"; ctx.shadowBlur = s * 0.9;
+            glass(); ctx.fill();
+            ctx.shadowBlur = 0; ctx.fillStyle = "#8FA3B8"; cap(); ctx.fill();
+            ctx.strokeStyle = "#5E728C"; ctx.lineWidth = s * 0.07;
+            ctx.beginPath(); ctx.moveTo(-s * 0.3, s * 0.76); ctx.lineTo(s * 0.3, s * 0.76); ctx.moveTo(-s * 0.3, s * 0.9); ctx.lineTo(s * 0.3, s * 0.9); ctx.stroke();
+          }
+        } else if (kind === "caption") {
+          // The word the sticker says. Each letter is set on its own, so a hop
+          // can run along the word; m[6] is what each letter is doing.
+          const [, , , , text, rot, letters, cols, o = {}] = m;
+          const chars = [...text];
+          let font = s;
+          const measure = (px) => { ctx.font = `800 ${px}px Sora`; return chars.map((ch) => ctx.measureText(ch).width + px * 0.035); };
+          let ws = measure(font);
+          let total = ws.reduce((a, b) => a + b, 0);
+          const maxW = (o.maxW || 0.86) * W;
+          if (total > maxW) { font *= maxW / total; ws = measure(font); total = ws.reduce((a, b) => a + b, 0); }
+          ctx.rotate(rot || 0);
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          const ink = font * 0.2;
+          const each = (fn) => {
+            let x0 = -total / 2;
+            chars.forEach((ch, i) => {
+              const [dx = 0, dy = 0, sc = 1, r = 0] = letters[i] || [];
+              const cx = x0 + ws[i] / 2;
+              x0 += ws[i];
+              if (ch === " " || !(sc > 0.03)) return;
+              ctx.save();
+              ctx.translate(cx + dx * W, dy * W); ctx.rotate(r); ctx.scale(sc, sc);
+              ctx.transform(1, 0, -0.13, 1, 0, 0); // the type leans into the motion
+              fn(ch, sc);
+              ctx.restore();
+            });
+          };
+          if (outline) {
+            ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff";
+            each((ch, sc) => { ctx.lineWidth = ink + (grow * 2) / sc; ctx.strokeText(ch, 0, 0); ctx.fillText(ch, 0, 0); });
+          } else {
+            ctx.strokeStyle = "#07101D"; ctx.lineWidth = ink;
+            each((ch) => ctx.strokeText(ch, 0, 0));
+            const g = ctx.createLinearGradient(0, -font * 0.4, 0, font * 0.42);
+            g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]);
+            ctx.fillStyle = g;
+            each((ch) => ctx.fillText(ch, 0, 0));
+            if (o.shine >= 0) {
+              // a band of light crossing the word, cut to the letters
+              const bx = -total / 2 - font * 0.6 + (total + font * 1.2) * o.shine;
+              ctx.save();
+              ctx.beginPath();
+              ctx.moveTo(bx, -font); ctx.lineTo(bx + font * 0.34, -font); ctx.lineTo(bx - font * 0.16, font); ctx.lineTo(bx - font * 0.5, font);
+              ctx.closePath(); ctx.clip();
+              ctx.fillStyle = "rgba(255,255,255,.85)";
+              each((ch) => ctx.fillText(ch, 0, 0));
+              ctx.restore();
+            }
+          }
+        } else if (kind === "confetti") {
+          const [, , , , rot, col, alpha, flip] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(rot); ctx.scale(1, flip);
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.roundRect(-s, -s * 0.55, s * 2, s * 1.1, s * 0.22); ctx.fill();
+        } else if (kind === "ring") {
+          // a shock ring on the ground the robot hovers over: m[4] its thickness, m[7] how flat it lies
+          const [, , , , thick, col, alpha, flat] = m;
+          ctx.globalAlpha = alpha; ctx.scale(1, flat || 1);
+          ctx.strokeStyle = col; ctx.lineWidth = thick * W;
+          ctx.shadowColor = col; ctx.shadowBlur = thick * W * 2;
+          ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.stroke();
+        } else if (kind === "dot") {
+          const [, , , , col, alpha] = m;
+          ctx.globalAlpha = alpha;
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
+          g.addColorStop(0, col); g.addColorStop(0.55, col + "aa"); g.addColorStop(1, col + "00");
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, s, 0, Math.PI * 2); ctx.fill();
+        } else if (kind === "twinkle") {
+          const [, , , , rot, col, alpha] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(rot || 0);
+          ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = s * 0.9;
+          star4(); ctx.fill();
+        } else if (kind === "burst") {
+          // rays round a point: m[4] how many, m[5] where they start (a share of the radius)
+          const [, , , , n, inner, col, alpha, rot, wide] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(rot || 0);
+          ctx.strokeStyle = col; ctx.lineWidth = (wide || 0.008) * W;
+          ctx.shadowColor = col; ctx.shadowBlur = s * 0.12;
+          for (let k = 0; k < n; k++) {
+            const a = (k / n) * Math.PI * 2, r1 = s * (k % 2 ? 0.82 : 1);
+            ctx.beginPath(); ctx.moveTo(Math.cos(a) * s * inner, Math.sin(a) * s * inner); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+          }
+        } else if (kind === "dash") {
+          // a short stroke: a drop of rain. s is its length
+          const [, , , , rot, col, alpha, wide] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(rot || 0);
+          ctx.strokeStyle = col; ctx.lineWidth = (wide || 0.007) * W;
+          ctx.beginPath(); ctx.moveTo(0, -s / 2); ctx.lineTo(0, s / 2); ctx.stroke();
+        } else if (kind === "arc") {
+          // a line of motion: part of a circle
+          const [, , , , a0, a1, wide, col, alpha] = m;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = col; ctx.lineWidth = (wide || 0.008) * W;
+          ctx.beginPath(); ctx.arc(0, 0, s, a0, a1); ctx.stroke();
         }
         ctx.restore();
       }
@@ -464,13 +480,35 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
       gl.uniform1f(U("uSpin"), P.spin);
       gl.uniform1f(U("uWave"), P.wave);
       gl.uniform2fv(U("uTear"), P.tear);
+      gl.uniform3fv(U("uSquash"), P.squash);
+      gl.uniform2fv(U("uAnt"), P.ant);
+      gl.uniform1f(U("uScreenT"), P.screenT);
 
       const hero = kind === "hero";
-      const beauty = await pass(W, H, hero ? 0 : 2, job.tile);
       // The emissive pass is only ever seen blurred (it is the bloom), so a
       // frame of an animation renders it smaller: a quarter of the rays.
       const es = job.emisScale || 1;
-      const emis = await pass(Math.round(W * es), Math.round(H * es), hero ? 1 : 3, job.tile);
+      const fromPng = async (url) => {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        const c = canvas(img.width, img.height);
+        c.getContext("2d").drawImage(img, 0, 0);
+        return c;
+      };
+      // The two passes are the slow part (the march) and depend only on the
+      // POSE; everything after them is 2D. With a cache, a frame whose pose
+      // was already marched is composited from the kept passes, so changing a
+      // caption or an effect costs no march at all. A frame that IS marched
+      // takes the same road (through the PNG), or the two would differ by a
+      // rounding in the half-transparent pixels.
+      let beauty, emis, kept = null;
+      if (job.passes) { beauty = await fromPng(job.passes.b); emis = await fromPng(job.passes.e); }
+      else {
+        beauty = await pass(W, H, hero ? 0 : 2, job.tile);
+        emis = await pass(Math.round(W * es), Math.round(H * es), hero ? 1 : 3, job.tile);
+        if (job.keepPasses) { kept = { b: beauty.toDataURL("image/png"), e: emis.toDataURL("image/png") }; beauty = await fromPng(kept.b); emis = await fromPng(kept.e); }
+      }
       const out = canvas(W, H);
       const ctx = out.getContext("2d");
       ctx.drawImage(beauty, 0, 0);
@@ -525,7 +563,10 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
         ctx.drawImage(grown, 0, 0, W, H);
         ctx.globalCompositeOperation = "destination-over";
         ctx.drawImage(grown, 0, 0, W, H);
+        // the bare effects: behind the outlined figure, then in front of it
+        drawMarks(ctx, W, P.marks, P.alert, 0, "back");
         ctx.globalCompositeOperation = "source-over";
+        drawMarks(ctx, W, P.marks, P.alert, 0, "front");
       }
 
       if (kind === "avatar") {
@@ -550,25 +591,44 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
         cx.drawImage(final, 0, 0, sc.width, sc.height);
         final = sc;
       }
-      return final.toDataURL(job.format || "image/png", job.quality);
+      return { frame: final.toDataURL(job.format || "image/png", job.quality), kept };
     };
-  }, { FRAG: FRAG(), fontB64 });
+  }, { FRAG: fragSrc, fontB64 });
 
   const results = [];
+  let marched = 0;
   for (const job of jobs) {
     const t0 = Date.now();
-    const P = job.u === undefined ? pose(job.pose || "hello") : { ...frameAt(job.pose, job.u), name: job.pose };
+    // required here: motion.js is built on this file's pose table
+    const P = job.u === undefined ? pose(job.pose || "hello") : { ...require("./motion").frameAt(job.pose, job.u), name: job.pose };
     const base = CAMS[job.camera || (job.kind === "hero" ? "hero" : "body")];
     const cam = camera({ ...base, ...(job.camera ? {} : P.cam || {}), ...(job.cam || {}) });
-    const dataUrl = await page.evaluate((j) => window.renderJob(j), {
+    const spec = {
       w: job.w, h: job.h || job.w, aa: job.aa || 1, kind: job.kind || "cutout", finish: job.finish ?? 1,
-      P, cam, format: job.format, quality: job.quality, size: job.size, marks: job.marks, stroke: job.stroke, keepBeam: P.name === "moon",
+      P, cam, format: job.format, quality: job.quality, size: job.size, marks: job.marks, stroke: job.stroke,
+      // an animation sets its own flame; a still sticker's is turned down, except the one in flight
+      keepBeam: P.name === "moon" || job.u !== undefined,
       tile: job.tile, emisScale: job.emisScale, maskScale: job.maskScale, markOutline: job.markOutline,
-    });
-    const result = { name: job.name, buffer: Buffer.from(dataUrl.split(",")[1], "base64"), job };
+    };
+    // the passes are named by everything that reaches the shader, and by the shader itself
+    let files = null;
+    if (cache) {
+      const { marks, label, note, sticker, name, ...pose3d } = P;
+      const key = crypto.createHash("sha1").update(fragSrc).update(JSON.stringify([spec.w, spec.h, spec.aa, spec.kind, spec.finish, cam, spec.keepBeam, spec.emisScale, pose3d])).digest("hex");
+      files = { b: path.join(cache, `${key}.b.png`), e: path.join(cache, `${key}.e.png`) };
+      if (fs.existsSync(files.b) && fs.existsSync(files.e)) spec.passes = { b: `data:image/png;base64,${fs.readFileSync(files.b).toString("base64")}`, e: `data:image/png;base64,${fs.readFileSync(files.e).toString("base64")}` };
+      else spec.keepPasses = true;
+    }
+    const out = await page.evaluate((j) => window.renderJob(j), spec);
+    if (out.kept) {
+      marched++;
+      for (const k of ["b", "e"]) { fs.writeFileSync(files[k] + ".tmp", Buffer.from(out.kept[k].split(",")[1], "base64")); fs.renameSync(files[k] + ".tmp", files[k]); }
+    }
+    const result = { name: job.name, buffer: Buffer.from(out.frame.split(",")[1], "base64"), job };
     if (each) await each(result); else results.push(result);
     log(`${job.name}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   }
+  if (cache) log(`marched ${marched} of ${jobs.length} frame(s); the rest came from ${cache}`);
   await browser.close();
   return results;
 }
@@ -576,4 +636,4 @@ async function render(jobs, { log = () => {}, each = null } = {}) {
 /** The poses that are stickers, in the order the pack lists them. */
 const stickerPoses = () => Object.keys(POSES).filter((n) => POSES[n].sticker !== false);
 
-module.exports = { POSES, BASE, CAMS, ANIMS, LIFE, FACET, pose, frameAt, loopSeconds, render, stickerPoses };
+module.exports = { POSES, BASE, CAMS, ARMS: { REST_R, LIMP_R, WAVE_R, UP_R, CHEEK_R }, mirror, pose, render, stickerPoses };

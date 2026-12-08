@@ -17769,114 +17769,151 @@ picture and uploading a sticker set are done by hand in @BotFather and
 else" to the deploy scope, so the deploy that carries this rebuilds the web app
 once; no bot is restarted.
 
-### "saya ingin anda buatkan animasi stiker dengan maskot" — ten Telegram video stickers, from the same model
+### "saya ingin anda buatkan animasi stiker dengan maskot" — ten Telegram video stickers, ACTED, with English captions
 
-Every sticker pose now has an animated twin:
+Every sticker pose has an animated twin:
 `public/brand/mascot/animated/dexbot-<pose>.webm`. Each is a Telegram **video
-sticker**: WebM, VP9 with an alpha channel, no audio, 512px, a 2.4 second loop
-at 30 frames a second (72 frames), 237–249 KB.
+sticker**: WebM, VP9 with an alpha channel, no audio, 512px, a loop of 2.4 to
+2.8 seconds at 30 frames a second, 230 to 244 KB each.
 
-It is the same robot. An animation is the still's own pose asked for at every
-phase `u` of one loop (`dexbot.js` `frameAt(name, u)`), so nothing about the
-shape, the finish or the palette is new, and the approval above still covers it.
-`LIFE` is what all ten share: the hover, the thruster's flicker, the antenna gem
-turning, one blink a loop. `ANIMS` is what each adds:
+⚠️ **The first set was sent back, and that sentence is the brief.** It moved
+every sticker the same way (a hover and one small gesture on a sine), and its
+labels were Indonesian. The answer: *"stikernya bahasa inggris dan animasinya
+kurang, cuman gitu-gitu doang, saya ingin premium dan kaya profesional"*. A
+sine is motion, not a performance. Do not go back to it.
 
-| pose | what moves |
-| --- | --- |
-| hello | the raised hand waves, the mouth opens for the greeting |
-| thumbsup | the thumb is pushed forward twice, the head nods, two sparks |
-| lfg | both arms pump with a faster bounce, the sparks turn |
-| gem | the held gem floats and turns, the star eyes pulse, sparks |
-| moon | it shakes under thrust and the air streaks past along the line it flies on |
-| alert | every light flashes red, the head says no, the raised hand wags |
-| sad | the head droops, the lights dip twice, a tear runs down the glass |
-| love | the heart eyes beat, hearts rise and are gone |
-| sleep | slow breathing, three Z's leave the head and grow |
-| think | the head tilts, the eyes wander, the mouth's squiggle runs, the "?" bobs |
+So each sticker is acted, the way an animator blocks a shot
+(`scripts/mascot/motion.js`):
 
-Rules that came out of looking at the frames and out of the mutation run:
+- **A beat with a shape.** The robot gathers itself, acts, and settles.
+- **It uses the fact that this is a 3D model.** A spin, a roll, a thumb pushed
+  at the lens are real turns of the real robot, lit as they turn.
+- **The body is not rigid.** It squashes into a landing and stretches into a
+  jump, and the antenna is a spring that trails every move.
+- **The face changes with the beat**, and a change of eyes happens behind a
+  blink (or with the eyes shrunk to nothing), so it is never seen.
+- **The air joins in**: confetti, a shock ring, glints, hearts, a rain cloud.
+  Every effect is pinned to the robot through the shader's own camera
+  (`projector`), so a glint is ON the thumb, not near it.
+- **It says something, in English.** A caption whose letters hop with the beat.
 
-- **A loop is whole turns, or a bump that is zero at both ends.** Two tests hold
-  it. The frame at the end is the frame at the start. And the seam bends no
-  harder than the motion bends anywhere else.
-  ⚠️ The second test exists because the first is not enough: a wave that runs
-  three and a HALF times also ends where it began, moving the other way, so the
-  hand snaps back every loop. That mutant survived the first test.
-- **A mark comes and goes by its SIZE, never by its opacity, and is there in
-  every frame.** The white outline is cut from what is opaque, so a mark that
-  faded in would have its outline snap on at one frame.
-- **An animated mark carries its own outline, never more than it can carry.**
-  Under the still's fixed outline the first frames of a mark were a white blob
-  with a speck in it (seen in the draft). A still's marks are grown with the
-  figure exactly as before.
-- **At rest the motion uniforms are exact no-ops** (0, or 1 for a scale), so a
-  still renders what it rendered before they existed. Measured: three stickers
-  re-rendered with the new shader are byte-identical to the committed files.
-  A test also checks that the renderer sets every uniform the shader declares:
-  a float uniform nobody sets is 0, and an unset eye scale divides every eye by
-  zero.
-- **The gem turns by its own symmetry.** It is cut eight-fold, so two facet
-  steps a loop come back to the same picture with no seam.
-- **A frame is rendered AT 512px**, with the bloom pass at half size (it is only
-  ever seen blurred) and the outline alone built at twice the size. That is
-  1.5 s a frame against 12.7 s for a still; 720 frames take about 18 minutes.
-- **The quality is searched for, because the size limit is a property of the
-  picture.** `render-anim.js` bisects libvpx's `crf` for the best quality that
-  fits 250,000 bytes, and fails the run sooner than write a file Telegram would
-  refuse. The ten landed at crf 24–32.
-- **Two passes.** Measured on the first sticker, the same crf came out a
-  quarter smaller than in one pass (164 KB against 220 KB at crf 37). The first
-  pass does not depend on the quality asked for, so one serves the whole
-  search. Alternate reference frames change nothing with an alpha channel (the
-  file was identical), and the alpha plane costs about a quarter of the bytes.
-- **The same frames give the same file** (`-fflags +bitexact`, measured by
-  encoding twice).
+| pose | caption | what happens |
+| --- | --- | --- |
+| hello | GM! | a big wave, then a hop with a full turn, and a wink |
+| thumbsup | NICE! | it winds up, then the thumb is pushed right at the lens; a "ding" on the thumb |
+| lfg | LFG! | a crouch, a rocket jump, a roll in the air, confetti, three cheers |
+| gem | GEM! | the gem lifts off the palm, turning in its own light; it stares, then stars |
+| moon | TO THE MOON | in flight at the moon, the air streaking past, one corkscrew a loop |
+| alert | SCAM ALERT | the hand says stop twice, the head says no, every light flashes red |
+| sad | REKT | the lights stutter, it sinks, a cloud rains on it, a tear gets away, the letters give way |
+| love | LOVE IT! | a heart leaves the chest, goes round the face, and bursts into eight |
+| sleep | GN | asleep; the snore bubble bursts, it starts, and is gone again |
+| think | HMM... | the question marks gather, the loader on its chest turns, and then: a bulb |
+
+The pose labels in the pack are English too (GM, Nice, LFG, Gem, To the moon,
+Scam alert, Rekt, Love it, GN, Hmm). The still stickers carry no caption.
+
+Rules, each one from a frame that was looked at or a mutant that survived:
+
+- **FRAME 0 IS THE STICKER.** A sticker panel shows the first frame before it
+  plays anything. So every loop starts on the hero pose with its whole caption,
+  and the action happens inside the loop. The listing clip's rule, again.
+- **A loop is still a loop.** The frame at the end is the frame at the start,
+  and the seam bends no harder than the motion bends anywhere else. A spring
+  has a fixed life and is exactly still after it; an effect is over before the
+  loop ends.
+- **An effect is the same marks in every frame.** One that is not there is its
+  kind with no size and nothing else. That is what lets the end of a loop be
+  compared with its start, mark for mark.
+- **Two kinds of mark.** Some are part of the sticker's silhouette and carry
+  its white outline (a heart, the cloud, the bulb, the caption). The rest are
+  drawn BARE: paper and light thrown around the figure (confetti, a ring, a
+  glint), with no outline, free to fade, behind the figure or in front of it.
+- ⚠️ **The flip in LFG is a roll, not a somersault.** Head over heels towards
+  the lens shows the top of the helmet and then the back, and at sticker size
+  that is a dark blob (seen in the first draft). Rolled in the picture, the
+  face is in it all the way round.
+- ⚠️ **A caption must stay inside the frame.** It sits at the foot, and its
+  letters hop, fall and swell: the first render cut REKT's fallen letters off
+  at the edge. A test measures the reach of every letter in every frame.
+- **Arms are blended by their directions, not their points.** The straight line
+  between two places an elbow can be passes inside the arm's reach, so a
+  blend of points shortens the limb half way.
+- **The motion uniforms are exact no-ops at rest**, so a still renders what it
+  rendered before they existed. Measured: four stickers re-rendered with the
+  new shader are byte-identical to the committed files.
+  - ⚠️ The straight antenna is the head's own point, not a rotation by zero:
+    `(q - foot) + foot` is not `q` in floating point.
+  - ⚠️ The highlight on the animated hearts changed the LOVE still. It is asked
+    for by the animation (`"lit"`); a still's hearts are drawn as before.
+- **The march is kept** (`--cache`, the temp folder by default). The two 3D
+  passes of a frame depend only on its pose; everything after them is 2D. A
+  frame whose pose was marched before is composited from the kept passes, so a
+  change to a caption or an effect re-draws all ten in about five minutes
+  (798 frames, 39 of them marched, measured), plus the encode, and only a
+  changed pose is marched again. The key is everything that reaches the shader,
+  and the shader itself.
+- **Encoding is as before**: the quality is searched for (two passes, the best
+  `crf` that fits 250,000 bytes), and a sticker that cannot be made to fit
+  fails the run. This set landed between crf 31 (REKT, GN)
+  and crf 47 (LFG, whose confetti is the dearest thing in it). The three most
+  compressed (LFG, SCAM ALERT, TO THE MOON) were decoded and looked at: the
+  type and the outline hold.
 - ⚠️ **The ffmpeg `bot/` ships is a 2018 build, and its files are a third
-  larger at the same quality** (361 KB against 272 KB at crf 34). The search
-  still fits the limit with it, at a lower quality. The committed files were
-  encoded with a newer ffmpeg (6.1) through `FFMPEG_PATH`.
-- **The manifest has one writer** (`scripts/mascot/manifest.js`, composed from
-  the pose table). Two scripts render into the pack, and each writing "the
-  manifest" from what it alone knows is how the one that ran last drops the
-  other's half.
+  larger at the same quality** (361 KB against 272 KB at crf 34, one pass). The
+  search still fits the limit with it, at a lower quality. The committed files
+  were encoded with a newer ffmpeg (6.1) through `FFMPEG_PATH`.
+- **The manifest has one writer** (`scripts/mascot/manifest.js`), shared by the
+  still and the animated renderers. It lists each sticker's caption.
 - A `--draft` is written to the temp folder, never into the pack: the test
   fails on any file in `animated/` the manifest does not list.
 
+⚠️ **A test cannot say a sticker is well acted; that is judged by looking at
+the frames.** What `mascotPack.test.ts` holds is what was rejected and what
+broke: every sticker has a beat (its fastest moment is over 2.5× its average),
+effects in the air, and a face that changes. That test found one of this set's
+own gaps: the face in TO THE MOON never changed.
+
 Verified by playing them, not only by reading the container: all ten in
-Chromium over a magenta page (512×512, 2.4 s, the corner fully transparent,
-the outline clean), and one decoded back with libvpx beside its source frame.
+Chromium over a magenta page (512×512, the corner fully transparent, the
+outline clean).
 
 ```bash
-CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten, about half an hour
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten: about forty minutes the first time
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose hello  # one sticker
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:animate -- --draft                                   # small and fast, to LOOK at a motion
-node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 15 tests, no browser, no network
+node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 20 tests, no browser, no network
 ```
 
-The test reads each WebM's own container (Matroska is a tree of id, size,
-payload) for the six facts Telegram checks: one VP9 track and no other, 512px
-both ways, the alpha flag and an alpha plane on every frame, at most 256 KB, at
-most 3 seconds, at most 30 frames a second.
+The test also reads each WebM's own container (Matroska is a tree of id, size,
+payload) for the facts Telegram checks: one VP9 track and no other, 512px both
+ways, the alpha flag and an alpha plane on every frame, at most 256 KB, at most
+3 seconds, at most 30 frames a second.
 
-Twenty-six guarantees are MUTATION-TESTED. Each mutant fails between one and
-five tests:
+Thirty-seven guarantees are MUTATION-TESTED rather than argued. Each mutant
+fails between one and three tests, and none survived:
 
-- **the loop:** three and a half waves, the hover or the beam running half a
-  turn more, the gem's spin not reduced to its symmetry, a loop longer than 3
-  seconds;
-- **the marks:** one that pops in at full size, one that exists only in some
-  frames, a kind the renderer does not draw;
-- **what a frame asks for:** a mouth mode the shader lacks, a NaN reaching a
-  uniform, a blink past 1;
-- **the stills:** the renderer not setting the eye scale, a still with its eyes
-  scaled to nothing, a still pose that sets a motion field;
-- **the pack:** a sticker pose with no animation, the manifest dropping the
-  animated files, the still renderer writing its own manifest, a file left over
-  from a removed pose, a sticker never rendered, a stale render of another
-  length;
-- **the file:** over 256 KB, no alpha channel, 256px, 3.6 seconds, VP8, an
-  audio track.
+- **the language:** an Indonesian label back in the pack, a caption that is
+  not upper-case English, the manifest dropping what a sticker says;
+- **frame 0 and the frame's edge:** a caption letter mid-hop at frame 0,
+  confetti already in the air at frame 0, a caption cut by the foot of the
+  frame, REKT's fallen letters out of the frame, a caption climbing into the
+  robot;
+- **the loop:** an effect still in the air at the restart, a spring that has
+  not died, the hover running half a turn more, a mark with no size still
+  carrying a place, a spin that does not come back to the front;
+- **acted, not swayed:** the first set's sway put back, a face that never
+  changes, a sticker with no effects but its caption;
+- **what the shader can draw:** a crouch squashing the robot to a third, eyes
+  scaled to nothing, a NaN reaching a uniform, a chest picture the shader does
+  not have, a mark kind the renderer does not draw;
+- **the projector:** up and down swapped, the robot's offset forgotten, the
+  head's turn forgotten, another lens;
+- **the stills:** the squash uniform never set, a still squashed flat, a still
+  pose setting a motion field, a straight antenna rotated by nothing, the
+  still renderer writing its own manifest;
+- **the files:** over 256 KB, no alpha channel, 256px, over 3 seconds, an
+  audio track, a file left from a removed pose, a stale render on disk.
 
 ⚠️ **What this does NOT do.**
 
@@ -17887,6 +17924,7 @@ five tests:
   was built in, so the first upload to @Stickers is the measurement.
 - They are video stickers, not Telegram's vector format (`.tgs`). A model that
   is marched per pixel cannot be exported as vectors.
+- The still stickers were not re-rendered and have no captions.
 
 **Config a fix depends on:** nothing. ⚠️ `public/`, `scripts/` and a test are
 "anything else" to the deploy scope, so the deploy that carries this rebuilds

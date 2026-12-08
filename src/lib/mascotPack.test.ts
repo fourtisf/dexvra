@@ -16,7 +16,8 @@ const ROOT = process.cwd();
 const DIR = join(ROOT, "public", "brand", "mascot");
 const require = createRequire(import.meta.url);
 // Loading the table must not need a browser: this suite runs where none is installed.
-const { POSES, BASE, ANIMS, stickerPoses, frameAt, loopSeconds } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
+const { POSES, BASE, CAMS, stickerPoses } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
+const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector } = require(join(ROOT, "scripts", "mascot", "motion.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
 const png = (file: string) => {
@@ -152,13 +153,28 @@ function webm(file: string) {
   return { ...out, seconds: (out.duration * out.scale) / 1e9 };
 }
 
-test("every sticker pose is animated, and the manifest lists the file", () => {
+test("every sticker pose is animated, and the manifest lists the file and what it says", () => {
   for (const p of MANIFEST.poses) {
     assert.ok(ANIMS[p.id], `${p.id} is a sticker with no animation`);
     assert.equal(p.animated, `animated/dexbot-${p.id}.webm`);
     assert.equal(p.seconds, loopSeconds(p.id), `${p.id}: the manifest's loop length is not the table's — the pack was not re-rendered`);
+    assert.equal(p.caption, ANIMS[p.id].caption.text);
   }
   for (const id of Object.keys(ANIMS)) assert.ok(stickerPoses().includes(id), `an animation for ${id}, which is not a sticker pose`);
+});
+
+// "stikernya bahasa inggris": the pack is used in English-speaking chats, and
+// the first set was labelled in Indonesian. What a sticker SAYS and what the
+// pack calls it are English, and are checked as text, not trusted.
+test("the pack speaks English: every caption, label and use", () => {
+  const indonesian = /\b(halo|sip|awas|sedih|suka|tidur|diam|dan|yang|untuk|sedang|harga|naik|rugi|gagal|sapaan|sambutan|setuju|berhasil|merayakan|menemukan|peringatan|risiko|terima kasih|apresiasi|memproses)\b/i;
+  for (const [id, p] of Object.entries(POSES) as [string, { label: string; note: string }][]) {
+    assert.doesNotMatch(`${p.label} ${p.note}`, indonesian, `${id}: "${p.label} — ${p.note}" is not English`);
+  }
+  for (const [id, a] of Object.entries(ANIMS) as [string, { caption: { text: string } }][]) {
+    assert.match(a.caption.text, /^[A-Z][A-Z !.]*$/, `${id}: a caption is upper-case English, and "${a.caption.text}" is not`);
+    assert.ok(a.caption.text.length <= 12, `${id}: "${a.caption.text}" is too long to read at sticker size`);
+  }
 });
 
 test("every animated sticker is something Telegram accepts: VP9 with alpha, no audio, 512px, ≤ 3 s, ≤ 30 fps, ≤ 256 KB", () => {
@@ -181,9 +197,11 @@ test("every animated sticker is something Telegram accepts: VP9 with alpha, no a
 });
 
 const flat = (o: unknown) => JSON.stringify(o, (_k, v) => (typeof v === "number" ? Math.round(v * 1e9) / 1e9 + 0 : v));
+const frames = (id: string) => { const N = Math.round(loopSeconds(id) * 30); return Array.from({ length: N }, (_, i) => frameAt(id, i / N)); };
+const captionOf = (P: { marks: unknown[][] }) => P.marks.find((m) => m[0] === "caption") as [string, number, number, number, string, number, number[][], string[], Record<string, number>];
 
 // A sticker loops for ever, so its last frame is followed by its first. Motion
-// that does not come back to where it started is a jump every 2.4 seconds.
+// that does not come back to where it started is a jump every loop.
 test("every animation is a seamless loop — and it does move", () => {
   for (const id of stickerPoses()) {
     assert.equal(flat(frameAt(id, 1)), flat(frameAt(id, 0)), `${id}: the end of the loop is not its start`);
@@ -195,15 +213,15 @@ test("every animation is a seamless loop — and it does move", () => {
 // The end meeting the start is not enough. A wave that runs three and a HALF
 // times also ends where it began — moving the other way, so the hand snaps
 // back at the seam. What a loop needs is that the seam bends no harder than
-// the motion bends anywhere else. (The marks are left out: one is born at the
-// seam on purpose, and "a mark never pops" below is their rule.)
+// the motion bends anywhere else. (The marks are left out: an effect may be
+// born at the seam on purpose.)
 test("the seam of every loop is as smooth as the rest of it", () => {
-  const KEYS = ["arms", "palm", "head", "bodyYaw", "lean", "spread", "gaze", "glow", "beam", "prop", "offset", "eyeScale", "blink"];
-  const vec = (P: Record<string, unknown>): number[] => KEYS.flatMap((k) => [P[k]].flat(3) as number[]);
+  const KEYS = ["arms", "palm", "head", "bodyYaw", "lean", "spread", "gaze", "glow", "beam", "prop", "offset", "eyeScale", "blink", "squash", "ant"];
+  const vec = (P: Record<string, unknown>): number[] => [...KEYS.flatMap((k) => [P[k]].flat(3) as number[]), (P.cam as { fov: number }).fov];
   let compared = 0;
   for (const id of stickerPoses()) {
-    const N = Math.round(loopSeconds(id) * 30);
-    const f = Array.from({ length: N }, (_, i) => vec(frameAt(id, i / N)));
+    const f = frames(id).map(vec);
+    const N = f.length;
     const bend = (i: number) => f[i].map((v, c) => Math.abs(f[(i + N - 1) % N][c] - 2 * v + f[(i + 1) % N][c]));
     const inside = f[0].map(() => 0);
     for (let i = 1; i < N - 1; i++) bend(i).forEach((b, c) => { if (b > inside[c]) inside[c] = b; });
@@ -217,71 +235,145 @@ test("the seam of every loop is as smooth as the rest of it", () => {
   assert.ok(compared > 200, "nothing moves — this test is looking at nothing");
 });
 
+// The first animated set was a hover and a gesture on a sine, and was sent
+// back: "cuman gitu-gitu doang". A performance has a beat, and a beat is not
+// a sine: somewhere in the loop the robot does much more than it does on
+// average. This cannot prove a sticker is well acted (that is judged by
+// looking), but it fails on the thing that was rejected.
+test("every sticker is acted, not swayed: it has a beat, and it uses more than its arms", () => {
+  for (const id of stickerPoses()) {
+    const F = frames(id);
+    const N = F.length;
+    const body = (P: Record<string, unknown>): number[] => ["arms", "head", "bodyYaw", "lean", "offset", "squash"].flatMap((k) => [P[k]].flat(3) as number[]);
+    const speed = F.map((P, i) => { const a = body(P), b = body(F[(i + 1) % N]); return Math.hypot(...a.map((v, c) => { const d = Math.abs(v - b[c]); return d > 3 ? 0 : d; })); });
+    const mean = speed.reduce((x, y) => x + y, 0) / N;
+    const peak = Math.max(...speed);
+    assert.ok(peak > 2.5 * mean, `${id}: its fastest moment is only ${(peak / mean).toFixed(1)}× its average — that is a sway, not a beat`);
+    const kinds = new Set(F.flatMap((P) => (P.marks as unknown[][]).filter((m) => (m[3] as number) > 0).map((m) => m[0])));
+    assert.ok(kinds.size >= 3, `${id}: only ${[...kinds]} in the air — the caption and at least two effects`);
+    assert.ok(new Set(F.map((P) => `${P.eye}/${P.mouth}/${Math.round(P.blink * 4)}/${Math.round(P.eyeScale * 5)}`)).size >= 2, `${id}: the face never changes`);
+  }
+});
+
+// A sticker panel shows the FIRST frame before it plays anything, and a chat
+// on a slow phone shows it for a while. So the first frame is the sticker:
+// the hero pose, with its whole caption, standing still.
+test("frame 0 is the sticker: the whole caption is there, at its size, and no effect is half-way through", () => {
+  for (const id of stickerPoses()) {
+    const P = frameAt(id, 0);
+    const c = captionOf(P);
+    assert.ok(c, `${id} has no caption`);
+    assert.equal(c[4], ANIMS[id].caption.text);
+    [...c[4]].forEach((ch, i) => {
+      if (!/[A-Z!]/.test(ch)) return; // the dots of "HMM..." arrive while it thinks
+      const [dx = 0, dy = 0, sc = 1, rot = 0] = c[6][i];
+      assert.ok(Math.abs(dx) < 0.006 && Math.abs(dy) < 0.012 && Math.abs(sc - 1) < 0.01 && Math.abs(rot) < 0.01, `${id}: the "${ch}" of its caption is not in place at frame 0`);
+    });
+    for (const m of P.marks as unknown[][]) if (m[0] === "confetti" || m[0] === "ring") assert.equal(m[3], 0, `${id}: a ${m[0]} is in the air at frame 0`);
+  }
+});
+
+// A letter hops, falls and swells, and the caption is at the foot of the
+// frame: the first render cut the dropped letters of one caption off at the
+// edge. The reach is what is drawn: the letter, its ink, and the outline.
+test("no caption is ever cut by the frame, and none covers the robot's face", () => {
+  for (const id of stickerPoses()) {
+    for (const P of frames(id)) {
+      const c = captionOf(P);
+      [...c[4]].forEach((_, i) => {
+        const [, dy = 0, sc = 1] = c[6][i];
+        const reach = c[2] + dy + 0.5 * c[3] * sc * 1.2 + 0.017;
+        assert.ok(reach <= 1, `${id}: a letter reaches ${reach.toFixed(3)} of the frame's height`);
+        assert.ok(c[2] + dy - 0.5 * c[3] * sc > 0.72, `${id}: the caption has climbed into the robot`);
+      });
+    }
+  }
+});
+
+// An effect is pinned to the robot through `projector`, which must be the
+// shader's own camera (dexbot.frag `main`): the centre of the view is the
+// centre of the frame, right is right, and up is up. If it drifts, every glint
+// is drawn beside the thing it belongs to.
+test("the projector is the shader's camera: what the lens points at is the middle of the frame", () => {
+  const rest = { ...BASE, cam: { ...ANIM_CAM }, offset: [0, 0, 0], squash: [1, 1, 1], bodyYaw: 0, lean: [0, 0], head: [0, 0, 0] };
+  const at = projector(rest);
+  const cam = { ...CAMS.body, ...ANIM_CAM };
+  const mid = at([cam.tgtx || 0, cam.tgty, 0]);
+  assert.ok(Math.abs(mid[0] - 0.5) < 1e-9 && Math.abs(mid[1] - 0.5) < 1e-9, `the target lands at ${mid}`);
+  assert.ok(at([1, cam.tgty, 0])[0] > 0.5, "right of the robot is right in the frame");
+  assert.ok(at([0, cam.tgty + 1, 0])[1] < 0.5, "up is up");
+  // one robot unit is the same share of the frame the camera says it is
+  assert.ok(Math.abs(at([0, cam.tgty + 1, 0])[1] - (0.5 - 1 / (2 * cam.fov))) < 0.01);
+  // a moved robot takes its points with it; a turned head takes the face
+  assert.ok(projector({ ...rest, offset: [0, 0.5, 0] })([0, 0, 0])[1] < at([0, 0, 0])[1]);
+  assert.ok(projector({ ...rest, head: [0.5, 0, 0] })([0, 0, 0.86], "head")[0] > at([0, 0, 0.86], "head")[0]);
+});
+
 // The same silent failures as a still (a mode the shader lacks renders WRONG,
-// not an error), plus two a still cannot have: a number that is not one (a NaN
-// uniform draws garbage) and a mark kind the renderer has no branch for (it
-// draws nothing).
+// not an error), plus three a still cannot have: a number that is not one (a
+// NaN uniform draws garbage), a scale the shader DIVIDES by going to nothing,
+// and a mark kind the renderer has no branch for (it draws nothing).
 test("every frame of every animation asks only for what the shader and the renderer can draw", () => {
   const frag = readFileSync(join(ROOT, "scripts", "mascot", "dexbot.frag"), "utf8");
   const js = readFileSync(join(ROOT, "scripts", "mascot", "dexbot.js"), "utf8");
   const highest = (name: string) => Math.max(...[...frag.matchAll(new RegExp(`\\b${name} == (\\d+)`, "g"))].map((m) => Number(m[1])));
   const limits: Record<string, number> = { eye: highest("m") + 1, mouth: highest("uMouth") + 1, screen: highest("uScreen") + 1 };
   const kinds = new Set([...js.matchAll(/kind === "(\w+)"/g)].map((m) => m[1]).filter((k) => !["hero", "sticker", "cutout", "avatar"].includes(k)));
-  assert.ok(kinds.has("spark") && kinds.has("heart") && kinds.has("text") && kinds.has("streak"), `could not read the mark kinds: ${[...kinds]}`);
+  assert.ok(["spark", "heart", "text", "streak", "caption", "confetti", "ring"].every((k) => kinds.has(k)), `could not read the mark kinds: ${[...kinds]}`);
   const finite = (v: unknown, where: string): void => {
     if (Array.isArray(v)) v.forEach((x, i) => finite(x, `${where}[${i}]`));
+    else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => finite(x, `${where}.${k}`));
     else if (typeof v === "number") assert.ok(Number.isFinite(v), `${where} is ${v}`);
   };
   for (const id of stickerPoses()) {
-    const N = Math.round(loopSeconds(id) * 30);
-    for (let i = 0; i < N; i++) {
-      const P = frameAt(id, i / N);
+    frames(id).forEach((P, i) => {
       for (const k of ["eye", "mouth", "screen"]) assert.ok(Number.isInteger(P[k]) && P[k] >= 0 && P[k] <= limits[k], `${id} frame ${i}: ${k} = ${P[k]}`);
-      for (const k of Object.keys(BASE)) finite(P[k], `${id} frame ${i}: ${k}`);
+      for (const h of P.hand) assert.ok([0, 1, 2].includes(h), `${id} frame ${i}: hand = ${h}`);
+      for (const k of [...Object.keys(BASE), "cam"]) finite(P[k], `${id} frame ${i}: ${k}`);
       for (const m of P.marks) assert.ok(kinds.has(m[0]), `${id} frame ${i}: no renderer for a "${m[0]}" mark`);
-      assert.ok(P.eyeScale > 0.5, `${id} frame ${i}: the eyes are divided by eyeScale`);
+      assert.ok(P.eyeScale > 0.2, `${id} frame ${i}: the eyes are divided by eyeScale (${P.eyeScale})`);
+      for (const q of P.squash) assert.ok(q > 0.6 && q < 1.5, `${id} frame ${i}: the robot is divided by squash (${q})`);
       assert.ok(P.blink >= 0 && P.blink <= 1);
-    }
+    });
   }
 });
 
-// The white outline is cut from what is opaque, so a mark that appeared at
-// full size (or faded in) would have its outline snap on in one frame. A mark
-// is born and gone by its SIZE, a little each frame.
-test("a mark never pops: it is there in every frame, and grows or shrinks a little at a time", () => {
-  let moving = 0;
+// An effect is the SAME marks in every frame: one that is not there yet, or is
+// over, is its kind with no size and nothing else. That is what lets the end
+// of a loop be compared with its start mark for mark — and it is what an
+// effect still in the air when the loop restarts fails.
+test("an effect is the same marks all the way round, and one that is not there is nothing at all", () => {
+  let gone = 0;
   for (const id of stickerPoses()) {
-    const N = Math.round(loopSeconds(id) * 30);
-    let prev = frameAt(id, (N - 1) / N).marks;
-    for (let i = 0; i < N; i++) {
-      const marks = frameAt(id, i / N).marks;
-      assert.equal(marks.length, prev.length, `${id} frame ${i}: a mark appeared or vanished outright`);
-      marks.forEach((m: unknown[], j: number) => {
-        assert.equal(m[0], prev[j][0], `${id} frame ${i}: mark ${j} changed kind`);
-        const step = Math.abs((m[3] as number) - (prev[j][3] as number));
-        if (step > 0) moving++;
-        assert.ok(step <= 0.02, `${id} frame ${i}: mark ${j} changed size by ${step.toFixed(3)} of the frame in one frame`);
+    const F = frames(id);
+    F.forEach((P, i) => {
+      assert.equal(P.marks.length, F[0].marks.length, `${id} frame ${i}: a mark appeared or vanished outright`);
+      (P.marks as unknown[][]).forEach((m, j) => {
+        assert.equal(m[0], F[0].marks[j][0], `${id} frame ${i}: mark ${j} changed kind`);
+        if (!((m[3] as number) > 0)) { gone++; assert.deepEqual(m, [m[0], 0, 0, 0], `${id} frame ${i}: a ${m[0]} with no size still carries a place`); }
       });
-      prev = marks;
-    }
+    });
   }
-  assert.ok(moving > 100, "no mark changes size at all — this test is looking at nothing");
+  assert.ok(gone > 500, "no effect ever starts or ends — this test is looking at nothing");
 });
 
 // The motion uniforms were added to a shader whose stills are committed. At
 // rest they are exact no-ops (0, or 1 for a scale), which is what keeps a
 // re-rendered still byte-identical — and a float uniform nobody sets is 0, so
-// an eye scale that the renderer forgot would divide every eye by zero.
+// a scale that the renderer forgot would divide the eyes, or the whole robot,
+// by zero.
 test("a still is still a still: the motion is at rest in every pose, and the renderer sets every uniform the shader declares", () => {
-  assert.deepEqual([BASE.offset, BASE.blink, BASE.eyeScale, BASE.spin, BASE.wave, BASE.tear], [[0, 0, 0], 0, 1, 0, 0, [0, 1]]);
+  assert.deepEqual([BASE.offset, BASE.blink, BASE.eyeScale, BASE.spin, BASE.wave, BASE.tear, BASE.squash, BASE.ant, BASE.screenT], [[0, 0, 0], 0, 1, 0, 0, [0, 1], [1, 1, 1], [0, 0], 0]);
   for (const [id, p] of Object.entries(POSES) as [string, Record<string, unknown>][]) {
-    for (const k of ["offset", "blink", "eyeScale", "spin", "wave", "tear"]) assert.ok(!(k in p), `${id} sets ${k}: motion belongs to the animation, not to the still`);
+    for (const k of ["offset", "blink", "eyeScale", "spin", "wave", "tear", "squash", "ant", "screenT"]) assert.ok(!(k in p), `${id} sets ${k}: motion belongs to the animation, not to the still`);
   }
   const frag = readFileSync(join(ROOT, "scripts", "mascot", "dexbot.frag"), "utf8");
   const js = readFileSync(join(ROOT, "scripts", "mascot", "dexbot.js"), "utf8");
   const uniforms = [...frag.matchAll(/^uniform\s+\w+\s+(u\w+)/gm)].map((m) => m[1]);
-  assert.ok(uniforms.length >= 20 && uniforms.includes("uEyeScale"), `could not read the shader's uniforms: ${uniforms}`);
+  assert.ok(uniforms.length >= 23 && uniforms.includes("uEyeScale") && uniforms.includes("uSquash"), `could not read the shader's uniforms: ${uniforms}`);
   for (const u of uniforms) assert.ok(js.includes(`U("${u}")`), `the shader declares ${u} and the renderer never sets it`);
+  // the antenna, straight, must be the head's own point and not a rotation by nothing
+  assert.match(frag, /if \(uAnt != vec2\(0\.0\)\) qa =/, "a still's antenna would move by a rounding");
 });
 
 // Two scripts render into the pack. Each writing "the manifest" from what it

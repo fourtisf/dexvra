@@ -9,7 +9,8 @@
 // fails on any listed file that was never rendered.
 const fs = require("fs");
 const path = require("path");
-const { POSES, ANIMS, stickerPoses, loopSeconds } = require("./dexbot");
+const { POSES, stickerPoses } = require("./dexbot");
+const { ANIMS, loopSeconds } = require("./motion");
 
 // What Telegram takes. A static sticker is a 512px PNG of at most 512 KB; a
 // video sticker is a WebM (VP9, alpha allowed, no audio), 512px on its longer
@@ -31,7 +32,7 @@ function build() {
     poses: names.map((n) => ({
       id: n, label: POSES[n].label, use: POSES[n].note,
       sticker: `stickers/dexbot-${n}.png`, image: `poses/dexbot-${n}.webp`,
-      ...(ANIMS[n] ? { animated: `animated/dexbot-${n}.webm`, seconds: loopSeconds(n) } : {}),
+      ...(ANIMS[n] ? { animated: `animated/dexbot-${n}.webm`, seconds: loopSeconds(n), caption: ANIMS[n].caption.text } : {}),
     })),
   };
 }

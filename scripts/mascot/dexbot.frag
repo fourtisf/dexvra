@@ -40,6 +40,9 @@ uniform float uEyeScale;  // 1 = the drawn size; hearts and stars beat with it
 uniform float uSpin;      // the gems turn about their own axis
 uniform float uWave;      // phase of the wavy mouth
 uniform vec2  uTear;      // the sad eye's tear: how far it has run, its size (1 = drawn size)
+uniform vec3  uSquash;    // squash and stretch of the whole robot (1,1,1 = its drawn shape)
+uniform vec2  uAnt;       // the antenna is a spring and trails every move: its bend, roll and pitch
+uniform float uScreenT;   // what the chest screen's picture is doing: how far the loader has turned, how hard the heart beats
 out vec4 fragColor;
 
 const float M_SHELL = 1.0, M_GLASS = 2.0, M_GUN = 3.0, M_BRAND = 4.0, M_CHROME = 5.0;
@@ -52,7 +55,7 @@ const vec3 MINT = vec3(0.068, 0.974, 0.389);
 const vec3 CYAN = vec3(0.016, 0.658, 0.859);
 const vec3 DEEP = vec3(0.006, 0.490, 0.745);
 
-mat3 gRi, gHi, gR, gH;
+mat3 gRi, gHi, gR, gH, gAi;
 vec3 gRc, gThr, gGem, gPropW;
 vec3 gC1, gC2;   // the two ends of the light gradient: brand cyan → mint, or alert red → orange
 
@@ -242,7 +245,7 @@ vec2 mapArm(vec3 p, vec3 S, vec3 E, vec3 W, vec3 v, vec3 n, int mode, vec2 res) 
 }
 
 vec2 mapRobot(vec3 pw) {
-  vec3 p = gRi * (pw - gRc);
+  vec3 p = gRi * (pw - gRc) / uSquash;
   vec2 res = vec2(1e5, 0.0);
 
   // head: a squircle helmet with the visor recessed into it
@@ -259,8 +262,13 @@ vec2 mapRobot(vec3 pw) {
   res = opU(res, vec2(sdCylX(e, 0.29, 0.085) - 0.055, M_EAR));
 
   res = opU(res, vec2(sdEllipsoid(q - vec3(0.0, 0.795, 0.0), vec3(0.18, 0.07, 0.18)), M_GUN));
-  res = opU(res, vec2(sdCapsule(q, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.05, 0.0), 0.032), M_CHROME));
-  res = opU(res, vec2(sdGem(rotY(uSpin) * (q - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
+  // the antenna bends about its foot. Straight, it is `q` itself and not a
+  // rotation by zero: (q - foot) + foot is not q in floating point, and a
+  // still must not move by a rounding.
+  vec3 qa = q;
+  if (uAnt != vec2(0.0)) qa = vec3(0.0, 0.80, 0.0) + gAi * (q - vec3(0.0, 0.80, 0.0));
+  res = opU(res, vec2(sdCapsule(qa, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.05, 0.0), 0.032), M_CHROME));
+  res = opU(res, vec2(sdGem(rotY(uSpin) * (qa - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
 
   // neck and collar
   res = opU(res, vec2(sdCylY(p - vec3(0.0, 0.40, 0.0), 0.235, 0.15), M_GUN));
@@ -281,6 +289,8 @@ vec2 mapRobot(vec3 pw) {
   res = mapArm(p, uPose[0], uPose[1], uPose[2], normalize(uPose[3]), normalize(uPalm[0]), uHand[0], res);
   res = mapArm(p, uPose[4], uPose[5], uPose[6], normalize(uPose[7]), normalize(uPalm[1]), uHand[1], res);
   if (uProp.w > 0.0) res = opU(res, vec2(sdGem(rotY(-uSpin) * (p - uProp.xyz) / uProp.w) * uProp.w, M_GEM));
+  // a squashed space shortens distances by at most its smallest scale
+  res.x *= min(uSquash.x, min(uSquash.y, uSquash.z));
   return res;
 }
 
@@ -351,7 +361,7 @@ const vec3 LR2 = vec3(-0.7845, 0.1961, -0.5883); // mint rim
 vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
   emis = vec3(0.0);
   vec3 n = calcNormal(pos);
-  vec3 p = gRi * (pos - gRc);
+  vec3 p = gRi * (pos - gRc) / uSquash;
   vec3 q = gHi * (p - HC);
   vec3 V = -rd;
   float ndv = max(dot(n, V), 0.0);
@@ -440,10 +450,39 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
       float tri = abs(sdTri(w, 0.60)) - 0.075;
       float bang = min(segD(w, vec2(0.0, 0.30), vec2(0.0, -0.02)) - 0.085, length(w - vec2(0.0, -0.20)) - 0.095);
       emis += mix(gC1, gC2, 0.35) * 2.0 * smoothstep(0.03, -0.03, min(tri, bang));
-    } else {
+    } else if (uScreen == 2) {
       // an arrow up
       float ar = min(segD(uv, vec2(0.0, -0.52), vec2(0.0, 0.40)), min(segD(uv, vec2(0.0, 0.52), vec2(-0.40, 0.10)), segD(uv, vec2(0.0, 0.52), vec2(0.40, 0.10)))) - 0.105;
       emis += mix(CYAN, MINT, 0.7) * 1.9 * smoothstep(0.03, -0.03, ar);
+    } else if (uScreen == 3) {
+      // a heart, and uScreenT is how hard it beats
+      float hs = 1.22 * (1.0 + 0.16 * uScreenT);
+      float dh = sdHeart(uv / hs + vec2(0.0, 0.56)) * hs;
+      emis += vec3(1.0, 0.07, 0.30) * 2.0 * smoothstep(0.03, -0.03, dh);
+    } else if (uScreen == 4) {
+      // a tick
+      float ck = min(segD(uv, vec2(-0.50, -0.02), vec2(-0.15, -0.40)), segD(uv, vec2(-0.15, -0.40), vec2(0.54, 0.42))) - 0.115;
+      emis += mix(CYAN, MINT, 0.8) * 1.9 * smoothstep(0.03, -0.03, ck);
+    } else if (uScreen == 5) {
+      // a loader: eight dots in a ring, the lit one running round; uScreenT is how far (in turns)
+      float acc = 0.0;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853981634;
+        float w = 1.0 - fract(uScreenT - float(i) / 8.0);
+        w = 0.14 + 0.86 * w * w * w;
+        acc = max(acc, w * smoothstep(0.03, -0.03, length(uv - 0.54 * vec2(sin(a), cos(a))) - (0.075 + 0.055 * w)));
+      }
+      emis += mix(CYAN, MINT, 0.5) * 2.0 * acc;
+    } else if (uScreen == 6) {
+      // an arrow down, in red: the chart of a bad day
+      vec2 d = vec2(uv.x, -uv.y);
+      float ar = min(segD(d, vec2(0.0, -0.52), vec2(0.0, 0.40)), min(segD(d, vec2(0.0, 0.52), vec2(-0.40, 0.10)), segD(d, vec2(0.0, 0.52), vec2(0.40, 0.10)))) - 0.105;
+      emis += vec3(1.0, 0.10, 0.13) * 2.0 * smoothstep(0.03, -0.03, ar);
+    } else {
+      // a crescent moon and two stars
+      float mo = max(length(uv - vec2(-0.06, -0.02)) - 0.56, -(length(uv - vec2(0.20, 0.12)) - 0.50));
+      float st = min(length(uv - vec2(0.46, 0.50)) - 0.075, length(uv - vec2(0.60, -0.28)) - 0.05);
+      emis += vec3(1.0, 0.84, 0.42) * 1.8 * smoothstep(0.03, -0.03, min(mo, st));
     }
     float c2 = sdRoundRect(p.xy - vec2(0.0, -0.32), vec2(0.275), 0.095);
     emis += mix(gC2, gC1, uv.x * 0.5 + 0.5) * 0.9 * smoothstep(0.013, 0.002, abs(c2 + 0.030));
@@ -562,9 +601,12 @@ void main() {
   gC2 = uAlert == 1 ? vec3(1.0, 0.20, 0.03) : MINT;
   gH = rotY(uHeadRot.x) * rotX(uHeadRot.y) * rotZ(uHeadRot.z);
   gHi = transpose(gH);
-  gThr = gRc + gR * vec3(0.0, -1.25, 0.0);
-  gGem = gRc + gR * (HC + gH * vec3(0.0, 1.25, 0.0));
-  gPropW = gRc + gR * uProp.xyz;
+  gAi = transpose(rotZ(uAnt.x) * rotX(uAnt.y));
+  gThr = gRc + gR * (vec3(0.0, -1.25, 0.0) * uSquash);
+  vec3 tip = vec3(0.0, 1.25, 0.0);
+  if (uAnt != vec2(0.0)) tip = vec3(0.0, 0.80, 0.0) + transpose(gAi) * vec3(0.0, 0.45, 0.0);
+  gGem = gRc + gR * ((HC + gH * tip) * uSquash);
+  gPropW = gRc + gR * (uProp.xyz * uSquash);
 
   vec3 cw = normalize(uCamTgt - uCamPos);
   vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
