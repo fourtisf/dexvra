@@ -13,6 +13,7 @@
 const fs = require("fs");
 const path = require("path");
 const { POSES, render, stickerPoses } = require("./dexbot");
+const manifest = require("./manifest");
 
 const argv = process.argv.slice(2);
 const flag = (k) => argv.includes(`--${k}`);
@@ -27,7 +28,7 @@ for (const n of only ? only.split(",") : []) {
 }
 
 // Telegram takes a static sticker as a 512px PNG of at most 512 KB.
-const STICKER_PX = 512;
+const { STICKER_PX } = manifest;
 const q = (full, draft) => (DRAFT ? draft : full);
 
 const jobs = [
@@ -55,20 +56,8 @@ if (pick) for (let i = jobs.length - 1; i >= 0; i--) if (!jobs[i].name.includes(
     fs.writeFileSync(f, buffer);
   }
   if (!only && !pick && !DRAFT) {
-    const manifest = {
-      mascot: "Dexbot",
-      finish: "midnight",
-      source: "scripts/mascot",
-      hero: "dexbot-hero.jpg",
-      body: "dexbot.png",
-      avatar: "dexbot-avatar.png",
-      stickerPx: STICKER_PX,
-      poses: names.map((n) => ({
-        id: n, label: POSES[n].label, use: POSES[n].note,
-        sticker: `stickers/dexbot-${n}.png`, image: `poses/dexbot-${n}.webp`,
-      })),
-    };
-    fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+    // one writer for the stills and the animated stickers alike (manifest.js)
+    manifest.write(OUT);
   } else {
     console.log("manifest left as it was — it is written by a full, non-draft run only");
   }

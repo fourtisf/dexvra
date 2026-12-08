@@ -17747,7 +17747,7 @@ Rules that came out of looking at the renders:
 ```bash
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render              # the whole pack, a few minutes
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --draft   # small and fast, to LOOK at a change
-node --test --experimental-strip-types src/lib/mascotPack.test.ts          # 7 tests, no browser, no network
+node --test --experimental-strip-types src/lib/mascotPack.test.ts          # no browser, no network
 ```
 
 The test asserts that the manifest lists exactly the table's sticker poses, that
@@ -17768,6 +17768,129 @@ picture and uploading a sticker set are done by hand in @BotFather and
 **Config a fix depends on:** nothing. ⚠️ `public/` and `scripts/` are "anything
 else" to the deploy scope, so the deploy that carries this rebuilds the web app
 once; no bot is restarted.
+
+### "saya ingin anda buatkan animasi stiker dengan maskot" — ten Telegram video stickers, from the same model
+
+Every sticker pose now has an animated twin:
+`public/brand/mascot/animated/dexbot-<pose>.webm`. Each is a Telegram **video
+sticker**: WebM, VP9 with an alpha channel, no audio, 512px, a 2.4 second loop
+at 30 frames a second (72 frames), 237–249 KB.
+
+It is the same robot. An animation is the still's own pose asked for at every
+phase `u` of one loop (`dexbot.js` `frameAt(name, u)`), so nothing about the
+shape, the finish or the palette is new, and the approval above still covers it.
+`LIFE` is what all ten share: the hover, the thruster's flicker, the antenna gem
+turning, one blink a loop. `ANIMS` is what each adds:
+
+| pose | what moves |
+| --- | --- |
+| hello | the raised hand waves, the mouth opens for the greeting |
+| thumbsup | the thumb is pushed forward twice, the head nods, two sparks |
+| lfg | both arms pump with a faster bounce, the sparks turn |
+| gem | the held gem floats and turns, the star eyes pulse, sparks |
+| moon | it shakes under thrust and the air streaks past along the line it flies on |
+| alert | every light flashes red, the head says no, the raised hand wags |
+| sad | the head droops, the lights dip twice, a tear runs down the glass |
+| love | the heart eyes beat, hearts rise and are gone |
+| sleep | slow breathing, three Z's leave the head and grow |
+| think | the head tilts, the eyes wander, the mouth's squiggle runs, the "?" bobs |
+
+Rules that came out of looking at the frames and out of the mutation run:
+
+- **A loop is whole turns, or a bump that is zero at both ends.** Two tests hold
+  it. The frame at the end is the frame at the start. And the seam bends no
+  harder than the motion bends anywhere else.
+  ⚠️ The second test exists because the first is not enough: a wave that runs
+  three and a HALF times also ends where it began, moving the other way, so the
+  hand snaps back every loop. That mutant survived the first test.
+- **A mark comes and goes by its SIZE, never by its opacity, and is there in
+  every frame.** The white outline is cut from what is opaque, so a mark that
+  faded in would have its outline snap on at one frame.
+- **An animated mark carries its own outline, never more than it can carry.**
+  Under the still's fixed outline the first frames of a mark were a white blob
+  with a speck in it (seen in the draft). A still's marks are grown with the
+  figure exactly as before.
+- **At rest the motion uniforms are exact no-ops** (0, or 1 for a scale), so a
+  still renders what it rendered before they existed. Measured: three stickers
+  re-rendered with the new shader are byte-identical to the committed files.
+  A test also checks that the renderer sets every uniform the shader declares:
+  a float uniform nobody sets is 0, and an unset eye scale divides every eye by
+  zero.
+- **The gem turns by its own symmetry.** It is cut eight-fold, so two facet
+  steps a loop come back to the same picture with no seam.
+- **A frame is rendered AT 512px**, with the bloom pass at half size (it is only
+  ever seen blurred) and the outline alone built at twice the size. That is
+  1.5 s a frame against 12.7 s for a still; 720 frames take about 18 minutes.
+- **The quality is searched for, because the size limit is a property of the
+  picture.** `render-anim.js` bisects libvpx's `crf` for the best quality that
+  fits 250,000 bytes, and fails the run sooner than write a file Telegram would
+  refuse. The ten landed at crf 24–32.
+- **Two passes.** Measured on the first sticker, the same crf came out a
+  quarter smaller than in one pass (164 KB against 220 KB at crf 37). The first
+  pass does not depend on the quality asked for, so one serves the whole
+  search. Alternate reference frames change nothing with an alpha channel (the
+  file was identical), and the alpha plane costs about a quarter of the bytes.
+- **The same frames give the same file** (`-fflags +bitexact`, measured by
+  encoding twice).
+- ⚠️ **The ffmpeg `bot/` ships is a 2018 build, and its files are a third
+  larger at the same quality** (361 KB against 272 KB at crf 34). The search
+  still fits the limit with it, at a lower quality. The committed files were
+  encoded with a newer ffmpeg (6.1) through `FFMPEG_PATH`.
+- **The manifest has one writer** (`scripts/mascot/manifest.js`, composed from
+  the pose table). Two scripts render into the pack, and each writing "the
+  manifest" from what it alone knows is how the one that ran last drops the
+  other's half.
+- A `--draft` is written to the temp folder, never into the pack: the test
+  fails on any file in `animated/` the manifest does not list.
+
+Verified by playing them, not only by reading the container: all ten in
+Chromium over a magenta page (512×512, 2.4 s, the corner fully transparent,
+the outline clean), and one decoded back with libvpx beside its source frame.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten, about half an hour
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose hello  # one sticker
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:animate -- --draft                                   # small and fast, to LOOK at a motion
+node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 15 tests, no browser, no network
+```
+
+The test reads each WebM's own container (Matroska is a tree of id, size,
+payload) for the six facts Telegram checks: one VP9 track and no other, 512px
+both ways, the alpha flag and an alpha plane on every frame, at most 256 KB, at
+most 3 seconds, at most 30 frames a second.
+
+Twenty-six guarantees are MUTATION-TESTED. Each mutant fails between one and
+five tests:
+
+- **the loop:** three and a half waves, the hover or the beam running half a
+  turn more, the gem's spin not reduced to its symmetry, a loop longer than 3
+  seconds;
+- **the marks:** one that pops in at full size, one that exists only in some
+  frames, a kind the renderer does not draw;
+- **what a frame asks for:** a mouth mode the shader lacks, a NaN reaching a
+  uniform, a blink past 1;
+- **the stills:** the renderer not setting the eye scale, a still with its eyes
+  scaled to nothing, a still pose that sets a motion field;
+- **the pack:** a sticker pose with no animation, the manifest dropping the
+  animated files, the still renderer writing its own manifest, a file left over
+  from a removed pose, a sticker never rendered, a stale render of another
+  length;
+- **the file:** over 256 KB, no alpha channel, 256px, 3.6 seconds, VP8, an
+  audio track.
+
+⚠️ **What this does NOT do.**
+
+- Nothing on the site or in the bots uses them. A sticker set is made by hand
+  in @Stickers, one `.webm` at a time.
+- ⚠️ Telegram's limits here (512px, 3 seconds, 30 fps, 256 KB, VP9, no audio)
+  are from memory. `core.telegram.org` is not reachable from the sandbox this
+  was built in, so the first upload to @Stickers is the measurement.
+- They are video stickers, not Telegram's vector format (`.tgs`). A model that
+  is marched per pixel cannot be exported as vectors.
+
+**Config a fix depends on:** nothing. ⚠️ `public/`, `scripts/` and a test are
+"anything else" to the deploy scope, so the deploy that carries this rebuilds
+the web app once; no bot is restarted.
 
 ## Conventions
 

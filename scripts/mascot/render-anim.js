@@ -1,0 +1,142 @@
+#!/usr/bin/env node
+// Renders the Dexbot ANIMATED stickers into public/brand/mascot/animated.
+//
+//   npm run mascot:animate                    every sticker (about twenty minutes)
+//   npm run mascot:animate -- --pose hello    one pose only (several: hello,sad)
+//   npm run mascot:animate -- --draft         a third of the frames, small: to LOOK at a motion
+//                                             (written to the temp folder, never into the pack)
+//   npm run mascot:animate -- --frames DIR    keep the PNG frames in the folder DIR
+//   npm run mascot:animate -- --reuse         with --frames: do not render a frame DIR already holds
+//
+// A Telegram video sticker is a WebM (VP9 with an alpha channel, no audio),
+// 512px, at most 3 seconds, at most 30 frames a second and at most 256 KB.
+// Each one here is the same pose as its still, asked for at every phase of one
+// loop (dexbot.js `frameAt`), so the moving robot and the still one are the
+// same robot.
+//
+// The size limit is the hard part: it is a property of the picture, not of a
+// setting, so the quality is SEARCHED for. Every sticker is encoded at the
+// best quality that still fits, and one that cannot be made to fit fails the
+// run rather than being written too large for Telegram to take.
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { execFileSync } = require("child_process");
+const { POSES, ANIMS, render, stickerPoses, loopSeconds } = require("./dexbot");
+const manifest = require("./manifest");
+
+const argv = process.argv.slice(2);
+const flag = (k) => argv.includes(`--${k}`);
+const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
+
+const OUT = path.resolve(opt("out", path.join(__dirname, "..", "..", "public", "brand", "mascot")));
+const DRAFT = flag("draft");
+const KEEP = opt("frames", "");
+const REUSE = flag("reuse");
+const only = opt("pose", "");
+for (const n of only ? only.split(",") : []) {
+  if (!ANIMS[n]) { console.error(`no animation for: ${n} — the animated poses are: ${Object.keys(ANIMS).join(", ")}`); process.exit(1); }
+}
+const names = stickerPoses().filter((n) => ANIMS[n] && (!only || only.split(",").includes(n)));
+
+const { VIDEO } = manifest;
+const FPS = DRAFT ? 10 : VIDEO.fps;
+const PX = DRAFT ? 256 : VIDEO.px;
+// a margin under the limit: "256 KB" is read as 256,000 bytes by some tools
+const BUDGET = 250_000;
+
+// FFMPEG_PATH wins; otherwise the build the bot already ships; otherwise PATH.
+function ffmpegPath() {
+  if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
+  try { return require(path.join(__dirname, "..", "..", "bot", "node_modules", "@ffmpeg-installer", "ffmpeg")).path; } catch { return "ffmpeg"; }
+}
+const FFMPEG = ffmpegPath();
+
+const framesRoot = KEEP ? path.resolve(KEEP) : fs.mkdtempSync(path.join(os.tmpdir(), "dexbot-anim-"));
+const frameCount = (n) => Math.round(loopSeconds(n) * FPS);
+const frameFile = (n, i) => path.join(framesRoot, n, `${String(i).padStart(3, "0")}.png`);
+
+const ff = (args) => execFileSync(FFMPEG, ["-y", "-loglevel", "error", ...args], { stdio: ["ignore", "inherit", "inherit"] });
+const input = (name) => ["-framerate", String(FPS), "-i", path.join(framesRoot, name, "%03d.png")];
+const CODEC = [
+  "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-deadline", "good", "-cpu-used", "0",
+  // an alternate reference frame is one the alpha plane cannot follow
+  "-auto-alt-ref", "0", "-an",
+];
+
+// Two passes: the first only measures the frames, and the second spends the
+// bytes where that says they are needed. Measured on the first sticker, the
+// same picture quality came out a quarter smaller than in one pass — and under
+// a fixed 256 KB that is a quarter more quality. The first pass does not
+// depend on the quality asked for, so ONE serves every quality tried.
+const firstPass = (name, log) => ff([...input(name), ...CODEC, "-crf", "30", "-pass", "1", "-passlogfile", log, "-f", "null", os.devNull]);
+// crf: libvpx's quality dial — lower is better, and larger
+function encode(name, crf, log, out) {
+  ff([
+    ...input(name), ...CODEC, "-metadata:s:v:0", "alpha_mode=1",
+    // no random ids or dates in the container: the same frames give the same file
+    "-fflags", "+bitexact", "-flags:v", "+bitexact",
+    "-crf", String(crf), "-pass", "2", "-passlogfile", log, out,
+  ]);
+  return fs.statSync(out).size;
+}
+
+// The best quality that fits. Size falls as crf rises, so this is a bisection
+// for the lowest crf whose file is inside the budget.
+function encodeToFit(name, out) {
+  const log = path.join(framesRoot, `${name}.pass`);
+  const tmp = out + ".try.webm";
+  firstPass(name, log);
+  let lo = 16, hi = 56, best = null;
+  while (lo <= hi) {
+    const crf = (lo + hi) >> 1;
+    const size = encode(name, crf, log, tmp);
+    if (size <= BUDGET) { best = { crf, size }; fs.copyFileSync(tmp, out); hi = crf - 1; } else lo = crf + 1;
+  }
+  fs.rmSync(tmp, { force: true });
+  for (const f of fs.readdirSync(framesRoot)) if (f.startsWith(`${name}.pass`)) fs.rmSync(path.join(framesRoot, f), { force: true });
+  if (!best) throw new Error(`${name}: no quality fits ${BUDGET} bytes — the motion is too busy for a Telegram video sticker`);
+  return best;
+}
+
+(async () => {
+  const t0 = Date.now();
+  const jobs = [];
+  for (const n of names) {
+    fs.mkdirSync(path.join(framesRoot, n), { recursive: true });
+    const N = frameCount(n);
+    for (let i = 0; i < N; i++) {
+      if (REUSE && fs.existsSync(frameFile(n, i))) continue;
+      jobs.push({
+        name: `${n} ${i + 1}/${N}`, pose: n, u: i / N, index: i, kind: "sticker",
+        w: PX, aa: DRAFT ? 1 : 2, tile: 256, emisScale: 0.5, maskScale: 2, markOutline: true,
+      });
+    }
+  }
+  const total = names.reduce((s, n) => s + frameCount(n), 0);
+  console.log(`${names.length} sticker(s), ${total} frame(s) at ${PX}px, ${FPS} fps${DRAFT ? "  (draft)" : ""} — ${jobs.length} to render`);
+  let done = 0;
+  if (jobs.length) {
+    await render(jobs, {
+      each: ({ buffer, job }) => {
+        fs.writeFileSync(frameFile(job.pose, job.index), buffer);
+        if (++done % 24 === 0 || done === jobs.length) console.log(`  rendered ${done}/${jobs.length}  (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+      },
+    });
+  }
+
+  // A draft is for looking at, and the pack's test fails on any file in
+  // animated/ that the manifest does not list: a draft never lands there.
+  const dir = DRAFT && !opt("out", "") ? path.join(os.tmpdir(), "dexbot-anim-draft") : path.join(OUT, "animated");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const n of names) {
+    const out = path.join(dir, `dexbot-${n}.webm`);
+    const { crf, size } = encodeToFit(n, out);
+    console.log(`  ${out}  ${(size / 1024).toFixed(0)} KB  crf ${crf}  ${loopSeconds(n)}s`);
+  }
+
+  if (!only && !DRAFT) manifest.write(OUT);
+  else console.log("manifest left as it was — it is written by a full, non-draft run only");
+  if (!KEEP) fs.rmSync(framesRoot, { recursive: true, force: true });
+  console.log(`done in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+})().catch((e) => { console.error(String(e.message || e).slice(0, 4000)); process.exit(1); });

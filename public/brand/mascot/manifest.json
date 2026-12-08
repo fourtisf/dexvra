@@ -6,76 +6,103 @@
   "body": "dexbot.png",
   "avatar": "dexbot-avatar.png",
   "stickerPx": 512,
+  "animated": {
+    "format": "webm",
+    "codec": "vp9",
+    "alpha": true,
+    "px": 512,
+    "fps": 30
+  },
   "poses": [
     {
       "id": "hello",
       "label": "Halo",
       "use": "Sapaan / sambutan",
       "sticker": "stickers/dexbot-hello.png",
-      "image": "poses/dexbot-hello.webp"
+      "image": "poses/dexbot-hello.webp",
+      "animated": "animated/dexbot-hello.webm",
+      "seconds": 2.4
     },
     {
       "id": "thumbsup",
       "label": "Sip",
       "use": "Setuju / berhasil",
       "sticker": "stickers/dexbot-thumbsup.png",
-      "image": "poses/dexbot-thumbsup.webp"
+      "image": "poses/dexbot-thumbsup.webp",
+      "animated": "animated/dexbot-thumbsup.webm",
+      "seconds": 2.4
     },
     {
       "id": "lfg",
       "label": "LFG",
       "use": "Merayakan / pump",
       "sticker": "stickers/dexbot-lfg.png",
-      "image": "poses/dexbot-lfg.webp"
+      "image": "poses/dexbot-lfg.webp",
+      "animated": "animated/dexbot-lfg.webm",
+      "seconds": 2.4
     },
     {
       "id": "gem",
       "label": "Gem",
       "use": "Menemukan token bagus",
       "sticker": "stickers/dexbot-gem.png",
-      "image": "poses/dexbot-gem.webp"
+      "image": "poses/dexbot-gem.webp",
+      "animated": "animated/dexbot-gem.webm",
+      "seconds": 2.4
     },
     {
       "id": "moon",
       "label": "To the moon",
       "use": "Harga naik",
       "sticker": "stickers/dexbot-moon.png",
-      "image": "poses/dexbot-moon.webp"
+      "image": "poses/dexbot-moon.webp",
+      "animated": "animated/dexbot-moon.webm",
+      "seconds": 2.4
     },
     {
       "id": "alert",
       "label": "Awas",
       "use": "Peringatan scam / risiko",
       "sticker": "stickers/dexbot-alert.png",
-      "image": "poses/dexbot-alert.webp"
+      "image": "poses/dexbot-alert.webp",
+      "animated": "animated/dexbot-alert.webm",
+      "seconds": 2.4
     },
     {
       "id": "sad",
       "label": "Sedih",
       "use": "Rugi / gagal",
       "sticker": "stickers/dexbot-sad.png",
-      "image": "poses/dexbot-sad.webp"
+      "image": "poses/dexbot-sad.webp",
+      "animated": "animated/dexbot-sad.webm",
+      "seconds": 2.4
     },
     {
       "id": "love",
       "label": "Suka",
       "use": "Terima kasih / apresiasi",
       "sticker": "stickers/dexbot-love.png",
-      "image": "poses/dexbot-love.webp"
+      "image": "poses/dexbot-love.webp",
+      "animated": "animated/dexbot-love.webm",
+      "seconds": 2.4
     },
     {
       "id": "sleep",
       "label": "Tidur",
       "use": "Offline / maintenance",
       "sticker": "stickers/dexbot-sleep.png",
-      "image": "poses/dexbot-sleep.webp"
+      "image": "poses/dexbot-sleep.webp",
+      "animated": "animated/dexbot-sleep.webm",
+      "seconds": 2.4
     },
     {
       "id": "think",
       "label": "Hmm",
       "use": "Sedang memproses",
       "sticker": "stickers/dexbot-think.png",
-      "image": "poses/dexbot-think.webp"
+      "image": "poses/dexbot-think.webp",
+      "animated": "animated/dexbot-think.webm",
+      "seconds": 2.4
     }
   ]
 }

@@ -30,6 +30,16 @@ uniform int   uAlert;     // 1 → every light turns red
 uniform float uGlow;      // strength of the lights (a sad or sleeping robot dims)
 uniform vec2  uBeam;      // thruster beam: strength, length
 uniform vec4  uProp;      // a gem it holds: xyz (robot frame), w = size (0 = none)
+// ── motion ─────────────────────────────────────────────────────────────────
+// What an animated sticker moves from frame to frame. Each of these is 0 (or 1
+// for the two scales) in a still, and at that value the arithmetic below is
+// exact, so a still renders byte for byte what it rendered before they existed.
+uniform vec3  uOffset;    // where the whole robot hovers
+uniform float uBlink;     // 0 open → 1 shut (the oval eyes only)
+uniform float uEyeScale;  // 1 = the drawn size; hearts and stars beat with it
+uniform float uSpin;      // the gems turn about their own axis
+uniform float uWave;      // phase of the wavy mouth
+uniform vec2  uTear;      // the sad eye's tear: how far it has run, its size (1 = drawn size)
 out vec4 fragColor;
 
 const float M_SHELL = 1.0, M_GLASS = 2.0, M_GUN = 3.0, M_BRAND = 4.0, M_CHROME = 5.0;
@@ -169,10 +179,12 @@ float sdArc(vec2 p, float R, float half_, float up) {
 
 // One eye's lit shape, as a distance (negative inside). `side` is -1 for the
 // eye on the left of the frame.
-float eyeShape(vec2 e, float side) {
+float eyeShapeAt(vec2 e, float side) {
   int m = uEye;
   if (m == 2) m = side > 0.0 ? 1 : 0;
-  float oval = (length(e / vec2(0.138, 0.204)) - 1.0) * 0.138;
+  // a blink is the lid coming down: the oval loses its height, not its width
+  float lid = 1.0 - 0.9 * uBlink;
+  float oval = (length(e / vec2(0.138, 0.204 * lid)) - 1.0) * 0.138;
   if (m == 0) return oval;
   if (m == 1) return sdArc(e - vec2(0.0, -0.075), 0.135, 1.05, 1.0) - 0.036;
   if (m == 3) return sdHeart(e / 0.42 + vec2(0.0, 0.54)) * 0.42;
@@ -180,9 +192,10 @@ float eyeShape(vec2 e, float side) {
   if (m == 5) return max(oval, e.y - 0.050 + 0.55 * e.x * side);
   if (m == 6) return max(oval, e.y - 0.040 - 0.62 * e.x * side);
   if (m == 7) return sdArc(e - vec2(0.0, 0.075), 0.135, 0.95, -1.0) - 0.030;
-  if (m == 8) return (length(e / vec2(0.170, 0.200)) - 1.0) * 0.170;
+  if (m == 8) return (length(e / vec2(0.170, 0.200 * lid)) - 1.0) * 0.170;
   return min(segD(e, vec2(-0.105, -0.125), vec2(0.105, 0.125)), segD(e, vec2(-0.105, 0.125), vec2(0.105, -0.125))) - 0.036;
 }
+float eyeShape(vec2 e, float side) { return eyeShapeAt(e / uEyeScale, side) * uEyeScale; }
 
 float mouthShape(vec2 f) {
   if (uMouth == 0) return sdArc(f - vec2(0.0, -0.105), 0.15, 0.95, -1.0) - 0.028;
@@ -190,7 +203,7 @@ float mouthShape(vec2 f) {
   if (uMouth == 2) return segD(f, vec2(-0.085, -0.205), vec2(0.085, -0.205)) - 0.026;
   if (uMouth == 3) return sdArc(f - vec2(0.0, -0.345), 0.15, 0.80, 1.0) - 0.028;
   if (uMouth == 4) return abs(length(f - vec2(0.0, -0.215)) - 0.050) - 0.024;
-  return max(abs(f.y + 0.205 - 0.024 * sin(f.x * 36.0)) - 0.025, abs(f.x) - 0.125);
+  return max(abs(f.y + 0.205 - 0.024 * sin(f.x * 36.0 + uWave)) - 0.025, abs(f.x) - 0.125);
 }
 
 float sdHand(vec3 p, vec3 W, vec3 v, vec3 n, float spread, int mode) {
@@ -247,7 +260,7 @@ vec2 mapRobot(vec3 pw) {
 
   res = opU(res, vec2(sdEllipsoid(q - vec3(0.0, 0.795, 0.0), vec3(0.18, 0.07, 0.18)), M_GUN));
   res = opU(res, vec2(sdCapsule(q, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.05, 0.0), 0.032), M_CHROME));
-  res = opU(res, vec2(sdGem((q - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
+  res = opU(res, vec2(sdGem(rotY(uSpin) * (q - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
 
   // neck and collar
   res = opU(res, vec2(sdCylY(p - vec3(0.0, 0.40, 0.0), 0.235, 0.15), M_GUN));
@@ -267,7 +280,7 @@ vec2 mapRobot(vec3 pw) {
 
   res = mapArm(p, uPose[0], uPose[1], uPose[2], normalize(uPose[3]), normalize(uPalm[0]), uHand[0], res);
   res = mapArm(p, uPose[4], uPose[5], uPose[6], normalize(uPose[7]), normalize(uPalm[1]), uHand[1], res);
-  if (uProp.w > 0.0) res = opU(res, vec2(sdGem((p - uProp.xyz) / uProp.w) * uProp.w, M_GEM));
+  if (uProp.w > 0.0) res = opU(res, vec2(sdGem(rotY(-uSpin) * (p - uProp.xyz) / uProp.w) * uProp.w, M_GEM));
   return res;
 }
 
@@ -389,9 +402,9 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
         float sp = smoothstep(0.08, -0.08, length((e2 - vec2(-0.048, 0.070)) / vec2(0.034, 0.048)) - 1.0);
         emis += vec3(2.2) * sp * eye;
       }
-      if (uEye == 5 && i < 0) {   // one tear
-        vec2 td = e2 - vec2(-0.045, -0.275);
-        float tear = smoothstep(0.006, -0.006, (length(td / vec2(0.034, 0.050)) - 1.0) * 0.034);
+      if (uEye == 5 && i < 0 && uTear.y > 0.0) {   // one tear
+        vec2 td = e2 - vec2(-0.045, -0.275 - uTear.x);
+        float tear = smoothstep(0.006, -0.006, (length(td / (vec2(0.034, 0.050) * uTear.y)) - 1.0) * 0.034 * uTear.y);
         emis += vec3(0.30, 0.72, 1.0) * 1.7 * tear;
       }
     }
@@ -542,7 +555,7 @@ vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59
 vec3 toDisplay(vec3 c) { return pow(aces(c), vec3(1.0 / 2.2)); }
 
 void main() {
-  gRc = vec3(0.0);
+  gRc = uOffset;
   gR = rotZ(uLean.y) * rotX(uLean.x) * rotY(uBodyYaw);
   gRi = transpose(gR);
   gC1 = uAlert == 1 ? vec3(1.0, 0.035, 0.06) : CYAN;
