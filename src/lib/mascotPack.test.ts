@@ -188,7 +188,8 @@ test("every animated sticker is something Telegram accepts: VP9 with alpha, no a
     assert.equal(f.height, 512, `${p.animated} height`);
     assert.equal(f.alphaMode, 1, `${p.animated} does not declare an alpha channel — a sticker on a black square`);
     assert.ok(f.frames > 0 && f.alphaFrames === f.frames, `${p.animated}: ${f.alphaFrames} of ${f.frames} frames carry an alpha plane`);
-    assert.ok(f.bytes <= 256 * 1024, `${p.animated} is ${f.bytes} bytes — Telegram refuses a video sticker over 256 KB`);
+    // the stricter reading of "256 KB": a file between 256,000 and 262,144 bytes is refused by whoever counts in thousands
+    assert.ok(f.bytes <= 256_000, `${p.animated} is ${f.bytes} bytes — Telegram refuses a video sticker over 256 KB`);
     assert.ok(f.seconds > 0.5 && f.seconds <= 3, `${p.animated} runs ${f.seconds}s — Telegram refuses a video sticker over 3 seconds`);
     assert.ok(f.frames / f.seconds <= 30.5, `${p.animated} is ${(f.frames / f.seconds).toFixed(1)} fps — the limit is 30`);
     // the file is this table's loop, at the manifest's frame rate — not an older render

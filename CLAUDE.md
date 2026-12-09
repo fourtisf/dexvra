@@ -18352,6 +18352,39 @@ CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose pumpit,a
 node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 33 tests, no browser, no network
 ```
 
+##### "buatkan 1 vidio 1 vidio untuk upload di telegram … high quality dan ukurannya harus pas"
+
+Each sticker already was one WebM, at the size Telegram takes. What could be
+better is how much picture fits inside 256 KB, and two things were measured:
+
+- **The budget was 250,000 bytes; it is 255,000.** That fits under the limit
+  whichever way "256 KB" is read (256,000 or 262,144 bytes), and the test now
+  asserts the stricter reading, so no file can sit between the two. The old
+  margin cost every sticker 2% of its bytes for nothing, and the size is the
+  only thing that limits the picture.
+- **The shipping encode is libvpx's `-deadline best`.** At the same quality
+  setting it came out smaller AND sharper than `good` (LFG: 29.47 dB against
+  29.34 dB, 1% fewer bytes), so it often fits a step lower. It is about three
+  times slower, so the search runs at `good` and only the final one or two
+  encodes are `best` (searched at `best` throughout it took eleven minutes a
+  sticker).
+- ⚠️ **Measured and NOT taken:** an alternate reference frame (at the same size,
+  no better) and a target bitrate instead of a quality setting (1.4 dB worse:
+  the alpha stream is a second encoder with the same target, so the size
+  cannot be aimed).
+- ⚠️ **A quality check that pairs frames by timestamp lies.** ffmpeg's `ssim`
+  filter matched the image sequence and the WebM by time, and a 33 ms frame
+  rounded to 33 or 34 ms paired every third frame with its neighbour: a dip to
+  0.68 every third frame that looked like the encoder starving one frame in
+  three, and was the measurement. Decode with `-vsync 0` and compare by index.
+- `--encode-only` encodes frames already on disk (`--frames DIR`), refusing a
+  folder whose frame count is not the loop's.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --frames /tmp/dexbot-frames   # renders, keeps the frames, encodes
+FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tmp/dexbot-frames                            # re-encodes them, renders nothing
+```
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

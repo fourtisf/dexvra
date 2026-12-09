@@ -7,6 +7,7 @@
 //                                             (written to the temp folder, never into the pack)
 //   npm run mascot:animate -- --frames DIR    keep the PNG frames in the folder DIR
 //   npm run mascot:animate -- --frames-only   stop after the frames (with --frames): nothing is encoded
+//   npm run mascot:animate -- --encode-only   encode the frames already in --frames DIR: nothing is rendered
 //   npm run mascot:animate -- --cache DIR     where the marched passes are kept (default: the temp folder)
 //   npm run mascot:animate -- --workers N     browsers rendering side by side (default: one per CPU, at most 4)
 //
@@ -40,6 +41,8 @@ const opt = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i
 const OUT = path.resolve(opt("out", path.join(__dirname, "..", "..", "public", "brand", "mascot")));
 const DRAFT = flag("draft");
 const KEEP = opt("frames", "");
+const ENCODE_ONLY = flag("encode-only");
+if (ENCODE_ONLY && !KEEP) { console.error("--encode-only encodes the frames in --frames DIR: name the folder"); process.exit(1); }
 const CACHE = path.resolve(opt("cache", path.join(os.tmpdir(), "dexbot-march-cache")));
 const only = opt("pose", "");
 // One browser draws on ONE core: SwiftShader does not spread a draw across
@@ -56,8 +59,10 @@ const names = stickerPoses().filter((n) => ANIMS[n] && (!only || only.split(",")
 const { VIDEO } = manifest;
 const FPS = DRAFT ? 15 : VIDEO.fps;
 const PX = DRAFT ? 256 : VIDEO.px;
-// a margin under the limit: "256 KB" is read as 256,000 bytes by some tools
-const BUDGET = 250_000;
+// Under the limit whichever way "256 KB" is read: 256,000 bytes or 262,144.
+// (It was 250,000: a margin that cost every sticker 2% of its bytes for
+// nothing, and the size is the only thing that limits the picture.)
+const BUDGET = 255_000;
 
 // FFMPEG_PATH wins; otherwise the build the bot already ships; otherwise PATH.
 function ffmpegPath() {
@@ -72,8 +77,16 @@ const frameFile = (n, i) => path.join(framesRoot, n, `${String(i).padStart(3, "0
 
 const ff = (args) => execFileSync(FFMPEG, ["-y", "-loglevel", "error", ...args], { stdio: ["ignore", "inherit", "inherit"] });
 const input = (name) => ["-framerate", String(FPS), "-i", path.join(framesRoot, name, "%03d.png")];
-const CODEC = [
-  "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-deadline", "good", "-cpu-used", "0",
+// The file that ships is encoded at "best", not "good": measured on LFG (the
+// busiest sticker) at the same quality setting, it came out smaller AND sharper
+// (29.47 dB against 29.34, 1% fewer bytes), so it often fits a step lower.
+// "best" is about three times slower, so the SEARCH runs at "good" and only the
+// final one or two encodes are "best" (eleven minutes a sticker searched at
+// "best" throughout). (Measured and NOT taken: an alternate reference frame,
+// and a target bitrate instead of a quality setting — at the same size the
+// first was no better and the second was 1.4 dB worse.)
+const CODEC = (deadline) => [
+  "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-deadline", deadline, "-cpu-used", "0",
   // an alternate reference frame is one the alpha plane cannot follow
   "-auto-alt-ref", "0", "-an",
 ];
@@ -83,11 +96,11 @@ const CODEC = [
 // same picture quality came out a quarter smaller than in one pass — and under
 // a fixed 256 KB that is a quarter more quality. The first pass does not
 // depend on the quality asked for, so ONE serves every quality tried.
-const firstPass = (name, log) => ff([...input(name), ...CODEC, "-crf", "30", "-pass", "1", "-passlogfile", log, "-f", "null", os.devNull]);
+const firstPass = (name, log) => ff([...input(name), ...CODEC("good"), "-crf", "30", "-pass", "1", "-passlogfile", log, "-f", "null", os.devNull]);
 // crf: libvpx's quality dial — lower is better, and larger
-function encode(name, crf, log, out) {
+function encode(name, crf, log, out, deadline = "good") {
   ff([
-    ...input(name), ...CODEC, "-metadata:s:v:0", "alpha_mode=1",
+    ...input(name), ...CODEC(deadline), "-metadata:s:v:0", "alpha_mode=1",
     // no random ids or dates in the container: the same frames give the same file
     "-fflags", "+bitexact", "-flags:v", "+bitexact",
     "-crf", String(crf), "-pass", "2", "-passlogfile", log, out,
@@ -107,6 +120,14 @@ function encodeToFit(name, out) {
     const size = encode(name, crf, log, tmp);
     if (size <= BUDGET) { best = { crf, size }; fs.copyFileSync(tmp, out); hi = crf - 1; } else lo = crf + 1;
   }
+  // then the shipping encode at "best": a step lower if that fits (it is the
+  // smaller of the two), else at the step the search found
+  if (best) {
+    for (const crf of [best.crf - 1, best.crf]) {
+      const size = encode(name, crf, log, tmp, "best");
+      if (size <= BUDGET) { best = { crf, size, deadline: "best" }; fs.copyFileSync(tmp, out); break; }
+    }
+  }
   fs.rmSync(tmp, { force: true });
   for (const f of fs.readdirSync(framesRoot)) if (f.startsWith(`${name}.pass`)) fs.rmSync(path.join(framesRoot, f), { force: true });
   if (!best) throw new Error(`${name}: no quality fits ${BUDGET} bytes — the motion is too busy for a Telegram video sticker`);
@@ -119,6 +140,13 @@ function encodeToFit(name, out) {
   for (const n of names) {
     fs.mkdirSync(path.join(framesRoot, n), { recursive: true });
     const N = frameCount(n);
+    if (ENCODE_ONLY) {
+      // the frames on disk must be this loop's frames, every one of them: a folder
+      // left from an older, shorter loop would encode a sticker that skips
+      const have = fs.readdirSync(path.join(framesRoot, n)).filter((f) => /^\d{3}\.png$/.test(f)).length;
+      if (have !== N) { console.error(`${n}: ${have} frame(s) in ${path.join(framesRoot, n)}, and its loop has ${N}`); process.exit(1); }
+      continue;
+    }
     for (let i = 0; i < N; i++) {
       jobs.push({
         name: `${n} ${i + 1}/${N}`, pose: n, u: i / N, index: i, kind: "sticker",
