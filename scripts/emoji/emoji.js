@@ -916,7 +916,21 @@ const { MORE, BADGES } = require("./more");
 const { SET3 } = require("./set3");
 const { FACE_LIST } = require("./face");
 const { SET4 } = require("./set4");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4];
+const { SET5 } = require("./set5");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5];
+
+// ⚠️ TELEGRAM TAKES AT MOST 200 EMOJI IN ONE SET, and the fifth set took the
+// pack to 209. So it is a pack of two sets: "Dexvra" (the first four sets,
+// 1–178, the one already being uploaded) and "Dexvra Trade" (the fifth set, the
+// trade bot's, 179 on). Each emoji keeps its number across both — the usage map
+// and the upload files say 179, never "pack 2, number 1" — and a message can mix
+// custom emoji from any set, so the split costs the bots nothing. A set is
+// contiguous in this order; a future set goes in "Dexvra" while it has room.
+const PACKS = [
+  { n: 1, name: "Dexvra", short: "Dexvra" },
+  { n: 2, name: "Dexvra Trade", short: "DexvraTrade" },
+];
+for (const e of ALL) e.pack = SET5.includes(e) ? 2 : 1;
 
 // Characters the bot prints that the pack covers with an emoji uploaded under
 // ANOTHER character — the same thing, drawn once. bot/test/emojiPackCoverage
@@ -929,6 +943,17 @@ const ALIASES = {
   "🟡": "chain-bsc",  // BNB Chain's default board logo
   "▰": "bar-on",      // the raid card's bar (▰ ▱ are not emoji, so these are uploaded under 🟩 ⬜)
   "▱": "bar-off",
+  // the trade bot (tradebot/emojiPackCoverage.test.js holds it here)
+  "🌍": "globe",      // the language picker
+  "❔": "question",
+  "🕒": "clock",
+  "🕐": "clock",
 };
+// What the TRADE BOT means by a character that the pack carries more than once.
+// It prints 🟢 🔴 ⚪ as a state (ON/OFF, profit/loss, healthy/stale), so those
+// are the status dots, not the BUY/SELL badges or the Sonic chain mark. Its
+// chain emoji are matched by the chain's KEY (tradebot/chains.js), not by the
+// character: it writes 🔷 for Arbitrum, which the pack has as Ethereum.
+const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none" };
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, FACES: FACE_LIST, ALIASES, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, PACKS, CHAIN_IDS: CHAINS.map((c) => c[0]) };

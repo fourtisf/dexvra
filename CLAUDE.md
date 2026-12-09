@@ -18389,7 +18389,7 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tm
 
 Asked with a screenshot of another project's Telegram emoji set: numbers on
 dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
-`public/brand/emoji/`, 178 Telegram **video emoji** (custom emoji, the kind a
+`public/brand/emoji/`, 209 Telegram **video emoji** (custom emoji, the kind a
 premium account puts inline in a message), rendered from one table. The first
 set of 96:
 
@@ -18487,6 +18487,73 @@ wallet, 🟡 → the BNB Chain mark; ▰ ▱ → the bar's segments).
   cycles a loop is not periodic (the broadcast horn). The frame test caught
   both.
 
+And the fifth set ("trade bot intinya harus semua lengkap",
+`scripts/emoji/set5.js`): every emoji the TRADE BOT prints — its receipts,
+the snipe panel, the wallet and withdraw screens, the PnL card, the admin and
+/health screens, the button labels — read as GRAPHEMES out of `tradebot/*.js`
+and checked against the pack. Twenty-eight had no counterpart and were drawn:
+📍 🌊 ✏️ 🧑‍💻 🎛️ 💸 ⌨️ 🔓 🔐 ▫️ ▪️ ☑️ ↗️ 📩 ↔️ 🏁 ⛔ ⚖️ 🐢 🩺 🎒 🚩 🆔 💾 ⬅️ 🔀 🛠️
+🗄️ (⛔ and 🚩 in red, the colour of a refusal). Four more were already in the
+pack and are ALIASES (🌍 → globe, ❔ → question, 🕒 🕐 → clock).
+
+⚠️ **AND A CHARACTER IN THE PACK IS NOT THE SAME THING AS A MEANING.** The
+character scan said "nothing missing" while two things were wrong, both found
+by reading what the trade bot MEANS:
+
+| the trade bot prints | it means | the pack had it as |
+| --- | --- | --- |
+| 🟢 🔴 ⚪ (≈90 times) | a STATE: ON/OFF, profit/loss, a loop healthy or stale, a wallet in or out | the BUY and SELL badges, and the Sonic chain mark |
+| 🔷 | Arbitrum | Ethereum |
+| ⟠ | Ethereum | (not an emoji at all, so no scan saw it) |
+
+- **Three status dots** (`dot-on` 🟢, `dot-off` 🔴, `dot-none` ⚪: a glossy
+  sphere in brand / red, and a hollow silver ring) are uploaded under the same
+  characters as the badges. A pack may carry a character twice (🔥 is the fire
+  icon and the HOT badge). `TRADE_BOT` in `emoji.js` says which the trade bot
+  means, and the trade bot test holds every entry to a status dot uploaded
+  under that character.
+- **The trade bot's chain emoji are matched by KEY** (`tradebot/chains.js`
+  `key` → `chain-<key>`), never by character. The test fails on a chain the
+  trade bot trades that has no mark in the pack.
+- `npm run emoji:usage` has a section 5 for the trade bot: every emoji in its
+  code with its pack number and how often it appears, the chain marks by key,
+  and the dots. The trade bot writes its emoji in code, so none of this can be
+  swapped from @dexvraadminbot. Its ids go into the code once the pack is
+  published.
+
+⚠️ **TELEGRAM TAKES AT MOST 200 EMOJI IN ONE SET, and the fifth set took the
+pack to 209.** The test that already said so is what caught it. So the pack is
+**two Telegram sets** (`PACKS` in `emoji.js`): **"Dexvra"** (sets 1–4, 001–178,
+the one already being uploaded) and **"Dexvra Trade"** (the fifth set,
+179–209).
+- **Every emoji keeps its number across both sets.** The usage map and the
+  upload files say 179, never "set 2 number 1".
+- A message can mix custom emoji from any set, so the split costs the bots
+  nothing.
+- The manifest carries `set` per emoji and `sets` with counts. `--upload`
+  writes one folder per set.
+- The test holds each set to ≤ 200, contiguous in the pack's order, the
+  released sets in set 1, and the trade bot's in set 2.
+- A future set goes into "Dexvra" while it has room (22 slots left).
+
+Two of the new emoji first moved too little for the "every emoji moves" test:
+🩺 (a light along a line, 38 pixels) and 🔀 (two small sparkles, 43). 🩺 now
+beats twice and lights the trace behind the pulse, and 🔀's arrows push on as
+the lights arrive.
+
+- **`tradebot/emojiPackCoverage.test.js` keeps it that way**, in the trade bot
+  suite: every emoji grapheme in its non-test sources must be in the pack by
+  character or alias. ⚠️ **Graphemes, not code points**: 🧑‍💻 (the dev snipe) is
+  ONE emoji made of three, and a code-point scan would ask the pack for 🧑 and
+  💻, which nothing prints. Comments are stripped (they quote emoji, they do not
+  print them), and a URL's `//` does not start one.
+- ⚠️ **The admin bot's emoji are deliberately NOT covered.** Nearly all of them
+  are inline-keyboard button labels, and a button carries no entities: a
+  custom emoji cannot be shown there whatever the pack holds.
+- **The first four sets are frozen** in `emojiPack.test.ts` (178 ids, in
+  order), so the fifth set can only be appended; a pack half-uploaded in
+  @Stickers keeps its numbering.
+
 - **The tile is the brand mark's own badge** (`src/components/Logo.tsx`: the
   dark rounded square with the mint→cyan rim), made into glass: lit from inside
   in the glyph's colour, a gloss on the top half, a light that runs round the
@@ -18532,8 +18599,9 @@ wallet, 🟡 → the BNB Chain mark; ▰ ▱ → the bar's segments).
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                  # the whole pack (a few minutes, a core per encode)
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
-node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 15 tests
+node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 16 tests
 cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js                  # 3 tests: the pack covers what the bot prints
+cd tradebot && SKIP_DOTENV=1 node --test emojiPackCoverage.test.js                # 4 tests: the trade bot's emoji, its status dots, its chains by key
 npm run emoji:usage                                                                 # where each emoji goes in the bot
 ```
 
@@ -18560,6 +18628,17 @@ Five more for the fourth set: the board's "just entered" mark uploaded under
 another character, an alias dropped, an alias pointing at nothing, the
 broadcast horn's waves off their period, the plus turning a quarter, and the
 fourth set slotted in before the faces — each failing one or two tests.
+
+Twenty-two more for the fifth set, each failing between one and three tests:
+- **the trade bot's scan:** each of two aliases dropped, an alias pointing at
+  nothing, a pack character changed, code points instead of graphemes, line
+  comments kept, a URL's `//` read as a comment, the scanner blind;
+- **meaning:** 🟢 mapped to the BUY badge, ⚪ to the Sonic mark, a chain the
+  trade bot trades with no mark;
+- **sets:** one set of 209, a released emoji moved to set 2, the fifth set
+  slotted before the fourth, the manifest's set wrong;
+- **the drawing:** gold in set5.js, a character changed in the table, the
+  inbox, health and ON-ring seams broken, the flag and the dots frozen.
 
 Eight more for the third set, each failing between one and two tests: the Gold
 badge uploaded under another character, the bar drawn on a tile, the filled

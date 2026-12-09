@@ -11,7 +11,8 @@
 // another project's ids, the trending board's built-in rank and chain emoji
 // (bot/src/config/premiumEmoji.js, also another project's pack) and its title,
 // "just entered" and fallback marks, the tier and chain settings, and the raid
-// card's style. The text is for the operator, so it is Indonesian.
+// card's style, and every emoji the trade bot writes in its code. The text is
+// for the operator, so it is Indonesian.
 
 const fs = require("fs");
 const os = require("os");
@@ -21,7 +22,7 @@ const ROOT = path.join(__dirname, "..", "..");
 process.env.BOT_DATA_DIR = process.env.BOT_DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "dexvra-emoji-usage-"));
 const tpl = require(path.join(ROOT, "bot", "src", "templates.js"));
 const pe = require(path.join(ROOT, "bot", "src", "config", "premiumEmoji.js"));
-const { ALIASES } = require("./emoji");
+const { ALIASES, TRADE_BOT } = require("./emoji");
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "brand", "emoji", "manifest.json"), "utf8"));
 
 const strip = (s) => String(s).replace(/️/g, "");
@@ -90,6 +91,38 @@ for (const k of tpl.keys().filter((x) => PUBLIC.test(x))) {
   L.push(`  ${label} [${k}]`);
   L.push("    " + chars.map((c) => { const e = pack(c); return e ? `${c}→${String(e.n).padStart(3, "0")}` : `${c}→?`; }).join("  "));
 }
+L.push("");
+
+// The trade bot writes its emoji in code, not in templates: there is nothing to
+// swap from the admin bot. Once the pack is published its ids go in the code.
+h("5. TRADE BOT — emoji di kode (bukan template admin bot)");
+L.push("  Trade bot menulis emojinya langsung di kode, jadi tidak bisa di-swap dari");
+L.push("  @dexvraadminbot. Semua sudah ada di pack; setelah pack terbit, id-nya dipasang di kode.");
+const TB = path.join(ROOT, "tradebot");
+const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
+const tbCount = new Map();
+for (const f of fs.readdirSync(TB).filter((x) => x.endsWith(".js") && !x.endsWith(".test.js"))) {
+  const code = fs.readFileSync(path.join(TB, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+  for (const { segment } of seg.segment(code)) {
+    if (!/\p{Extended_Pictographic}/u.test(segment)) continue;
+    const c = strip(segment);
+    tbCount.set(c, (tbCount.get(c) || 0) + 1);
+  }
+}
+// what the trade bot MEANS: 🟢 🔴 ⚪ are status dots, a chain emoji is its chain's mark
+const tbChains = new Map([...fs.readFileSync(path.join(TB, "chains.js"), "utf8")
+  .matchAll(/key: '([a-z0-9]+)', name: '[^']+', emoji: '([^']+)'/g)].map((m) => [strip(m[2]), m[1]]));
+const tbPack = (c) => (tbChains.has(c) && byId.get(`chain-${tbChains.get(c)}`)) || byId.get(TRADE_BOT[c]) || pack(c);
+for (const [c, key] of tbChains) if (!tbCount.has(c)) tbCount.set(c, 0);
+const tbRows = [...tbCount].sort((a, b) => b[1] - a[1]);
+for (let i = 0; i < tbRows.length; i += 6) {
+  L.push("    " + tbRows.slice(i, i + 6).map(([c, n]) => { const e = tbPack(c); return `${c}→${e ? String(e.n).padStart(3, "0") : "?"}${n ? ` (${n}×)` : ""}`; }).join("  "));
+}
+L.push("");
+L.push("  Logo chain di trade bot (dicocokkan per chain, bukan per karakter):");
+L.push("    " + [...tbChains].map(([c, key]) => `${key} ${c}→${name(`chain-${key}`)}`).join("\n    "));
+L.push("  🟢 🔴 ⚪ di trade bot = status (ON/OFF, untung/rugi), jadi pakai titik status:");
+L.push("    " + Object.entries(TRADE_BOT).map(([c, id]) => `${c}→${name(id)}`).join("   "));
 L.push("");
 
 const out = L.join("\n");

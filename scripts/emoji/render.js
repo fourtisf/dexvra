@@ -32,7 +32,7 @@ const { execFile, execFileSync } = require("child_process");
 const ROOT = path.join(__dirname, "..", "..");
 const { C, frame, loadChains, loadFaces, PX } = require("./draw");
 const { renderFaces } = require("./face");
-const { ALL } = require("./emoji");
+const { ALL, PACKS } = require("./emoji");
 
 const FPS = 30;
 const SECONDS = 2;
@@ -151,7 +151,9 @@ function writeManifest() {
     pack: "Dexvra",
     source: "scripts/emoji",
     video: { format: "webm", codec: "vp9", alpha: true, px: PX, fps: FPS, seconds: SECONDS, maxBytes: BUDGET },
-    emoji: ALL.map((e, i) => ({ n: i + 1, id: e.id, group: e.group, label: e.label, emoji: e.emoji, use: e.use, file: `${e.id}.webm` })),
+    // Telegram takes at most 200 emoji in one set, so the pack is uploaded as more than one (emoji.js PACKS)
+    sets: PACKS.map((p) => ({ ...p, count: ALL.filter((e) => e.pack === p.n).length })),
+    emoji: ALL.map((e, i) => ({ n: i + 1, id: e.id, set: e.pack, group: e.group, label: e.label, emoji: e.emoji, use: e.use, file: `${e.id}.webm` })),
   };
   fs.writeFileSync(path.join(OUT, "manifest.json"), JSON.stringify(m, null, 2) + "\n");
 }
@@ -208,10 +210,16 @@ async function preview(results, file, work) {
 
 // The pack in the order it is uploaded, numbered, so @Stickers gets them in
 // the order of the manifest.
+// One folder per Telegram set (emoji.js PACKS), each file named with the
+// emoji's number in the whole pack, so the folders sort in upload order and the
+// numbers are the ones the usage map gives.
 function upload(results, dir) {
-  fs.mkdirSync(dir, { recursive: true });
-  for (const [i, r] of results.entries()) {
-    fs.copyFileSync(path.join(OUT, `${r.e.id}.webm`), path.join(dir, `${String(i + 1).padStart(3, "0")}_${r.e.id}.webm`));
+  for (const r of results) {
+    const p = PACKS.find((x) => x.n === r.e.pack);
+    const sub = path.join(dir, `set${p.n}-${p.short}`);
+    fs.mkdirSync(sub, { recursive: true });
+    const n = ALL.indexOf(r.e) + 1;
+    fs.copyFileSync(path.join(OUT, `${r.e.id}.webm`), path.join(sub, `${String(n).padStart(3, "0")}_${r.e.id}.webm`));
   }
 }
 
