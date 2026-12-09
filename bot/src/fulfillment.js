@@ -31,6 +31,7 @@ const listingMotion = require("./listingMotion");
 const trendingMotion = require("./trendingMotion"); // called as trendingMotion.render — a seam the tests can stub
 const { bounded } = require("./helpers/bounded");
 const { mediaPath } = require("./helpers/mediaUrl");
+const dexbotSticker = require("./helpers/dexbotSticker");
 // The MODULE, not a destructured fetchImage: tests replace it to keep the
 // suite offline and to drive the refused-host path.
 const safeImage = require("./helpers/safeImage");
@@ -318,6 +319,9 @@ async function downloadFile(telegram, fileId) {
     return null;
   }
 }
+
+// the buyer's chat, as dm() reaches it: the chat the order was paid from, else the buyer
+const buyerChat = (ctx) => (ctx && ctx.chat && ctx.chat.id) || (ctx && ctx.from && ctx.from.id) || null;
 
 async function dm(ctx, payload, keyboard) {
   const { text, extra: base } = payloadArgs(payload, false);
@@ -1175,6 +1179,7 @@ async function fulfillListing(ctx, order) {
 
   // 6. Buyer DM (the tweet was posted before the channel posts above).
   await dm(ctx, successListing(coin, links, { hours }), menu.postPurchase(coin.siteUrl));
+  dexbotSticker.later(ctx.telegram, buyerChat(ctx), "listing"); // Dexbot: NEW LISTING, after the card, never awaited
   step("dm");
 
   // 7. The broadcast ADD-ON, if this order carried one.
@@ -1309,6 +1314,7 @@ async function fulfillTrending(ctx, order) {
     log.warn(`[fulfil] trending posts: ${e.message}`);
   }
   await dm(ctx, successTrending(coin, p.hours, links), menu.postPurchase(coin.siteUrl));
+  dexbotSticker.later(ctx.telegram, buyerChat(ctx), "trending"); // Dexbot: LFG!, after the card, never awaited
 }
 
 // ── Banner ad ────────────────────────────────────────────────────────────────

@@ -917,15 +917,17 @@ const { SET3 } = require("./set3");
 const { FACE_LIST } = require("./face");
 const { SET4 } = require("./set4");
 const { SET5 } = require("./set5");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5];
+const { SET6 } = require("./set6");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5, ...SET6];
 
 // ⚠️ TELEGRAM TAKES AT MOST 200 EMOJI IN ONE SET, and the fifth set took the
 // pack to 209. So it is a pack of two sets: "Dexvra" (the first four sets,
 // 1–178, the one already being uploaded) and "Dexvra Trade" (the fifth set, the
 // trade bot's, 179 on). Each emoji keeps its number across both — the usage map
 // and the upload files say 179, never "pack 2, number 1" — and a message can mix
-// custom emoji from any set, so the split costs the bots nothing. A set is
-// contiguous in this order; a future set goes in "Dexvra" while it has room.
+// custom emoji from any set, so the split costs the bots nothing. A set need not
+// be one run of numbers: the sixth set (the main bot's) went back into "Dexvra",
+// which had room, as 210–212. Each set's folder still sorts in upload order.
 const PACKS = [
   { n: 1, name: "Dexvra", short: "Dexvra" },
   { n: 2, name: "Dexvra Trade", short: "DexvraTrade" },
@@ -954,6 +956,9 @@ const ALIASES = {
 // are the status dots, not the BUY/SELL badges or the Sonic chain mark. Its
 // chain emoji are matched by the chain's KEY (tradebot/chains.js), not by the
 // character: it writes 🔷 for Arbitrum, which the pack has as Ethereum.
-const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none" };
+// ⬜ is its "not selected" box (the pack's ⬜ is the raid bar's empty segment),
+// and ✖ is the "Cancel" a sentence points at on a button — the pack's ✖ is the
+// X logo, so null: the trade bot prints it plain, never as a premium emoji.
+const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "⬜": "sq-off", "✖": null };
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, PACKS, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, PACKS, SET6, CHAIN_IDS: CHAINS.map((c) => c[0]) };

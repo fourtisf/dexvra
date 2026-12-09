@@ -24,6 +24,7 @@
 // it has actually rendered in a channel.
 
 const { _env } = require("./constants");
+const dexvra = require("../../../shared/emoji/dexvraIds");
 
 // ── Rank badges 1–10 ────────────────────────────────────────────────────────
 // One coherent number pack (fourtis' board uses 1️⃣–9️⃣ from it). No verified id
@@ -62,6 +63,22 @@ const CHAIN_EMOJI = {
   // default from trendingBoard.js and stay fully admin-settable.
 };
 
+// ── Dexvra's own ─────────────────────────────────────────────────────────────
+// With the Dexvra emoji sets published (shared/emoji/dexvraIds.js, written by
+// `npm run emoji:ids`), the board's built-ins are Dexvra's: its ranks 1–10 —
+// 🔟 included, which the pack above never had — and a mark for EVERY chain the
+// pack draws, not only the seven above. The fallback CHARACTERS stay what they
+// were (what a non-premium viewer sees, and what an operator's saved plain
+// emoji promotes from); only the ids change. Not published → nothing changes.
+for (let pos = 1; pos <= 10; pos++) {
+  const id = dexvra.idOf(`n${pos}`);
+  if (id) RANK_IDS[pos] = id;
+}
+for (const [chain, c] of Object.entries(CHAIN_EMOJI)) {
+  const id = dexvra.idOf(`chain-${chain}`);
+  if (id) c.id = id;
+}
+
 // Canonical char → id, for promoting a plain emoji an admin already saved into
 // its premium twin (identical artwork, now animated). Chain aliases are NOT in
 // here — they resolve per chain via promoteChain().
@@ -71,6 +88,15 @@ RANK_CHARS.forEach((ch, i) => {
   if (id) CANONICAL_BY_CHAR.set(ch, id);
 });
 for (const c of Object.values(CHAIN_EMOJI)) CANONICAL_BY_CHAR.set(c.char, c.id);
+
+// …and the chains the pack draws that have no entry above get one now, AFTER
+// the canonical map is built: their characters (⚪ for Sonic, 🔴 for Optimism)
+// are ordinary emoji elsewhere, and a global promotion would turn a 🔴 rank
+// badge into Optimism's logo. They promote only in their own chain's context.
+for (const chain of dexvra.chains()) {
+  if (CHAIN_EMOJI[chain]) continue;
+  CHAIN_EMOJI[chain] = { id: dexvra.idOf(`chain-${chain}`), char: dexvra.charOf(`chain-${chain}`), aliases: [] };
+}
 
 // Escape hatch: PREMIUM_EMOJI_PROMOTE=0 keeps whatever the operator literally
 // saved (no plain → premium upgrade).

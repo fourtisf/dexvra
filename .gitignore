@@ -34,3 +34,8 @@ bot/fonts-check.png
 # Build stamps each pm2 process writes at boot (shared/buildStamp.js) — read by
 # `npm run deploy`, runtime-only, and must never make the checkout dirty.
 .run/
+
+# The Dexvra emoji ids `npm run emoji:ids` writes on a server (shared/emoji/
+# dexvraIds.js reads it). Live after a restart, and never a dirty tree for the
+# deploy to refuse; the committed copy is shared/emoji/ids.json.
+shared/emoji/ids.local.json

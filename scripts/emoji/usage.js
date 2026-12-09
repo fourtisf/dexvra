@@ -112,17 +112,18 @@ for (const f of fs.readdirSync(TB).filter((x) => x.endsWith(".js") && !x.endsWit
 // what the trade bot MEANS: 🟢 🔴 ⚪ are status dots, a chain emoji is its chain's mark
 const tbChains = new Map([...fs.readFileSync(path.join(TB, "chains.js"), "utf8")
   .matchAll(/key: '([a-z0-9]+)', name: '[^']+', emoji: '([^']+)'/g)].map((m) => [strip(m[2]), m[1]]));
-const tbPack = (c) => (tbChains.has(c) && byId.get(`chain-${tbChains.get(c)}`)) || byId.get(TRADE_BOT[c]) || pack(c);
+const tbPack = (c) => (tbChains.has(c) && byId.get(`chain-${tbChains.get(c)}`)) || (TRADE_BOT[c] === null ? null : byId.get(TRADE_BOT[c]) || pack(c));
 for (const [c, key] of tbChains) if (!tbCount.has(c)) tbCount.set(c, 0);
 const tbRows = [...tbCount].sort((a, b) => b[1] - a[1]);
 for (let i = 0; i < tbRows.length; i += 6) {
-  L.push("    " + tbRows.slice(i, i + 6).map(([c, n]) => { const e = tbPack(c); return `${c}→${e ? String(e.n).padStart(3, "0") : "?"}${n ? ` (${n}×)` : ""}`; }).join("  "));
+  L.push("    " + tbRows.slice(i, i + 6).map(([c, n]) => { const e = tbPack(c); return `${c}→${e ? String(e.n).padStart(3, "0") : TRADE_BOT[c] === null ? "polos" : "?"}${n ? ` (${n}×)` : ""}`; }).join("  "));
 }
 L.push("");
 L.push("  Logo chain di trade bot (dicocokkan per chain, bukan per karakter):");
 L.push("    " + [...tbChains].map(([c, key]) => `${key} ${c}→${name(`chain-${key}`)}`).join("\n    "));
-L.push("  🟢 🔴 ⚪ di trade bot = status (ON/OFF, untung/rugi), jadi pakai titik status:");
-L.push("    " + Object.entries(TRADE_BOT).map(([c, id]) => `${c}→${name(id)}`).join("   "));
+L.push("  🟢 🔴 ⚪ ⬜ di trade bot = status (ON/OFF, untung/rugi, tidak dipilih), jadi:");
+L.push("    " + Object.entries(TRADE_BOT).filter(([, id]) => id).map(([c, id]) => `${c}→${name(id)}`).join("   "));
+L.push("  ✖ di trade bot = tombol \"Cancel\" (di pack ✖ adalah logo X), jadi tetap emoji biasa.");
 L.push("");
 
 const out = L.join("\n");

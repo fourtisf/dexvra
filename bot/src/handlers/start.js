@@ -8,6 +8,7 @@ const { DedupSet } = require("../helpers/persist");
 const assets = require("../assets");
 const tpl = require("../templates");
 const log = require("../helpers/logger");
+const dexbotSticker = require("../helpers/dexbotSticker");
 
 // Persisted /start audience — powers the 🆕 new-user badge (and a future
 // broadcast audience).
@@ -61,9 +62,10 @@ async function startHandler(ctx) {
     return groupStart(ctx);
   }
   // Full visitor report to the log channel (fourtis-style).
+  let isNew = false;
   try {
     const u = ctx.from || {};
-    const isNew = await seenUsers.add(String(u.id));
+    isNew = await seenUsers.add(String(u.id));
     const usernameTag = u.username ? `@${u.username}` : "(none)";
     const fullName = `${u.first_name || ""} ${u.last_name || ""}`.trim();
     log.report(
@@ -81,10 +83,15 @@ async function startHandler(ctx) {
   // followed mid-form starts clean rather than inheriting half an old one.
   const payload = String(ctx.startPayload || "").trim().toLowerCase();
   const route = Object.prototype.hasOwnProperty.call(DEEP_LINKS, payload) ? DEEP_LINKS[payload] : null;
+  // Dexbot says GM to a user's FIRST /start only, after the screen it lands on,
+  // and never held up by it (dexbotSticker.js)
+  const greet = () => { if (isNew) dexbotSticker.later(ctx.telegram, ctx.chat.id, "welcome"); };
   if (route) {
     resetSession(ctx);
     try {
-      return await route(ctx);
+      const out = await route(ctx);
+      greet();
+      return out;
     } catch (e) {
       // Never leave a deep link showing nothing. Falling through to home is a
       // worse answer than the right screen and a far better one than silence.
@@ -92,6 +99,7 @@ async function startHandler(ctx) {
     }
   }
   await showHome(ctx);
+  greet();
 }
 
 async function homeHandler(ctx) {

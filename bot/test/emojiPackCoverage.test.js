@@ -63,3 +63,27 @@ test("every built-in premium emoji the bot ships has a Dexvra counterpart", () =
 test("every alias points at an emoji that exists", () => {
   for (const [ch, id] of Object.entries(ALIASES)) assert.ok(IDS.has(id), `${ch} is mapped to ${id}, which is not in the pack`);
 });
+
+// The sixth set: lines the main bot builds in CODE, not in a template, so the
+// template scans above cannot see them — the Mass DM receipt and report, and
+// the buy bot's setup reply. The audit of bot/src that found them left out
+// button labels (no custom emoji on a button), the ops channel (none in a
+// channel) and the admin bot.
+test("the emoji the bot builds in code are in the pack (the Mass DM receipt, the setup reply)", () => {
+  // every emoji in these files' MESSAGE text — a button label is skipped, it
+  // cannot carry a custom emoji anyway — and comments, which quote, not print
+  const BUTTON = /Markup\.button|\.callback\(|callback_data|\btext:\s*["'`]/;
+  const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
+  const where = { "massdm/sender.js": ["📬", "📭"], "group/setup.js": ["📃"] };
+  for (const [f, must] of Object.entries(where)) {
+    const src = fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    const printed = new Set();
+    for (const line of src.split("\n")) {
+      if (BUTTON.test(line)) continue;
+      for (const { segment } of seg.segment(line)) if (/\p{Extended_Pictographic}/u.test(segment)) printed.add(strip(segment));
+    }
+    for (const ch of must) assert.ok(printed.has(strip(ch)), `${f} no longer prints ${ch} — re-check the sixth set`);
+    const missing = [...printed].filter((ch) => !inPack(ch));
+    assert.deepEqual(missing, [], `${f} prints emoji the pack does not have`);
+  }
+});

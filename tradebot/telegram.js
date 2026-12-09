@@ -23,6 +23,7 @@ const i18n = require('./i18n');       // EN/ID copy — see i18n.js for why this
 const receipt = require('./receipt'); // one wallet, one receipt — pure renderer, no I/O
 const pnl = require('./pnl');         // the PnL card — pure renderer, no I/O
 const pnlImage = require('./pnlImage'); // …and the same card as a shareable PNG (optional)
+const premiumEmoji = require('./premiumEmoji'); // Dexvra's premium emoji in message text, once the sets are published
 const safety = require('./safety');   // chain-aware token safety (GoPlus on EVM, RugCheck on Solana)
 const tokeninfo = require('./tokeninfo');
 const solana = require('./solana');   // base58 address validation + SVM helpers
@@ -196,10 +197,14 @@ const TG_NET_BACKOFF_MS = 400;
  * cost the user their action.
  */
 async function tg(method, body) {
+  // Dexvra's premium emoji in the text, where they apply (premiumEmoji.js): the
+  // body itself when nothing is published, and the PLAIN body again if Telegram
+  // refuses the custom emoji — a receipt must never be lost to its decoration.
+  let payload = premiumEmoji.decorate(method, body);
   for (let http429 = 0, netTries = 0; ; ) {
     let r;
     try {
-      r = await fetch(`${API}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(60000) });
+      r = await fetch(`${API}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: AbortSignal.timeout(60000) });
     } catch (e) {
       // netErr, not a fourth private idea of failure: it is the module that
       // already knows undici hides the syscall code in `err.cause`, and it sets
@@ -219,6 +224,7 @@ async function tg(method, body) {
     try { j = await r.json(); }
     catch (_) { const err = new Error(`Telegram returned a non-JSON ${r.status} response`); err.offline = true; err.host = 'api.telegram.org'; throw err; }
     if (j && j.ok) return j;
+    if (payload !== body && premiumEmoji.isEmojiRefusal(j)) { premiumEmoji.pause(j); payload = body; continue; }
     const wait = (j && j.error_code === 429 && j.parameters && Number(j.parameters.retry_after) > 0)
       ? Math.min(RETRY_429_CAP_MS, Math.ceil(Number(j.parameters.retry_after) * 1000))
       : 0;
@@ -6030,5 +6036,5 @@ async function start() {
   }
 }
 
-module.exports = { start, _test: { parseUsd, usdShort, orderPrompt, cardSide, doSell, doBuy, walletLine, marketLine, _shouldAnswerInGroup, walletScreen, walletsScreen, removeWalletScreen, exportKeyMsg, wdWalletLine, destHint, onCallback, normalizeCommand, onMessage, registerCommands, wdSweepChainScreen, wdSweepPickScreen, wdSweepResultText, tokensScreen, depositScreen, settingsScreen, notifyScreen, securityScreen, ordersScreen, dcaScreen, portfolioScreen, helpText, statsText, walletPickScreen, tradeTargets, tokenCard, sellMenu, monitorPayload, startMonitor, stopMonitor, adoptMonitor, resumeMonitors, _monitors, _monitorByToken, MON_EVERY_MS, MON_WINDOW_MS, gasScreen, langScreen, monitorListScreen, friendlyError, copyScreen, snipeScreen, caSnipeScreen, snipeSetupScreen, snwChainScreen, snwWalletScreen, snwAmountScreen, snwSlipScreen, snwTpslScreen, snwTtlScreen, parseSnipeLine, snipeArmedText, quickSym, walletLabelFor, PRICES, isCa, fmtNat, wAddr, isAddrFor, _placeAutoExit, parseAmt, _sendQ, resolvePending, isAddrFor } };
+module.exports = { start, _test: { tg, parseUsd, usdShort, orderPrompt, cardSide, doSell, doBuy, walletLine, marketLine, _shouldAnswerInGroup, walletScreen, walletsScreen, removeWalletScreen, exportKeyMsg, wdWalletLine, destHint, onCallback, normalizeCommand, onMessage, registerCommands, wdSweepChainScreen, wdSweepPickScreen, wdSweepResultText, tokensScreen, depositScreen, settingsScreen, notifyScreen, securityScreen, ordersScreen, dcaScreen, portfolioScreen, helpText, statsText, walletPickScreen, tradeTargets, tokenCard, sellMenu, monitorPayload, startMonitor, stopMonitor, adoptMonitor, resumeMonitors, _monitors, _monitorByToken, MON_EVERY_MS, MON_WINDOW_MS, gasScreen, langScreen, monitorListScreen, friendlyError, copyScreen, snipeScreen, caSnipeScreen, snipeSetupScreen, snwChainScreen, snwWalletScreen, snwAmountScreen, snwSlipScreen, snwTpslScreen, snwTtlScreen, parseSnipeLine, snipeArmedText, quickSym, walletLabelFor, PRICES, isCa, fmtNat, wAddr, isAddrFor, _placeAutoExit, parseAmt, _sendQ, resolvePending, isAddrFor } };
 if (require.main === module) start();

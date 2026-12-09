@@ -18389,7 +18389,7 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tm
 
 Asked with a screenshot of another project's Telegram emoji set: numbers on
 dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
-`public/brand/emoji/`, 209 Telegram **video emoji** (custom emoji, the kind a
+`public/brand/emoji/`, 212 Telegram **video emoji** (custom emoji, the kind a
 premium account puts inline in a message), rendered from one table. The first
 set of 96:
 
@@ -18532,9 +18532,11 @@ the one already being uploaded) and **"Dexvra Trade"** (the fifth set,
   nothing.
 - The manifest carries `set` per emoji and `sets` with counts. `--upload`
   writes one folder per set.
-- The test holds each set to ≤ 200, contiguous in the pack's order, the
-  released sets in set 1, and the trade bot's in set 2.
-- A future set goes into "Dexvra" while it has room (22 slots left).
+- The test holds each set to ≤ 200, the released sets in set 1, the trade
+  bot's in set 2, and every emoji in a set.
+- A future set goes into "Dexvra" while it has room. A set need not be one run
+  of numbers: the sixth set went back into "Dexvra" as 210–212, and each set's
+  upload folder still sorts in upload order.
 
 Two of the new emoji first moved too little for the "every emoji moves" test:
 🩺 (a light along a line, 38 pixels) and 🔀 (two small sparkles, 43). 🩺 now
@@ -18600,8 +18602,8 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
 node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 18 tests
-cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js                  # 3 tests: the pack covers what the bot prints
-cd tradebot && SKIP_DOTENV=1 node --test emojiPackCoverage.test.js                # 4 tests: the trade bot's emoji, its status dots, its chains by key
+cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js                  # 4 tests: the pack covers what the bot prints
+cd tradebot && SKIP_DOTENV=1 node --test emojiPackCoverage.test.js                # 5 tests: the trade bot's emoji, its status dots, ✖ plain, its chains by key
 npm run emoji:usage                                                                 # where each emoji goes in the bot
 ```
 
@@ -18628,6 +18630,135 @@ Five more for the fourth set: the board's "just entered" mark uploaded under
 another character, an alias dropped, an alias pointing at nothing, the
 broadcast horn's waves off their period, the plus turning a quarter, and the
 fourth set slotted in before the faces — each failing one or two tests.
+
+And the sixth set ("ok tambahkan semuanya", `scripts/emoji/set6.js`): an audit
+of ALL of `bot/src`, not only the templates, found three emoji the main bot
+builds in CODE. They are 📬 and 📭 (the Mass DM receipt and report: delivered,
+or reached nobody, in red) and 📃 (the buy bot's setup reply). They go in the
+"Dexvra" set as 210–212. The rest of that audit is deliberately not drawn:
+- button labels, because a button carries no custom emoji;
+- the ops channel's reports, because the Bot API sends none to a channel;
+- the admin bot's screens;
+- internal fallback characters (tokenEmoji's letters, the old chain aliases).
+
+`bot/test/emojiPackCoverage.test.js` reads those two files' message lines
+(buttons skipped) and fails on any emoji the pack lacks. ⚠️ Its first cut only
+asked whether 📬 was still in the file. `sender.js` prints 📬 twice, so
+swapping one of them for an emoji the pack lacks passed. A mutant is what said
+so.
+
+#### Using the published sets: `npm run emoji:ids`, the trade bot, Dexbot's stickers
+
+Drawing the pack changes nothing the bots send until Telegram has given each
+emoji its id. Three pieces use those ids. Each is inert until they exist.
+
+**`npm run emoji:ids` (in `bot/`) reads the published sets back.** It calls
+`getStickerSet` for `dexvra` and `dexvratrade`; `--sets` takes other short
+names. It writes `shared/emoji/ids.local.json`, which is gitignored: live after
+a restart, and no dirty tree for the deploy to refuse. Send the `--print`
+output to commit it as `shared/emoji/ids.json`, so every box gets it.
+- ⚠️ **A custom-emoji id Telegram does not know rejects the whole message**
+  (EMOJI_INVALID). So every id comes from Telegram, for the right set, and is
+  a run of digits.
+- Each pack emoji is matched to a sticker of ITS set by the emoji it was
+  uploaded under, in upload order. A character used twice in one set goes to
+  its uploads in turn: 🔥 is the fire icon and the HOT badge; 💎 is the gem,
+  TON and Diamond.
+- A pack emoji with no sticker is reported and left out. It keeps the old id,
+  and never takes a neighbour's.
+
+**`shared/emoji/dexvraIds.js` is the one loader** for all three bots. It reads
+`ids.json` then `ids.local.json`, drops any non-digit id, says once if a file
+cannot be read, and switches off with `DEXVRA_EMOJI=0`.
+
+**What the main bot uses:**
+- **Board ranks:** Dexvra's 1–10. 🔟 is included, which the old pack never had.
+- **Board chains:** Dexvra's mark for every chain the pack draws, not just the
+  old seven.
+  - The fallback CHARACTERS stay what they were: what a non-premium viewer
+    sees, and what an operator's saved plain emoji promotes from.
+  - ⚠️ A chain the old pack lacked is added AFTER the global promotion map is
+    built. Otherwise a 🔴 rank badge would promote to Optimism's logo.
+- **Post icons:** `em()` takes Dexvra's emoji for its CHARACTER, or for an
+  explicit key where the character means something else there.
+  - ❌ in front of a project's X link is the X logo, not the red cross.
+  - 🟢 before "Group tools" is a status dot, not the BUY badge.
+  - An error's ❌ stays the red cross.
+- An operator's saved template keeps the ids it was saved with. ♻️ Reset
+  default picks up Dexvra's.
+
+**The trade bot (`tradebot/premiumEmoji.js`, applied in `tg()`)** wraps each
+emoji in a message's text as `<tg-emoji emoji-id>`, with the character inside,
+using what the TRADE bot means by it. The lookup is `tradeIdForChar`; `TRADE_BOT`
+and the chains come from `tradebot/chains.js` by key.
+- 🟢 🔴 ⚪ are its status dots, ⬜ its unselected box, and 🔷 Arbitrum.
+- ✖ stays plain. It is the "Cancel" a sentence points at, and the pack's ✖ is
+  the X logo.
+- **Private chats only.** A bot may use custom emoji there when its owner has
+  Premium. A channel is in neither half of Telegram's rule, and the ops report
+  goes to one.
+- **Never inside** `<code>`, `<pre>`, `<a>` or an existing `<tg-emoji>`, never in
+  a tag's attributes, never on a button. At most 100 per message.
+- ⚠️ **A refusal of the custom emoji re-sends the message PLAIN** and pauses
+  the decoration for an hour, with one warning. A receipt may never be lost to
+  its decoration. A refusal about the message itself ("message to edit not
+  found") is returned exactly as before and is not retried; the test counts
+  the requests.
+- `TRADEBOT_PREMIUM_EMOJI=0` turns it off.
+
+**Dexbot's stickers (`bot/src/helpers/dexbotSticker.js`):**
+
+| moment | sticker |
+| --- | --- |
+| a user's FIRST /start | GM! |
+| their listing is live | NEW LISTING |
+| their trending slot is live | LFG! |
+
+- The first send UPLOADS the mascot pack's `.webm` (no sticker set needed).
+  Later sends use the `file_id`, cached in `DATA_DIR/dexbotStickers.json` with
+  the file's size and time, so a re-rendered sticker is uploaded again. A
+  `file_id` Telegram no longer knows is uploaded once more.
+- ⚠️ **Never awaited by a handler.** Telegraf fetches no updates until a
+  handler returns. The sticker is sent after the message, bounded at 15s, and
+  any failure is a debug line. `DEXBOT_STICKERS=0` turns it off.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraEmojiIds.test.js test/dexbotSticker.test.js test/emojiPackCoverage.test.js
+cd tradebot && SKIP_DOTENV=1 node --test premiumEmoji.test.js emojiPackCoverage.test.js
+cd /opt/dexvra/bot && npm run emoji:ids          # once both sets are published
+```
+
+Thirty-four guarantees are MUTATION-TESTED rather than argued. Each fails
+between one and two tests:
+- **matching:** ignoring the emoji; believing a non-digit id; a character
+  taking its last upload; ✖ not kept plain; the trade bot's chains not by key;
+- **the loader:** believing a bad id, ignoring the plain list, the switch
+  ignored;
+- **the board:** ranks or chains not Dexvra's, a new chain promoting
+  globally, new chains never added;
+- **`em()`:** the key ignored, the character ignored, "Group tools" back to
+  the BUY badge;
+- **the trade bot:** code and links decorated, channels decorated, no
+  ceiling, any 400 retried, never paused, a refusal losing the message, the
+  switch ignored;
+- **stickers:** uploaded every time, a stale `file_id` not re-uploaded, the
+  switch ignored, every /start greeted, the first not greeted, a listing with
+  no sticker;
+- **set 6:** slotted before set 5, put in the trade set, the empty mailbox's
+  seam broken, the page frozen, gold in set6.js, and the sender printing an
+  emoji the pack lacks.
+
+**Config a fix depends on:** publish both sets in @Stickers, as `dexvra` and
+`dexvratrade` or any names passed with `--sets`. Then run
+`cd /opt/dexvra/bot && npm run emoji:ids`, then
+`pm2 restart ecosystem.config.js --update-env` and
+`pm2 restart dexvra-tradebot --update-env`. Until then all of the above is
+inert, and the bots send what they sent before.
+- ⚠️ A custom emoji animates in a DM or a group only when the BotFather
+  **owner** of the bot sending it has Telegram Premium. Channel posts still go
+  through the GramJS premium account.
+- ⚠️ This touches `shared/`, `bot/` and `tradebot/`, so `npm run deploy`
+  restarts all three bot processes.
 
 **The ranked tier badges carry their TIER NUMBER** ("nomor 1 sampai 5
 emojinyaa untuk tier paket listing trending"): Diamond 1, Gold 2, Platinum 3,

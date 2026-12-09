@@ -1,0 +1,86 @@
+// The Telegram custom-emoji ids of the PUBLISHED Dexvra emoji sets — the one
+// place every bot asks "is there a Dexvra emoji for this?".
+//
+// The pack is drawn in this repo (scripts/emoji, public/brand/emoji) and
+// uploaded by hand in @Stickers, and only Telegram knows the id each emoji gets.
+// `npm run emoji:ids` in bot/ reads the published sets (getStickerSet) and
+// writes the answer next to this file:
+//
+//   ids.json        committed: every box gets it with `git pull`
+//   ids.local.json  gitignored: what `npm run emoji:ids` writes on a server,
+//                   live after a restart, with no commit and no dirty tree
+//
+// Both are read, the local file last. Neither present means "not published
+// yet": every caller then keeps the ids it shipped with (fourtis's, on the
+// board and the post icons) or plain emoji — exactly today's behaviour.
+//
+// ⚠️ A BAD ID IS WORSE THAN NO ID. Telegram rejects a whole message over one
+// custom-emoji id it does not know (EMOJI_INVALID), so only a run of digits is
+// believed, and only from a file the fetch script wrote (it checks every id
+// came back from Telegram for the right set). A file that cannot be read is
+// said once and ignored. DEXVRA_EMOJI=0 turns every lookup off.
+
+const fs = require("fs");
+const path = require("path");
+
+// DEXVRA_EMOJI_DIR moves both files (the tests use it; nothing else should)
+const DIR = process.env.DEXVRA_EMOJI_DIR || __dirname;
+const FILES = [path.join(DIR, "ids.json"), path.join(DIR, "ids.local.json")];
+const ID_RE = /^\d{6,25}$/;
+const strip = (s) => String(s == null ? "" : s).replace(/️/g, "").trim();
+const off = () => /^(0|false|off|no)$/i.test(String(process.env.DEXVRA_EMOJI || "").trim());
+
+let cache = null;
+const said = new Set();
+
+function empty() {
+  return { byKey: new Map(), byChar: new Map(), tradeByChar: new Map(), tradePlain: new Set(), sets: [] };
+}
+
+// keep only {key: {id, char}} whose id is digits; a value that is not is dropped
+function take(map, obj, valueIsEntry) {
+  for (const [k, v] of Object.entries(obj || {})) {
+    const id = valueIsEntry ? v && v.id : v;
+    if (typeof id === "string" && ID_RE.test(id)) map.set(valueIsEntry ? k : strip(k), valueIsEntry ? { id, char: String((v && v.char) || "") } : id);
+  }
+}
+
+function load() {
+  if (cache) return cache;
+  const out = empty();
+  for (const f of FILES) {
+    let j;
+    try { j = JSON.parse(fs.readFileSync(f, "utf8")); }
+    catch (err) {
+      if (err.code !== "ENOENT" && !said.has(f)) { said.add(f); console.warn(`[emoji] ${path.basename(f)} could not be read and is ignored: ${err.message}`); }
+      continue;
+    }
+    take(out.byKey, j.byKey, true);
+    take(out.byChar, j.byChar, false);
+    take(out.tradeByChar, j.tradeByChar, false);
+    for (const ch of Array.isArray(j.tradePlain) ? j.tradePlain : []) out.tradePlain.add(strip(ch));
+    if (Array.isArray(j.sets)) out.sets.push(...j.sets);
+  }
+  cache = out;
+  return out;
+}
+
+/** The custom-emoji id of a pack emoji by its pack id ("n1", "chain-solana", "x"), or null. */
+const idOf = (key) => (off() || !key ? null : (load().byKey.get(String(key)) || {}).id || null);
+/** The character a pack emoji was uploaded under, or "". */
+const charOf = (key) => (off() || !key ? "" : (load().byKey.get(String(key)) || {}).char || "");
+/** The custom-emoji id for a character as the MAIN bot means it (the first pack emoji uploaded under it, or an alias). */
+const idForChar = (ch) => (off() ? null : load().byChar.get(strip(ch)) || null);
+/** The same, as the TRADE bot means it: 🟢 🔴 ⚪ are its status dots, its chain emoji are matched by chain. */
+const tradeIdForChar = (ch) => {
+  if (off()) return null;
+  const k = strip(ch), d = load();
+  if (d.tradePlain.has(k)) return null; // it means something else in the trade bot (✖ is "Cancel", the pack's ✖ the X logo)
+  return d.tradeByChar.get(k) || d.byChar.get(k) || null;
+};
+/** Have any Dexvra ids been published to this box? */
+const loaded = () => !off() && load().byKey.size > 0;
+/** The pack ids of every chain the published sets carry a mark for ("solana", …). */
+const chains = () => (off() ? [] : [...load().byKey.keys()].filter((k) => k.startsWith("chain-")).map((k) => k.slice(6)));
+
+module.exports = { idOf, charOf, idForChar, tradeIdForChar, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };

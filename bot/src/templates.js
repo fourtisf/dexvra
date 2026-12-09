@@ -67,7 +67,17 @@ const E = {
 // while the Bot API path filters type "custom_emoji" out and shows the fallback
 // char (trendingPoster.js). The legacy-HTML render branch cannot swallow it
 // either: it is guarded on !hasPremiumMarkup.
-const em = (emoji, id) => (id ? `[${emoji}](emoji/${id})` : emoji);
+//
+// With the Dexvra emoji sets published (shared/emoji/dexvraIds.js), a call site
+// gets Dexvra's emoji for its character instead of the id in E — or the pack
+// emoji named by `key` where the character means something else here (❌ in
+// front of a project's X link is the X logo, not a red cross). Not published, or
+// no Dexvra emoji for that character → the id in E, exactly as before.
+const dexvra = require("../../shared/emoji/dexvraIds");
+const em = (emoji, id, key) => {
+  const use = (key && dexvra.idOf(key)) || dexvra.idForChar(emoji) || id;
+  return use ? `[${emoji}](emoji/${use})` : emoji;
+};
 
 // ── Channel-post building blocks (code-level only, NOT separate templates) ──
 // Inlined into every channel-post DEFAULT below so each stored template is the
@@ -78,7 +88,7 @@ const em = (emoji, id) => (id ? `[${emoji}](emoji/${id})` : emoji);
 // have, and the whole paragraph when it has none.
 const SOCIALS_BLOCK =
   `${em("🔗", E.link)} **{symbol} social links**\n` +
-  `${em("❌", E.cross)} [X]({twitter}) · 🌐 [Website]({website}) · ✈️ [Telegram]({telegram})`;
+  `${em("❌", E.cross, "x")} [X]({twitter}) · 🌐 [Website]({website}) · ✈️ [Telegram]({telegram})`;
 // The site + all three Telegram channels, side by side on ONE row. Split out of
 // FOOTER_BLOCK so the short ticker posts (rank-up / pump) carry the SAME set
 // without the "📎 Dexvra" header line above it — a reader who lands on any post
@@ -449,7 +459,7 @@ const DEFAULTS = {
   // accept — it rejects the whole message over one malformed URL.
   group_start_buttons: "🤖 Buy Bot|🚀 Raid|⚙️ Settings|🔥 Listing / Trending|📢 Channel",
   buybot_help:
-    `${em("🟢", E.green)} **Group tools — free for your project**\n\n` +
+    `${em("🟢", E.green, "dot-on")} **Group tools — free for your project**\n\n` +
     "Add @dexvrabot to your Telegram group and you get both of these, no charge:\n\n" +
     "**🤖 Buy Bot**\n" +
     "A live alert on **every on-chain buy** of your token — amount, price, market cap, price impact, plus a link to the real transaction and the buyer's wallet.\n" +
@@ -1199,7 +1209,7 @@ const DEFAULTS = {
     `${em("📄", E.clip)} **CA**\n` +
     "`{address}`\n\n" +
     `${em("🔗", E.link)} **Socials**\n` +
-    `${em("❌", E.cross)} [X]({twitter}) · 🌐 [Website]({website}) · ✈️ [Telegram]({telegram})\n\n` +
+    `${em("❌", E.cross, "x")} [X]({twitter}) · 🌐 [Website]({website}) · ✈️ [Telegram]({telegram})\n\n` +
     `[Announce On X 𝕏]({xUrl})\n\n` +
     FOOTER_BLOCK,
   // Rank-up is a TICKER post, not an article: the clip carries the hype and the

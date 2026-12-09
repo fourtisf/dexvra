@@ -61,14 +61,22 @@ test('a status dot is a status dot, not a trade or a chain', () => {
   // the pack's first 🟢 🔴 are the BUY and SELL badges and its ⚪ is Sonic's mark
   const src = fs.readFileSync(path.join(__dirname, 'telegram.js'), 'utf8');
   assert.match(src, /'🟢 ON' : '⚪ OFF'/, 'the trade bot no longer prints 🟢/⚪ as a switch state — re-check TRADE_BOT');
-  for (const [ch, id] of Object.entries(TRADE_BOT)) {
-    const e = BY_ID.get(id);
-    assert.ok(e, `TRADE_BOT maps ${ch} to "${id}", which is not in the pack`);
-    assert.equal(strip(e.emoji), strip(ch), `"${id}" is uploaded under ${e.emoji}, not ${ch}`);
-    assert.equal(e.group, 'icon', `"${id}" is not an icon`);
-    assert.match(e.use, /status dot/, `"${id}" does not say it is a status dot`);
+  for (const ch of ['🟢', '🔴', '⚪']) {
+    const e = BY_ID.get(TRADE_BOT[ch]);
+    assert.ok(e, `TRADE_BOT maps ${ch} to "${TRADE_BOT[ch]}", which is not in the pack`);
+    assert.equal(strip(e.emoji), strip(ch), `"${e.id}" is uploaded under ${e.emoji}, not ${ch}`);
+    assert.match(e.use, /status dot/, `"${e.id}" does not say it is a status dot`);
   }
-  assert.deepEqual(Object.keys(TRADE_BOT).sort(), ['⚪', '🔴', '🟢'].sort());
+  // ⬜ is its "not selected" box, not the raid bar's empty segment
+  assert.equal(TRADE_BOT['⬜'], 'sq-off');
+  assert.ok(BY_ID.has('sq-off'));
+});
+
+test("✖ stays plain in the trade bot: it is the Cancel a sentence points at, and the pack's ✖ is the X logo", () => {
+  const src = fs.readFileSync(path.join(__dirname, 'telegram.js'), 'utf8');
+  assert.match(src, /✖ Cancel above/, 'the trade bot no longer points at a ✖ Cancel button — re-check TRADE_BOT');
+  assert.equal(BY_ID.get('x').emoji.replace(/\ufe0f/g, ''), '✖', 'the pack no longer uploads the X logo under ✖');
+  assert.strictEqual(TRADE_BOT['✖'], null);
 });
 
 test('every chain the trade bot trades has its own mark in the pack, by KEY', () => {

@@ -15,7 +15,7 @@
       "n": 1,
       "name": "Dexvra",
       "short": "Dexvra",
-      "count": 178
+      "count": 181
     },
     {
       "n": 2,
@@ -2114,6 +2114,36 @@
       "emoji": "⚪",
       "use": "off · nothing · neutral (a status dot, not a chain)",
       "file": "dot-none.webm"
+    },
+    {
+      "n": 210,
+      "id": "mailbox",
+      "set": 1,
+      "group": "icon",
+      "label": "Delivered",
+      "emoji": "📬",
+      "use": "a broadcast delivered (the Mass DM receipt)",
+      "file": "mailbox.webm"
+    },
+    {
+      "n": 211,
+      "id": "mailbox-empty",
+      "set": 1,
+      "group": "icon",
+      "label": "Delivered to nobody",
+      "emoji": "📭",
+      "use": "a broadcast that reached nobody",
+      "file": "mailbox-empty.webm"
+    },
+    {
+      "n": 212,
+      "id": "page",
+      "set": 1,
+      "group": "icon",
+      "label": "Token",
+      "emoji": "📃",
+      "use": "the token row of the buy bot's setup reply (a page)",
+      "file": "page.webm"
     }
   ]
 }
