@@ -180,9 +180,9 @@ async function preview(results, file, work) {
   const W = cols * cell, H = head + rows * cell;
   const dir = path.join(work, "_grid");
   fs.mkdirSync(dir);
+  const c = C.createCanvas(W, H + (H % 2)); // one canvas for every frame (see draw.js)
+  const g = c.getContext("2d");
   for (let f = 0; f < FRAMES; f++) {
-    const c = C.createCanvas(W, H + (H % 2));
-    const g = c.getContext("2d");
     g.fillStyle = "#0E1621";
     g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = "#E8F2FF";

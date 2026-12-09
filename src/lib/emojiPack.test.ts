@@ -15,7 +15,7 @@ const ROOT = process.cwd();
 const DIR = join(ROOT, "public", "brand", "emoji");
 const require = createRequire(import.meta.url);
 // The table and the kit load with no canvas: this suite runs where none is installed.
-const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
+const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS, MORE, BADGES } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
 const K = require(join(ROOT, "scripts", "emoji", "kit.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
@@ -32,7 +32,27 @@ test("the manifest lists exactly the table's emoji, in upload order: ranks, icon
     assert.equal(m.group, e.group);
   }
   const groups = ALL.map((e: Entry) => e.group);
-  assert.deepEqual([...new Set(groups)], ["rank", "icon", "chain"], "the groups are out of order");
+  assert.deepEqual([...new Set(groups)], ["rank", "icon", "chain", "badge"], "the groups are out of order");
+});
+
+// The pack is uploaded one file at a time, in manifest order, and a set already
+// published (or half uploaded) in @Stickers keeps the order it was started
+// with. So new emoji are only ever APPENDED: the first set's 96 never move.
+const FIRST_SET = [
+    "n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8", "n9", "n10", "n11", "n12", "n13", "n14", "n15", "n16",
+    "n17", "n18", "n19", "n20", "dexvra", "diamond", "fire", "bolt", "rocket", "new", "buy", "sell", "up",
+    "down", "trend", "trenddown", "candles", "candlesdn", "drop", "mcap", "volume", "dollar", "coin",
+    "wallet", "contract", "copy", "link", "search", "warning", "clock", "shield", "verified", "check",
+    "cross", "holders", "user", "bot", "telegram", "x", "globe", "thumbsup", "x2", "x5", "x10", "x100",
+    "megaphone", "lock", "crown", "trophy", "target", "swap", "star", "bell", "moon", "siren", "hourglass",
+    "sparkle", "chain-solana", "chain-ethereum", "chain-bsc", "chain-base", "chain-robinhood", "chain-tron",
+    "chain-sui", "chain-ton", "chain-polygon", "chain-arbitrum", "chain-optimism", "chain-avalanche",
+    "chain-blast", "chain-sonic", "chain-unichain", "chain-abstract", "chain-apechain", "chain-aptos",
+    "chain-berachain", "chain-hyperevm", "chain-plasma", "chain-sei", "chain-elysium",
+];
+test("the first set's 96 keep their numbers: new emoji are appended, never slotted in", () => {
+  assert.deepEqual(ALL.slice(0, FIRST_SET.length).map((e: Entry) => e.id), FIRST_SET, "an emoji was inserted or moved inside the first set — every number after it shifts");
+  assert.ok(ALL.length > FIRST_SET.length, "the second set is missing");
   assert.ok(ALL.length <= 200, "Telegram takes at most 200 emoji in one set");
 });
 
@@ -56,6 +76,17 @@ test("every chain the site draws is in the pack, and every chain in the pack has
   assert.deepEqual([...CHAIN_IDS].sort(), marks, "a chain's mark is missing from the pack, or the pack names a chain with no mark");
   for (const c of CHAINS as Entry[]) assert.ok(existsSync(join(ROOT, "public", "chains", `${c.chain}.svg`)));
   assert.ok(ICONS.length >= 40, "the icon set is too small to be the set");
+});
+
+// "tambahkan emoji2 penting lainyaa": the second set is what the bots say most
+// that the first set did not have, and a crypto chat's usual few.
+test("the second set carries the emoji the bots use most", () => {
+  const have = new Set((ALL as Entry[]).map((e) => e.emoji));
+  for (const ch of ["🐋", "💰", "🔹", "📌", "💬", "🥇", "🥈", "🥉", "⚙️", "🏠", "📥", "📤", "⛽", "🐂", "🐻", "💀", "🪂", "❤️", "👀", "🎁"]) {
+    assert.ok(have.has(ch), `no emoji in the pack is uploaded under ${ch}`);
+  }
+  assert.deepEqual(BADGES.map((e: Entry) => e.label), ["CA", "MC", "LP", "VOL", "ATH", "HOT", "LIVE", "SOON", "GM", "GN", "TOP"]);
+  assert.ok(MORE.every((e: Entry) => e.group === "icon"));
 });
 
 // ── the files ───────────────────────────────────────────────────────────────
@@ -146,7 +177,7 @@ const yellow = (h: string) => {
   return H >= 30 && H <= 70;
 };
 test("the pack is in the brand's colours: nothing gold, nothing yellow", () => {
-  for (const file of ["kit.js", "emoji.js"]) {
+  for (const file of ["kit.js", "emoji.js", "more.js"]) {
     const src = readFileSync(join(ROOT, "scripts", "emoji", file), "utf8");
     for (const h of src.match(/#[0-9a-fA-F]{6}\b/g) || []) assert.ok(!yellow(h), `scripts/emoji/${file} draws in ${h}, which is gold`);
   }

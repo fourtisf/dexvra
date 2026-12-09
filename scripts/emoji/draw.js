@@ -31,26 +31,39 @@ async function loadChains() {
 // One frame of one emoji, at PX.
 // opts.shine === false leaves the shine out (the test does, to see whether the
 // GLYPH moves — the shine crosses every emoji).
+//
+// ⚠️ The canvases are made ONCE and reused: a canvas holds native memory the
+// garbage collector does not see, and three new ones per frame over a whole
+// pack (139 emoji × 60 frames) ran the box out of memory. So the canvas
+// returned is only good until the next call — read it (toBuffer,
+// getImageData, drawImage) before asking for another frame.
+const steps = [];
+for (let s = PX * SS; s >= PX; s /= 2) {
+  const c = C.createCanvas(s, s);
+  const cg = c.getContext("2d");
+  cg.imageSmoothingEnabled = true;
+  cg.imageSmoothingQuality = "high";
+  steps.push({ c, cg, s });
+}
 function frame(e, t, A, opts = {}) {
-  const big = C.createCanvas(PX * SS, PX * SS);
-  const g = big.getContext("2d");
+  const { cg: g } = steps[0];
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, PX * SS, PX * SS);
+  g.save();
   g.scale(SS, SS);
   K.tileBack(g, e.pal, t);
   g.save();
   e.draw(g, t, A);
   g.restore();
   K.tileFront(g, e.pal, t, { shine: opts.shine });
+  g.restore();
   // stepped down by halves: each step averages four pixels, so nothing aliases
-  let src = big;
-  for (let s = (PX * SS) / 2; s >= PX; s /= 2) {
-    const c = C.createCanvas(s, s);
-    const cg = c.getContext("2d");
-    cg.imageSmoothingEnabled = true;
-    cg.imageSmoothingQuality = "high";
-    cg.drawImage(src, 0, 0, s, s);
-    src = c;
+  for (let i = 1; i < steps.length; i++) {
+    const { cg, s } = steps[i];
+    cg.clearRect(0, 0, s, s);
+    cg.drawImage(steps[i - 1].c, 0, 0, s, s);
   }
-  return src;
+  return steps[steps.length - 1].c;
 }
 
 module.exports = { C, frame, loadChains, PX, SS };

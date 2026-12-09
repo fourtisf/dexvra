@@ -18389,14 +18389,33 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tm
 
 Asked with a screenshot of another project's Telegram emoji set: numbers on
 dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
-`public/brand/emoji/`, 96 Telegram **video emoji** (custom emoji, the kind a
-premium account puts inline in a message), rendered from one table:
+`public/brand/emoji/`, 139 Telegram **video emoji** (custom emoji, the kind a
+premium account puts inline in a message), rendered from one table. The first
+set of 96:
 
 | group | what | count |
 | --- | --- | --- |
 | rank | 1 to 20 | 20 |
 | icon | Dexvra gem, diamond, fire, bolt, rocket, NEW, BUY, SELL, up, down, trend up/down, candles up/down, liquidity, market cap, volume, price, Dexvra token, wallet, contract, copy, link, search, warning, time, safe, verified, done, failed, holders, user, bot, Telegram, X, website, nice, 2×/5×/10×/100×, announcement, locked, crown, trophy, snipe, swap, star, alert bell, moon, siren, pending, sparkle | 53 |
 | chain | every mark in `public/chains/` (the same 23 the site draws) | 23 |
+
+And the second set ("tambahkan emoji2 penting lainyaa", `scripts/emoji/more.js`),
+picked by COUNTING the emoji in the bot templates, the buy alert and the trade
+bot, and taking the most used ones the first set lacked:
+
+| group | what | count |
+| --- | --- | --- |
+| icon | whale (the whale-buy card), money bag, 🔹 bullet (the templates' list marker, 47 uses), pin, clip, chat, 🥇🥈🥉 medals, gift, key, settings, home, next, eyes, heart, celebrate, idea, date, blocked, deposit, withdraw, receipt, price tag, portfolio, info, question, bull, bear, rekt (skull), airdrop, gas | 32 |
+| badge | CA, MC, LP, VOL, ATH, HOT, LIVE (with the red live dot), SOON, GM, GN, TOP | 11 |
+
+- ⚠️ **NEW EMOJI ARE APPENDED, NEVER SLOTTED IN.** The pack is uploaded one file
+  at a time in manifest order, so a set already started in @Stickers keeps its
+  numbering; a test freezes the first set's 96 ids in order.
+- **The medals are the only other colours**: silver for 🥈, and for 🥉 a copper
+  that is red-brown (hue about 12°), not gold. 🥇 is the brand.
+- **The whale needed a second try**: drawn plainly it read as a fish. It has a
+  raised two-lobed tail and a small spout even at rest, and blows a big one
+  once a loop.
 
 - **The tile is the brand mark's own badge** (`src/components/Logo.tsx`: the
   dark rounded square with the mint→cyan rim), made into glass: lit from inside
@@ -18443,7 +18462,7 @@ premium account puts inline in a message), rendered from one table:
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                  # the whole pack (a few minutes, a core per encode)
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
-node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 10 tests
+node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 12 tests
 ```
 
 Ten guarantees are MUTATION-TESTED rather than argued. Each mutant fails
@@ -18459,6 +18478,19 @@ between one and two tests:
 - rank 1 losing its keycap;
 - a chain left out;
 - the hourglass in a gradient that is not the same upside down.
+
+Six more for the second set, each failing between one and two tests: the
+second set slotted in before the chains (every number after it shifts), the
+bronze medal in gold, a badge dropped, the 🔹 bullet uploaded under another
+emoji, the heart no longer beating, and an invisible glyph's glow drawn.
+
+- ⚠️ **A SHADOW IS DRAWN EVEN UNDER `globalAlpha` 0.** The deposit arrow,
+  faded to nothing at the end of its loop, left its glow behind, so the last
+  frame did not match the first. `kit.glow()` draws nothing that is invisible.
+- ⚠️ **THE CANVASES ARE MADE ONCE.** Three new canvases per frame over the
+  whole pack (139 × 60 frames) ran the box out of memory (the kernel killed the
+  render); `draw.frame` reuses its canvases, so the one it returns is only good
+  until the next call.
 
 ⚠️ **What this does NOT do.**
 

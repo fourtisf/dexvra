@@ -874,6 +874,393 @@
       "emoji": "🌀",
       "use": "Elysium (the chain)",
       "file": "chain-elysium.webm"
+    },
+    {
+      "n": 97,
+      "id": "whale",
+      "group": "icon",
+      "label": "Whale",
+      "emoji": "🐋",
+      "use": "a whale buy",
+      "file": "whale.webm"
+    },
+    {
+      "n": 98,
+      "id": "moneybag",
+      "group": "icon",
+      "label": "Money",
+      "emoji": "💰",
+      "use": "money, profit, raised",
+      "file": "moneybag.webm"
+    },
+    {
+      "n": 99,
+      "id": "bullet",
+      "group": "icon",
+      "label": "Bullet",
+      "emoji": "🔹",
+      "use": "a list bullet",
+      "file": "bullet.webm"
+    },
+    {
+      "n": 100,
+      "id": "pin",
+      "group": "icon",
+      "label": "Pinned",
+      "emoji": "📌",
+      "use": "pinned",
+      "file": "pin.webm"
+    },
+    {
+      "n": 101,
+      "id": "clip",
+      "group": "icon",
+      "label": "Attached",
+      "emoji": "📎",
+      "use": "attached, a file",
+      "file": "clip.webm"
+    },
+    {
+      "n": 102,
+      "id": "chat",
+      "group": "icon",
+      "label": "Chat",
+      "emoji": "💬",
+      "use": "community, a message",
+      "file": "chat.webm"
+    },
+    {
+      "n": 103,
+      "id": "medal1",
+      "group": "icon",
+      "label": "1st",
+      "emoji": "🥇",
+      "use": "place 1, the podium",
+      "file": "medal1.webm"
+    },
+    {
+      "n": 104,
+      "id": "medal2",
+      "group": "icon",
+      "label": "2nd",
+      "emoji": "🥈",
+      "use": "place 2, the podium",
+      "file": "medal2.webm"
+    },
+    {
+      "n": 105,
+      "id": "medal3",
+      "group": "icon",
+      "label": "3rd",
+      "emoji": "🥉",
+      "use": "place 3, the podium",
+      "file": "medal3.webm"
+    },
+    {
+      "n": 106,
+      "id": "gift",
+      "group": "icon",
+      "label": "Giveaway",
+      "emoji": "🎁",
+      "use": "a giveaway, a reward",
+      "file": "gift.webm"
+    },
+    {
+      "n": 107,
+      "id": "key",
+      "group": "icon",
+      "label": "Key",
+      "emoji": "🔑",
+      "use": "a key, access",
+      "file": "key.webm"
+    },
+    {
+      "n": 108,
+      "id": "gear",
+      "group": "icon",
+      "label": "Settings",
+      "emoji": "⚙️",
+      "use": "settings",
+      "file": "gear.webm"
+    },
+    {
+      "n": 109,
+      "id": "home",
+      "group": "icon",
+      "label": "Home",
+      "emoji": "🏠",
+      "use": "home, the menu",
+      "file": "home.webm"
+    },
+    {
+      "n": 110,
+      "id": "next",
+      "group": "icon",
+      "label": "Next",
+      "emoji": "➡️",
+      "use": "go, tap here, next",
+      "file": "next.webm"
+    },
+    {
+      "n": 111,
+      "id": "eyes",
+      "group": "icon",
+      "label": "Watching",
+      "emoji": "👀",
+      "use": "watching, look",
+      "file": "eyes.webm"
+    },
+    {
+      "n": 112,
+      "id": "heart",
+      "group": "icon",
+      "label": "Love",
+      "emoji": "❤️",
+      "use": "love, like",
+      "file": "heart.webm"
+    },
+    {
+      "n": 113,
+      "id": "party",
+      "group": "icon",
+      "label": "Celebrate",
+      "emoji": "🎉",
+      "use": "celebrate, launch day",
+      "file": "party.webm"
+    },
+    {
+      "n": 114,
+      "id": "idea",
+      "group": "icon",
+      "label": "Idea",
+      "emoji": "💡",
+      "use": "an idea, a tip",
+      "file": "idea.webm"
+    },
+    {
+      "n": 115,
+      "id": "calendar",
+      "group": "icon",
+      "label": "Date",
+      "emoji": "🗓️",
+      "use": "a date, an event",
+      "file": "calendar.webm"
+    },
+    {
+      "n": 116,
+      "id": "blocked",
+      "group": "icon",
+      "label": "Blocked",
+      "emoji": "🚫",
+      "use": "blocked, not allowed",
+      "file": "blocked.webm"
+    },
+    {
+      "n": 117,
+      "id": "deposit",
+      "group": "icon",
+      "label": "Deposit",
+      "emoji": "📥",
+      "use": "a deposit",
+      "file": "deposit.webm"
+    },
+    {
+      "n": 118,
+      "id": "withdraw",
+      "group": "icon",
+      "label": "Withdraw",
+      "emoji": "📤",
+      "use": "a withdrawal",
+      "file": "withdraw.webm"
+    },
+    {
+      "n": 119,
+      "id": "receipt",
+      "group": "icon",
+      "label": "Receipt",
+      "emoji": "🧾",
+      "use": "a receipt, an order",
+      "file": "receipt.webm"
+    },
+    {
+      "n": 120,
+      "id": "tag",
+      "group": "icon",
+      "label": "Price tag",
+      "emoji": "🏷️",
+      "use": "a price, a tier",
+      "file": "tag.webm"
+    },
+    {
+      "n": 121,
+      "id": "briefcase",
+      "group": "icon",
+      "label": "Portfolio",
+      "emoji": "💼",
+      "use": "a portfolio, a bag",
+      "file": "briefcase.webm"
+    },
+    {
+      "n": 122,
+      "id": "info",
+      "group": "icon",
+      "label": "Info",
+      "emoji": "ℹ️",
+      "use": "information",
+      "file": "info.webm"
+    },
+    {
+      "n": 123,
+      "id": "question",
+      "group": "icon",
+      "label": "Question",
+      "emoji": "❓",
+      "use": "a question, help",
+      "file": "question.webm"
+    },
+    {
+      "n": 124,
+      "id": "bull",
+      "group": "icon",
+      "label": "Bull",
+      "emoji": "🐂",
+      "use": "bullish",
+      "file": "bull.webm"
+    },
+    {
+      "n": 125,
+      "id": "bear",
+      "group": "icon",
+      "label": "Bear",
+      "emoji": "🐻",
+      "use": "bearish",
+      "file": "bear.webm"
+    },
+    {
+      "n": 126,
+      "id": "skull",
+      "group": "icon",
+      "label": "Rekt",
+      "emoji": "💀",
+      "use": "rekt, a rug",
+      "file": "skull.webm"
+    },
+    {
+      "n": 127,
+      "id": "airdrop",
+      "group": "icon",
+      "label": "Airdrop",
+      "emoji": "🪂",
+      "use": "an airdrop",
+      "file": "airdrop.webm"
+    },
+    {
+      "n": 128,
+      "id": "gas",
+      "group": "icon",
+      "label": "Gas",
+      "emoji": "⛽",
+      "use": "gas, the network fee",
+      "file": "gas.webm"
+    },
+    {
+      "n": 129,
+      "id": "t-ca",
+      "group": "badge",
+      "label": "CA",
+      "emoji": "📄",
+      "use": "contract address",
+      "file": "t-ca.webm"
+    },
+    {
+      "n": 130,
+      "id": "t-mc",
+      "group": "badge",
+      "label": "MC",
+      "emoji": "🏦",
+      "use": "market cap",
+      "file": "t-mc.webm"
+    },
+    {
+      "n": 131,
+      "id": "t-lp",
+      "group": "badge",
+      "label": "LP",
+      "emoji": "💧",
+      "use": "liquidity pool",
+      "file": "t-lp.webm"
+    },
+    {
+      "n": 132,
+      "id": "t-vol",
+      "group": "badge",
+      "label": "VOL",
+      "emoji": "📊",
+      "use": "volume",
+      "file": "t-vol.webm"
+    },
+    {
+      "n": 133,
+      "id": "t-ath",
+      "group": "badge",
+      "label": "ATH",
+      "emoji": "🏔️",
+      "use": "all-time high",
+      "file": "t-ath.webm"
+    },
+    {
+      "n": 134,
+      "id": "t-hot",
+      "group": "badge",
+      "label": "HOT",
+      "emoji": "🔥",
+      "use": "hot",
+      "file": "t-hot.webm"
+    },
+    {
+      "n": 135,
+      "id": "t-live",
+      "group": "badge",
+      "label": "LIVE",
+      "emoji": "🔴",
+      "use": "live now",
+      "file": "t-live.webm"
+    },
+    {
+      "n": 136,
+      "id": "t-soon",
+      "group": "badge",
+      "label": "SOON",
+      "emoji": "🔜",
+      "use": "coming soon",
+      "file": "t-soon.webm"
+    },
+    {
+      "n": 137,
+      "id": "t-gm",
+      "group": "badge",
+      "label": "GM",
+      "emoji": "☀️",
+      "use": "good morning",
+      "file": "t-gm.webm"
+    },
+    {
+      "n": 138,
+      "id": "t-gn",
+      "group": "badge",
+      "label": "GN",
+      "emoji": "🌙",
+      "use": "good night",
+      "file": "t-gn.webm"
+    },
+    {
+      "n": 139,
+      "id": "t-top",
+      "group": "badge",
+      "label": "TOP",
+      "emoji": "🔝",
+      "use": "top, the best",
+      "file": "t-top.webm"
     }
   ]
 }

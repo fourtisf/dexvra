@@ -910,6 +910,9 @@ const CHAIN_LIST = CHAINS.map(([id, name, emoji]) => ({
 }));
 
 const RANKS = Array.from({ length: 20 }, (_, i) => rank(i + 1));
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST];
+// The second set (more.js) is APPENDED: a pack half-uploaded in @Stickers keeps
+// the numbering it was started with.
+const { MORE, BADGES } = require("./more");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES];
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, CHAIN_IDS: CHAINS.map((c) => c[0]) };

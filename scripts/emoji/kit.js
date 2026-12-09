@@ -24,6 +24,9 @@ const TAU = Math.PI * 2;
 const PAL = {
   brand: { top: "#D8FFEC", a: "#4BFCA6", b: "#22D3EE", c: "#12B9E0", deep: "#04261A", glow: "rgba(61,245,159,0.55)", rim: ["#4BFCA6", "#22D3EE", "#12B9E0"] },
   red: { top: "#FFE0E6", a: "#FF8FA3", b: "#FF5C7A", c: "#E8405F", deep: "#2A0710", glow: "rgba(255,92,122,0.55)", rim: ["#FF8FA3", "#FF5C7A", "#E8405F"] },
+  // the second and third medals: silver, and a copper that is red-brown, not gold
+  silver: { top: "#FFFFFF", a: "#E8EEF6", b: "#AEB9CB", c: "#7D8AA0", deep: "#141A24", glow: "rgba(220,230,245,0.45)", rim: ["#E8EEF6", "#AEB9CB", "#7D8AA0"] },
+  copper: { top: "#FFE6DC", a: "#FFB49A", b: "#E07A5F", c: "#B8573F", deep: "#2A0F08", glow: "rgba(224,122,95,0.5)", rim: ["#FFB49A", "#E07A5F", "#B8573F"] },
 };
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
@@ -152,6 +155,10 @@ function tileFront(g, p, t, opts = {}) {
 
 // Draw fn() with the glyph's glow behind it.
 function glow(g, p, k, fn) {
+  // ⚠️ A shadow is still drawn under globalAlpha 0 (measured: an arrow faded to
+  // nothing left its glow behind, and the loop's last frame did not match its
+  // first). Nothing invisible is drawn at all.
+  if (g.globalAlpha <= 0.004) return;
   g.save();
   g.shadowColor = p.glow;
   g.shadowBlur = 7 * k;
