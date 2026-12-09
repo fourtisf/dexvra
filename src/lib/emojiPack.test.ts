@@ -127,6 +127,21 @@ test("the second set carries the emoji the bots use most", () => {
 
 // "ok tambahkan semuanya": the third set is what the posts and the raid card
 // show and the pack still lacked, and Dexbot himself.
+// "nomor 1 sampai 5 emojinyaa untuk tier paket listing trending": a ranked tier
+// badge carries the TIER number a buyer paid for — packages.js's own rank —
+// never the medal number of the character it is uploaded under (🥈 is Tier #4).
+test("each ranked tier badge carries its tier number from packages.js", () => {
+  const { LISTING_TIERS } = require(join(ROOT, "bot", "src", "config", "packages.js"));
+  const tiers = ALL.filter((e: Entry) => e.group === "tier");
+  assert.equal(tiers.length, LISTING_TIERS.length, "a listing tier has no badge, or a badge has no tier");
+  for (const e of tiers) {
+    const t = LISTING_TIERS.find((x: { key: string }) => `tier-${x.key.toLowerCase()}` === e.id);
+    assert.ok(t, `${e.id} is not a listing tier`);
+    assert.equal((e as Entry & { rank: number }).rank, t.rank, `${e.id} carries ${(e as Entry & { rank: number }).rank}, but ${t.label} is Tier #${t.rank}`);
+    if (t.rank) assert.match(e.use, new RegExp(`Tier #${t.rank}\\b`), `${e.id}'s use does not say Tier #${t.rank}`);
+  }
+});
+
 test("each tier badge is uploaded under the character the admin bot's tier_emojis ships", () => {
   const src = readFileSync(join(ROOT, "bot", "src", "templates.js"), "utf8");
   const block = /tier_emojis:\s*((?:"[^"]*"\s*\+?\s*)+)/.exec(src);
@@ -297,6 +312,22 @@ test("every loop ends where it began, and every emoji is a tile with transparent
     // a bare emoji (the bar's segments) has no tile behind it: above the segment is empty
     if ((e as { tile?: boolean }).tile === false) assert.ok(a[(12 * 100 + 50) * 4 + 3] < 10, `${e.id} is drawn on a tile, and a row of them would read as boxes, not a bar`);
     assert.equal(a[(50 * 100 + 50) * 4 + 3], 255, `${e.id}: the middle of the tile is not opaque`);
+  }
+});
+
+test("a ranked tier badge draws its own number, and each number differently", { skip: draw ? false : "no canvas (bot/node_modules) here" }, async () => {
+  const A = { chains: await draw!.loadChains(), faces: {} };
+  const ranked = ALL.filter((e: Entry & { rank?: number }) => e.group === "tier" && e.rank);
+  assert.equal(ranked.length, 5);
+  for (const e of ranked as (Entry & { rank: number })[]) {
+    const own = pixels(draw!.frame(e, 0, A, { shine: false }));
+    for (let r = 1; r <= 5; r++) {
+      const other = pixels(draw!.frame({ ...e, rank: r }, 0, A, { shine: false }));
+      let n = 0;
+      for (let i = 0; i < own.length; i += 4) if (Math.abs(own[i] - other[i]) + Math.abs(own[i + 1] - other[i + 1]) + Math.abs(own[i + 2] - other[i + 2]) > 60) n++;
+      if (r === e.rank) assert.equal(n, 0, `${e.id} drawn with its own rank is not the badge`);
+      else assert.ok(n > 25, `${e.id} drawn as ${r} looks like ${e.rank} (${n} pixels differ) — the number is not drawn from the rank`);
+    }
   }
 });
 

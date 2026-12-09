@@ -13,6 +13,13 @@
 // so each tier is told apart by its EMBLEM (the glyph packages.js gives it: ◆
 // ★ ◈ ● ● ⚡) and its metal is brand, platinum, silver or copper.
 //
+// "nomor 1 sampai 5 emojinyaa untuk tier paket listing trending": each ranked
+// tier carries its TIER NUMBER, big, with its emblem small above it —
+// Diamond 1, Gold 2, Platinum 3, Silver 4, Bronze 5, packages.js's own `rank`
+// ("Tier #1" … "Tier #5"). ⚠️ The first cut printed 2 on Silver and 3 on
+// Bronze: the MEDAL numbers of the characters they are uploaded under (🥈 🥉),
+// which is not the tier a buyer paid for. Xpress is unranked and keeps its bolt.
+//
 // Appended after the second set, like it was after the first.
 
 const K = require("./kit");
@@ -53,31 +60,51 @@ const EMBLEM = {
   bronze: (g) => { g.beginPath(); g.arc(50, 50, 11, 0, TAU); },
   xpress: (g) => { g.beginPath(); g.moveTo(53, 34); g.lineTo(42, 52); g.lineTo(49, 52); g.lineTo(46, 66); g.lineTo(58, 47); g.lineTo(51, 47); g.closePath(); },
 };
+// the ranked tiers in packages.js order; rank is packages.js LISTING_TIERS `rank`
 const TIERS = [
-  ["diamond", "Diamond", "💎", B],
-  ["gold", "Gold", "🥇", B],
-  ["platinum", "Platinum", "🏆", PLAT],
-  ["silver", "Silver", "🥈", PAL.silver],
-  ["bronze", "Bronze", "🥉", PAL.copper],
-  ["xpress", "Xpress", "⚡", B],
+  ["diamond", "Diamond", "💎", B, 1],
+  ["gold", "Gold", "🥇", B, 2],
+  ["platinum", "Platinum", "🏆", PLAT, 3],
+  ["silver", "Silver", "🥈", PAL.silver, 4],
+  ["bronze", "Bronze", "🥉", PAL.copper, 5],
+  ["xpress", "Xpress", "⚡", B, 0],
 ];
-for (const [key, name, emoji, p] of TIERS) {
+for (const [key, name, emoji, p, rank] of TIERS) {
   add({
-    id: `tier-${key}`, group: "tier", label: name, emoji, use: `the ${name} tier badge on a listing or trending post`, pal: p,
+    id: `tier-${key}`, group: "tier", label: name, emoji, rank, pal: p,
+    use: rank ? `the ${name} tier badge (Tier #${rank}) on a listing or trending post` : `the ${name} tier badge on a listing or trending post`,
     draw(g, t) {
+      // the number drawn is the ENTRY's rank (draw.js calls e.draw), so the test
+      // can tell which number a badge draws by drawing it with each rank
+      const rank = this.rank;
       // the badge turns over once a loop, like a coin
       const sx = Math.max(0.06, Math.abs(Math.cos(TAU * win(t, 0.52, 0.88))));
       const pop = bump(t, 0.3, 0.07);
+      // a ranked badge sits 3 lower, so the crest and the hexagon together are centred in the tile
+      g.save(); if (rank) g.translate(0, 3);
       g.save(); g.translate(50, 50); g.scale(sx, 1); g.translate(-50, -50);
       glow(g, p, 1.2 + pop, () => { hex(g, 31); g.fillStyle = linear(g, 26, 20, 74, 80, [[0, p.top], [0.35, p.a], [0.75, p.b], [1, p.c]]); g.fill(); });
       hex(g, 25); g.fillStyle = "#07101A"; g.fill();
       hex(g, 25); g.lineWidth = 1.2; g.strokeStyle = rgba(p.deep, 0.6); g.stroke();
-      // the emblem, cut from the metal
       g.save(); g.translate(50, 50); g.scale(1 + 0.08 * pop, 1 + 0.08 * pop); g.translate(-50, -50);
-      glow(g, p, 1 + pop, () => { EMBLEM[key](g); g.fillStyle = K.face(g, p, 34, 66); g.fill("evenodd"); });
-      if (key === "diamond") { g.save(); g.strokeStyle = "rgba(7,16,26,0.55)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(41, 42); g.lineTo(59, 42); g.moveTo(46, 36); g.lineTo(48, 42); g.lineTo(50, 61); g.lineTo(52, 42); g.lineTo(54, 36); g.stroke(); g.restore(); }
-      if (key === "bronze") { g.save(); g.fillStyle = "#07101A"; g.font = "800 13px DxSora"; const w = g.measureText("3").width; g.fillText("3", 50 - w / 2, 55); g.restore(); }
-      if (key === "silver") { g.save(); g.fillStyle = "#07101A"; g.font = "800 13px DxSora"; const w = g.measureText("2").width; g.fillText("2", 50 - w / 2, 55); g.restore(); }
+      if (!rank) {
+        // Xpress: the emblem, whole, cut from the metal
+        glow(g, p, 1 + pop, () => { EMBLEM[key](g); g.fillStyle = K.face(g, p, 34, 66); g.fill("evenodd"); });
+      } else {
+        // a ranked tier: its number, big and centred in the badge, in the tier's metal
+        label(g, p, 1 + pop, String(rank), 34, 50, 51, 30);
+      }
+      g.restore();
+      if (rank) {
+        // and its emblem as a crest on the badge's top point, so it never crowds the number
+        const cy = 19.5;
+        g.beginPath(); g.arc(50, cy, 8.2, 0, TAU); g.fillStyle = "#07101A"; g.fill();
+        g.lineWidth = 1.6; g.strokeStyle = linear(g, 42, cy - 8, 58, cy + 8, [[0, p.top], [0.5, p.a], [1, p.c]]); g.stroke();
+        g.save(); g.translate(50, cy + 0.4); g.scale(0.4, 0.4); g.translate(-50, -50);
+        glow(g, p, 1 + pop, () => { EMBLEM[key](g); g.fillStyle = K.face(g, p, 34, 66); g.fill("evenodd"); });
+        if (key === "diamond") { g.save(); g.strokeStyle = "rgba(7,16,26,0.55)"; g.lineWidth = 3; g.beginPath(); g.moveTo(41, 42); g.lineTo(59, 42); g.moveTo(46, 36); g.lineTo(48, 42); g.lineTo(50, 61); g.lineTo(52, 42); g.lineTo(54, 36); g.stroke(); g.restore(); }
+        g.restore();
+      }
       g.restore();
       g.restore();
       twinkle(g, 70, 26, 5.5, t, 0.42);

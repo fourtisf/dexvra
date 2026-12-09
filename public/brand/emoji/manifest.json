@@ -1422,7 +1422,7 @@
       "group": "tier",
       "label": "Diamond",
       "emoji": "💎",
-      "use": "the Diamond tier badge on a listing or trending post",
+      "use": "the Diamond tier badge (Tier #1) on a listing or trending post",
       "file": "tier-diamond.webm"
     },
     {
@@ -1432,7 +1432,7 @@
       "group": "tier",
       "label": "Gold",
       "emoji": "🥇",
-      "use": "the Gold tier badge on a listing or trending post",
+      "use": "the Gold tier badge (Tier #2) on a listing or trending post",
       "file": "tier-gold.webm"
     },
     {
@@ -1442,7 +1442,7 @@
       "group": "tier",
       "label": "Platinum",
       "emoji": "🏆",
-      "use": "the Platinum tier badge on a listing or trending post",
+      "use": "the Platinum tier badge (Tier #3) on a listing or trending post",
       "file": "tier-platinum.webm"
     },
     {
@@ -1452,7 +1452,7 @@
       "group": "tier",
       "label": "Silver",
       "emoji": "🥈",
-      "use": "the Silver tier badge on a listing or trending post",
+      "use": "the Silver tier badge (Tier #4) on a listing or trending post",
       "file": "tier-silver.webm"
     },
     {
@@ -1462,7 +1462,7 @@
       "group": "tier",
       "label": "Bronze",
       "emoji": "🥉",
-      "use": "the Bronze tier badge on a listing or trending post",
+      "use": "the Bronze tier badge (Tier #5) on a listing or trending post",
       "file": "tier-bronze.webm"
     },
     {

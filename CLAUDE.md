@@ -18599,7 +18599,7 @@ the lights arrive.
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                  # the whole pack (a few minutes, a core per encode)
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
-node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 16 tests
+node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 18 tests
 cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js                  # 3 tests: the pack covers what the bot prints
 cd tradebot && SKIP_DOTENV=1 node --test emojiPackCoverage.test.js                # 4 tests: the trade bot's emoji, its status dots, its chains by key
 npm run emoji:usage                                                                 # where each emoji goes in the bot
@@ -18628,6 +18628,30 @@ Five more for the fourth set: the board's "just entered" mark uploaded under
 another character, an alias dropped, an alias pointing at nothing, the
 broadcast horn's waves off their period, the plus turning a quarter, and the
 fourth set slotted in before the faces — each failing one or two tests.
+
+**The ranked tier badges carry their TIER NUMBER** ("nomor 1 sampai 5
+emojinyaa untuk tier paket listing trending"): Diamond 1, Gold 2, Platinum 3,
+Silver 4, Bronze 5. These are `packages.js` LISTING_TIERS `rank`, the
+"Tier #1 … #5" a buyer reads. The number is big and centred in the hexagon,
+and the tier's emblem sits as a small crest on the top point. Xpress is
+unranked and keeps its bolt.
+- ⚠️ **The first cut printed 2 on Silver and 3 on Bronze.** Those are the medal
+  numbers of the characters the badges are uploaded under (🥈 🥉), not the tier
+  a buyer paid for.
+- ⚠️ "angkanya … masa terlalu kebawah": a number pushed under an emblem read as
+  dropped. It is centred now, and the crest and the hexagon together are
+  centred in the tile.
+- `emojiPack.test.ts` holds each badge's rank to `packages.js`. It also draws
+  each ranked badge with every rank, and fails unless only its own rank
+  reproduces it, so the number on the picture really is the rank. The draw
+  reads `this.rank` for that reason.
+- Six mutants, all killed: Silver back to 2, Bronze back to 3, Silver drawing 2
+  whatever its rank, the number not drawn, every badge drawing 1, and the use
+  losing "Tier #n".
+- ⚠️ **These five pictures changed after set 1 was released.** Their ids and
+  characters did not, so the numbering holds. But a set already uploaded to
+  @Stickers still shows the old pictures for 140–144 until those five are
+  replaced there.
 
 Twenty-two more for the fifth set, each failing between one and three tests:
 - **the trade bot's scan:** each of two aliases dropped, an alias pointing at
