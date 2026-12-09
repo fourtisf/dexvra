@@ -1261,6 +1261,240 @@
       "emoji": "🔝",
       "use": "top, the best",
       "file": "t-top.webm"
+    },
+    {
+      "n": 140,
+      "id": "tier-diamond",
+      "group": "tier",
+      "label": "Diamond",
+      "emoji": "💎",
+      "use": "the Diamond tier badge on a listing or trending post",
+      "file": "tier-diamond.webm"
+    },
+    {
+      "n": 141,
+      "id": "tier-gold",
+      "group": "tier",
+      "label": "Gold",
+      "emoji": "🥇",
+      "use": "the Gold tier badge on a listing or trending post",
+      "file": "tier-gold.webm"
+    },
+    {
+      "n": 142,
+      "id": "tier-platinum",
+      "group": "tier",
+      "label": "Platinum",
+      "emoji": "🏆",
+      "use": "the Platinum tier badge on a listing or trending post",
+      "file": "tier-platinum.webm"
+    },
+    {
+      "n": 143,
+      "id": "tier-silver",
+      "group": "tier",
+      "label": "Silver",
+      "emoji": "🥈",
+      "use": "the Silver tier badge on a listing or trending post",
+      "file": "tier-silver.webm"
+    },
+    {
+      "n": 144,
+      "id": "tier-bronze",
+      "group": "tier",
+      "label": "Bronze",
+      "emoji": "🥉",
+      "use": "the Bronze tier badge on a listing or trending post",
+      "file": "tier-bronze.webm"
+    },
+    {
+      "n": 145,
+      "id": "tier-xpress",
+      "group": "tier",
+      "label": "Xpress",
+      "emoji": "⚡",
+      "use": "the Xpress tier badge on a listing or trending post",
+      "file": "tier-xpress.webm"
+    },
+    {
+      "n": 146,
+      "id": "repost",
+      "group": "icon",
+      "label": "Repost",
+      "emoji": "🔁",
+      "use": "a repost (the raid card)",
+      "file": "repost.webm"
+    },
+    {
+      "n": 147,
+      "id": "crew",
+      "group": "icon",
+      "label": "Crew",
+      "emoji": "🤝",
+      "use": "the raid crew, a deal",
+      "file": "crew.webm"
+    },
+    {
+      "n": 148,
+      "id": "bar-on",
+      "group": "icon",
+      "label": "Bar (filled)",
+      "emoji": "🟩",
+      "use": "a filled segment of the raid card's bar (▰)",
+      "file": "bar-on.webm"
+    },
+    {
+      "n": 149,
+      "id": "bar-off",
+      "group": "icon",
+      "label": "Bar (empty)",
+      "emoji": "⬜",
+      "use": "an empty segment of the raid card's bar (▱)",
+      "file": "bar-off.webm"
+    },
+    {
+      "n": 150,
+      "id": "usd",
+      "group": "icon",
+      "label": "USD",
+      "emoji": "💲",
+      "use": "a dollar amount (the buy alert)",
+      "file": "usd.webm"
+    },
+    {
+      "n": 151,
+      "id": "card",
+      "group": "icon",
+      "label": "Payment",
+      "emoji": "💳",
+      "use": "a payment",
+      "file": "card.webm"
+    },
+    {
+      "n": 152,
+      "id": "pointdown",
+      "group": "icon",
+      "label": "Tap below",
+      "emoji": "👇",
+      "use": "tap below",
+      "file": "pointdown.webm"
+    },
+    {
+      "n": 153,
+      "id": "pointright",
+      "group": "icon",
+      "label": "Tap here",
+      "emoji": "👉",
+      "use": "tap here",
+      "file": "pointright.webm"
+    },
+    {
+      "n": 154,
+      "id": "stopwatch",
+      "group": "icon",
+      "label": "Timer",
+      "emoji": "⏱️",
+      "use": "a countdown, a trending window",
+      "file": "stopwatch.webm"
+    },
+    {
+      "n": 155,
+      "id": "reddown",
+      "group": "icon",
+      "label": "Down",
+      "emoji": "🔻",
+      "use": "down, a dip",
+      "file": "reddown.webm"
+    },
+    {
+      "n": 156,
+      "id": "face-hi",
+      "group": "face",
+      "label": "Hi",
+      "emoji": "👋",
+      "use": "Dexbot: hello, GM",
+      "file": "face-hi.webm"
+    },
+    {
+      "n": 157,
+      "id": "face-wink",
+      "group": "face",
+      "label": "Wink",
+      "emoji": "😉",
+      "use": "Dexbot: a wink, just between us",
+      "file": "face-wink.webm"
+    },
+    {
+      "n": 158,
+      "id": "face-love",
+      "group": "face",
+      "label": "Love it",
+      "emoji": "😍",
+      "use": "Dexbot: love it",
+      "file": "face-love.webm"
+    },
+    {
+      "n": 159,
+      "id": "face-lfg",
+      "group": "face",
+      "label": "LFG",
+      "emoji": "🤩",
+      "use": "Dexbot: let's go",
+      "file": "face-lfg.webm"
+    },
+    {
+      "n": 160,
+      "id": "face-cool",
+      "group": "face",
+      "label": "Cool",
+      "emoji": "😎",
+      "use": "Dexbot: cool, deal with it",
+      "file": "face-cool.webm"
+    },
+    {
+      "n": 161,
+      "id": "face-sad",
+      "group": "face",
+      "label": "Sad",
+      "emoji": "😢",
+      "use": "Dexbot: sad, rekt",
+      "file": "face-sad.webm"
+    },
+    {
+      "n": 162,
+      "id": "face-wow",
+      "group": "face",
+      "label": "Wow",
+      "emoji": "😮",
+      "use": "Dexbot: wow, surprised",
+      "file": "face-wow.webm"
+    },
+    {
+      "n": 163,
+      "id": "face-think",
+      "group": "face",
+      "label": "Hmm",
+      "emoji": "🤔",
+      "use": "Dexbot: thinking",
+      "file": "face-think.webm"
+    },
+    {
+      "n": 164,
+      "id": "face-sleep",
+      "group": "face",
+      "label": "GN",
+      "emoji": "😴",
+      "use": "Dexbot: good night, asleep",
+      "file": "face-sleep.webm"
+    },
+    {
+      "n": 165,
+      "id": "face-rekt",
+      "group": "face",
+      "label": "Rekt",
+      "emoji": "😵",
+      "use": "Dexbot: rekt, knocked out",
+      "file": "face-rekt.webm"
     }
   ]
 }

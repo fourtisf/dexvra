@@ -51,11 +51,13 @@ function frame(e, t, A, opts = {}) {
   g.clearRect(0, 0, PX * SS, PX * SS);
   g.save();
   g.scale(SS, SS);
-  K.tileBack(g, e.pal, t);
+  // an emoji with tile: false is drawn bare (the raid card's bar segments,
+  // which sit side by side and must read as one bar)
+  if (e.tile !== false) K.tileBack(g, e.pal, t);
   g.save();
   e.draw(g, t, A);
   g.restore();
-  K.tileFront(g, e.pal, t, { shine: opts.shine });
+  if (e.tile !== false) K.tileFront(g, e.pal, t, { shine: opts.shine });
   g.restore();
   // stepped down by halves: each step averages four pixels, so nothing aliases
   for (let i = 1; i < steps.length; i++) {
@@ -66,4 +68,8 @@ function frame(e, t, A, opts = {}) {
   return steps[steps.length - 1].c;
 }
 
-module.exports = { C, frame, loadChains, PX, SS };
+// The Dexbot faces' frames (scripts/emoji/face.js), decoded — only for the
+// faces whose frames have been rendered.
+const loadFaces = () => require("./face").loadFaces(C);
+
+module.exports = { C, frame, loadChains, loadFaces, PX, SS };

@@ -18389,7 +18389,7 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tm
 
 Asked with a screenshot of another project's Telegram emoji set: numbers on
 dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
-`public/brand/emoji/`, 139 Telegram **video emoji** (custom emoji, the kind a
+`public/brand/emoji/`, 165 Telegram **video emoji** (custom emoji, the kind a
 premium account puts inline in a message), rendered from one table. The first
 set of 96:
 
@@ -18416,6 +18416,43 @@ bot, and taking the most used ones the first set lacked:
 - **The whale needed a second try**: drawn plainly it read as a fish. It has a
   raised two-lobed tail and a small spout even at rest, and blows a big one
   once a loop.
+
+And the third set ("ok tambahkan semuanya", `scripts/emoji/set3.js` and
+`scripts/emoji/face.js`), what the posts and the raid card show that the pack
+still lacked:
+
+| group | what | count |
+| --- | --- | --- |
+| tier | Diamond, Gold, Platinum, Silver, Bronze, Xpress — the badge on every listing and trending post (`tier_emojis` in the admin bot) | 6 |
+| icon | 🔁 repost, 🤝 crew, ▰ ▱ the bar — the raid card's own icons (`bot/src/raid/card.js` `STYLE_DEFAULT`); 💲 the buy alert's USD row, 💳, 👇, 👉, ⏱️, 🔻 | 10 |
+| face | Dexbot himself: hi, wink, love, LFG, cool, sad, wow, hmm, GN, rekt | 10 |
+
+- **Each tier badge is uploaded under the character `tier_emojis` ships**
+  (💎 🥇 🏆 🥈 🥉 ⚡), so pasting one into the admin bot replaces exactly the
+  badge it stands for. A test reads the template and compares.
+- **Gold has no gold in it.** The operator was asked and did not choose, so the
+  standing rule holds ("ga usah ada gambar kuningnya"): each tier is told apart
+  by its EMBLEM (packages.js's glyphs ◆ ★ ◈ ● ● ⚡) on a hexagon, in brand,
+  platinum, silver or copper. Giving Gold a gold metal is one palette.
+- **The bar segments have no tile** (`tile: false`). The raid card prints them
+  side by side ("▰▰▰▱▱"); on tiles they would read as five boxes, not a bar.
+  Each is a slanted segment edge to edge, and a light runs along the filled
+  ones.
+- **The faces are the mascot's own head**, rendered from its model through
+  `scripts/mascot/dexbot.js` `render` (camera `avatar`, a cut-out) and
+  composited on the tile, never redrawn. Each face is a pose as a function of
+  t (eyes, mouth, head, antenna; shades for "cool", a tear for "sad", the
+  dizzy spiral for "rekt"), and a test checks every pose's end equals its
+  start. A 2D question mark and z's float beside "hmm" and "GN".
+  - ⚠️ **The 3D frames need a Chromium**, so they are rendered once into a cache
+    (`EMOJI_FACE_CACHE`, else the temp folder), keyed by the shader, the
+    mascot's renderer and the face's own poses — a 2D change re-renders
+    nothing. The renderer renders whatever is missing; where no frames exist
+    the two frame tests leave the faces out and say nothing else.
+  - ⚠️ **`img.src = buffer` draws NOTHING.** In @napi-rs/canvas an Image given a
+    Buffer reports its width at once and is blank until it has decoded, and
+    every face came out as an empty tile. The frames go through an awaited
+    `loadImage`.
 
 - **The tile is the brand mark's own badge** (`src/components/Logo.tsx`: the
   dark rounded square with the mint→cyan rim), made into glass: lit from inside
@@ -18462,7 +18499,7 @@ bot, and taking the most used ones the first set lacked:
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                  # the whole pack (a few minutes, a core per encode)
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
-node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 12 tests
+node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 15 tests
 ```
 
 Ten guarantees are MUTATION-TESTED rather than argued. Each mutant fails
@@ -18483,6 +18520,19 @@ Six more for the second set, each failing between one and two tests: the
 second set slotted in before the chains (every number after it shifts), the
 bronze medal in gold, a badge dropped, the 🔹 bullet uploaded under another
 emoji, the heart no longer beating, and an invisible glyph's glow drawn.
+
+Eight more for the third set, each failing between one and two tests: the Gold
+badge uploaded under another character, the bar drawn on a tile, the filled
+segment not marked bare, the empty segment not saying it stands for ▱, the sad
+face's tear not back at the eye by the loop's end, the third set slotted in
+before the badges, platinum in gold, and the faces decoded the blank way again.
+
+- ⚠️ **▰ ▱ ARE NOT EMOJI, and @Stickers takes only an emoji with each file.**
+  The bar's segments are uploaded under 🟩 and ⬜, which is also what a reader
+  without Premium sees (🟩🟩🟩⬜⬜ is still a bar); each says in its `use`
+  which character it stands for, and the test checks that, not the character.
+- `npm run emoji:render -- --manifest-only` rewrites the manifest alone, for a
+  character or a label that changed when the picture did not.
 
 - ⚠️ **A SHADOW IS DRAWN EVEN UNDER `globalAlpha` 0.** The deposit arrow,
   faded to nothing at the end of its loop, left its glow behind, so the last

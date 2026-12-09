@@ -8,6 +8,7 @@
 //   node scripts/emoji/render.js --sheet FILE.png    also a contact sheet (frame 0 of each, labelled)
 //   node scripts/emoji/render.js --preview FILE.mp4  also every emoji playing at once, in a grid
 //   node scripts/emoji/render.js --upload DIR        also the pack in upload order (001_n1.webm …)
+//   node scripts/emoji/render.js --manifest-only     the manifest alone (an emoji's character changed, not its picture)
 //   node scripts/emoji/render.js --look FILE.png --at 0,0.35
 //                                                    no encode: a sheet of every emoji at those loop
 //                                                    positions, enlarged, to LOOK at a change
@@ -29,7 +30,8 @@ const path = require("path");
 const { execFile, execFileSync } = require("child_process");
 
 const ROOT = path.join(__dirname, "..", "..");
-const { C, frame, loadChains, PX } = require("./draw");
+const { C, frame, loadChains, loadFaces, PX } = require("./draw");
+const { renderFaces } = require("./face");
 const { ALL } = require("./emoji");
 
 const FPS = 30;
@@ -82,9 +84,14 @@ async function encode(dir, out) {
 
 async function main() {
   const t0 = Date.now();
-  const A = { chains: await loadChains() };
+  // the manifest alone (an emoji's character or label changed, its picture did not)
+  if (argv.includes("--manifest-only")) { writeManifest(); return console.log(`  manifest → ${path.join(OUT, "manifest.json")}`); }
   const list = ALL.filter((e) => !ONLY || ONLY.has(e.id));
   if (!list.length) throw new Error("nothing to render");
+  // the Dexbot faces need their 3D frames first (a Chromium, once; then cached)
+  const faces = list.filter((e) => e.face).map((e) => e.id);
+  if (faces.length) await renderFaces(faces, { workers: Math.max(1, Math.min(4, Number(opt("--workers")) || 2)) });
+  const A = { chains: await loadChains(), faces: await loadFaces() };
   if (LOOK) return look(list, A);
   fs.mkdirSync(OUT, { recursive: true });
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "dexvra-emoji-"));

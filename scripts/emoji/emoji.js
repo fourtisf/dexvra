@@ -913,6 +913,8 @@ const RANKS = Array.from({ length: 20 }, (_, i) => rank(i + 1));
 // The second set (more.js) is APPENDED: a pack half-uploaded in @Stickers keeps
 // the numbering it was started with.
 const { MORE, BADGES } = require("./more");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES];
+const { SET3 } = require("./set3");
+const { FACE_LIST } = require("./face");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST];
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, FACES: FACE_LIST, CHAIN_IDS: CHAINS.map((c) => c[0]) };

@@ -15,7 +15,7 @@ const ROOT = process.cwd();
 const DIR = join(ROOT, "public", "brand", "emoji");
 const require = createRequire(import.meta.url);
 // The table and the kit load with no canvas: this suite runs where none is installed.
-const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS, MORE, BADGES } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
+const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS, MORE, BADGES, SET3, FACES } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
 const K = require(join(ROOT, "scripts", "emoji", "kit.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
@@ -32,7 +32,7 @@ test("the manifest lists exactly the table's emoji, in upload order: ranks, icon
     assert.equal(m.group, e.group);
   }
   const groups = ALL.map((e: Entry) => e.group);
-  assert.deepEqual([...new Set(groups)], ["rank", "icon", "chain", "badge"], "the groups are out of order");
+  assert.deepEqual([...new Set(groups)], ["rank", "icon", "chain", "badge", "tier", "face"], "the groups are out of order");
 });
 
 // The pack is uploaded one file at a time, in manifest order, and a set already
@@ -50,9 +50,17 @@ const FIRST_SET = [
     "chain-blast", "chain-sonic", "chain-unichain", "chain-abstract", "chain-apechain", "chain-aptos",
     "chain-berachain", "chain-hyperevm", "chain-plasma", "chain-sei", "chain-elysium",
 ];
-test("the first set's 96 keep their numbers: new emoji are appended, never slotted in", () => {
-  assert.deepEqual(ALL.slice(0, FIRST_SET.length).map((e: Entry) => e.id), FIRST_SET, "an emoji was inserted or moved inside the first set — every number after it shifts");
-  assert.ok(ALL.length > FIRST_SET.length, "the second set is missing");
+// the second set (more.js), released after the first: frozen the same way
+const SECOND_SET = [
+  "whale", "moneybag", "bullet", "pin", "clip", "chat", "medal1", "medal2", "medal3", "gift", "key", "gear",
+  "home", "next", "eyes", "heart", "party", "idea", "calendar", "blocked", "deposit", "withdraw", "receipt",
+  "tag", "briefcase", "info", "question", "bull", "bear", "skull", "airdrop", "gas", "t-ca", "t-mc", "t-lp",
+  "t-vol", "t-ath", "t-hot", "t-live", "t-soon", "t-gm", "t-gn", "t-top",
+];
+const RELEASED = [...FIRST_SET, ...SECOND_SET];
+test("released emoji keep their numbers: new emoji are appended, never slotted in", () => {
+  assert.deepEqual(ALL.slice(0, RELEASED.length).map((e: Entry) => e.id), RELEASED, "an emoji was inserted or moved inside a released set — every number after it shifts");
+  assert.ok(ALL.length > RELEASED.length, "the third set is missing");
   assert.ok(ALL.length <= 200, "Telegram takes at most 200 emoji in one set");
 });
 
@@ -87,6 +95,52 @@ test("the second set carries the emoji the bots use most", () => {
   }
   assert.deepEqual(BADGES.map((e: Entry) => e.label), ["CA", "MC", "LP", "VOL", "ATH", "HOT", "LIVE", "SOON", "GM", "GN", "TOP"]);
   assert.ok(MORE.every((e: Entry) => e.group === "icon"));
+});
+
+// "ok tambahkan semuanya": the third set is what the posts and the raid card
+// show and the pack still lacked, and Dexbot himself.
+test("each tier badge is uploaded under the character the admin bot's tier_emojis ships", () => {
+  const src = readFileSync(join(ROOT, "bot", "src", "templates.js"), "utf8");
+  const block = /tier_emojis:\s*((?:"[^"]*"\s*\+?\s*)+)/.exec(src);
+  assert.ok(block, "the tier_emojis template was not found");
+  const shipped = Object.fromEntries([...block[1].matchAll(/"(\w+) = ([^\\"]+)/g)].map((m) => [m[1], m[2].trim()]));
+  assert.deepEqual(Object.keys(shipped), ["diamond", "gold", "platinum", "silver", "bronze", "xpress"]);
+  for (const [tier, ch] of Object.entries(shipped)) {
+    const e = (ALL as Entry[]).find((x) => x.id === `tier-${tier}`);
+    assert.ok(e, `no badge for the ${tier} tier`);
+    assert.equal(e.emoji, ch, `the ${tier} badge is uploaded under ${e.emoji}, and the template ships ${ch}`);
+  }
+});
+
+test("every icon the raid card draws is in the pack", () => {
+  const src = readFileSync(join(ROOT, "bot", "src", "raid", "card.js"), "utf8");
+  const style = /STYLE_DEFAULT = \[([^\]]*)\]/.exec(src);
+  assert.ok(style, "the raid card's STYLE_DEFAULT was not found");
+  const chars = [...style[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(chars.length, 6);
+  const have = new Set((ALL as Entry[]).map((e) => e.emoji));
+  // ▰ ▱ are not emoji, and @Stickers takes only an emoji with a file: the bar's
+  // segments are uploaded under 🟩 ⬜ and say which character they stand for
+  const BAR: Record<string, string> = { "▰": "bar-on", "▱": "bar-off" };
+  for (const ch of chars) {
+    if (BAR[ch]) { const e = (ALL as Entry[]).find((x) => x.id === BAR[ch])!; assert.ok(e.use.includes(ch), `${e.id} does not say it stands for ${ch}`); continue; }
+    assert.ok(have.has(ch), `the raid card draws ${ch} and no emoji in the pack is uploaded under it`);
+  }
+  // the bar's segments sit side by side, so they have no tile
+  for (const id of ["bar-on", "bar-off"]) assert.equal((ALL as (Entry & { tile?: boolean })[]).find((e) => e.id === id)!.tile, false, `${id} must be drawn bare to read as one bar`);
+});
+
+test("ten Dexbot faces, each rendered from the mascot's own model", () => {
+  assert.equal(FACES.length, 10);
+  const src = readFileSync(join(ROOT, "scripts", "emoji", "face.js"), "utf8");
+  assert.match(src, /require\(path\.join\(ROOT, "scripts", "mascot", "dexbot\.js"\)\)/, "the faces are not rendered by the mascot's renderer — a redrawn robot is a second robot");
+  const { FACES: F } = require(join(ROOT, "scripts", "emoji", "face.js"));
+  for (const f of F) {
+    // every pose is periodic: the loop's end is its start
+    const a = JSON.stringify(f.pose(0), (_k, v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 + 0 : v));
+    const b = JSON.stringify(f.pose(1), (_k, v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 + 0 : v));
+    assert.equal(b, a, `${f.id}: the pose at the end of the loop is not the pose at its start`);
+  }
 });
 
 // ── the files ───────────────────────────────────────────────────────────────
@@ -177,7 +231,7 @@ const yellow = (h: string) => {
   return H >= 30 && H <= 70;
 };
 test("the pack is in the brand's colours: nothing gold, nothing yellow", () => {
-  for (const file of ["kit.js", "emoji.js", "more.js"]) {
+  for (const file of ["kit.js", "emoji.js", "more.js", "set3.js", "face.js"]) {
     const src = readFileSync(join(ROOT, "scripts", "emoji", file), "utf8");
     for (const h of src.match(/#[0-9a-fA-F]{6}\b/g) || []) assert.ok(!yellow(h), `scripts/emoji/${file} draws in ${h}, which is gold`);
   }
@@ -195,13 +249,16 @@ test("the loop helpers are periodic, and frame 0 has no shine on it", () => {
 
 // ── frames, where the renderer's canvas is installed ────────────────────────
 
-let draw: { frame: (e: unknown, t: number, A: unknown, o?: { shine?: boolean }) => { getContext: (k: string) => { getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray } } }; loadChains: () => Promise<unknown> } | null = null;
+let draw: { frame: (e: unknown, t: number, A: unknown, o?: { shine?: boolean }) => { getContext: (k: string) => { getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray } } }; loadChains: () => Promise<unknown>; loadFaces: () => Promise<Record<string, unknown>> } | null = null;
 try { draw = require(join(ROOT, "scripts", "emoji", "draw.js")); } catch { draw = null; }
 const pixels = (c: ReturnType<NonNullable<typeof draw>["frame"]>) => c.getContext("2d").getImageData(0, 0, 100, 100).data;
 
+// A Dexbot face needs its 3D frames (rendered once by the renderer, with a
+// Chromium); where they have not been rendered, that face is left out here.
+const drawable = (A: { faces: Record<string, unknown> }) => (ALL as (Entry & { face?: boolean })[]).filter((e) => !e.face || A.faces[e.id]);
 test("every loop ends where it began, and every emoji is a tile with transparent corners", { skip: draw ? false : "no canvas (bot/node_modules) here" }, async () => {
-  const A = { chains: await draw!.loadChains() };
-  for (const e of ALL as Entry[]) {
+  const A = { chains: await draw!.loadChains(), faces: await draw!.loadFaces() };
+  for (const e of drawable(A)) {
     const a = pixels(draw!.frame(e, 0, A));
     const b = pixels(draw!.frame(e, 1, A));
     let worst = 0, off = 0;
@@ -209,13 +266,15 @@ test("every loop ends where it began, and every emoji is a tile with transparent
     assert.ok(off <= 4, `${e.id}: the last frame does not lead into the first (${off} channels off, worst ${worst})`);
     // the corner is outside the rounded tile; the middle is the tile
     assert.ok(a[3] < 10, `${e.id}: the corner is not transparent`);
+    // a bare emoji (the bar's segments) has no tile behind it: above the segment is empty
+    if ((e as { tile?: boolean }).tile === false) assert.ok(a[(12 * 100 + 50) * 4 + 3] < 10, `${e.id} is drawn on a tile, and a row of them would read as boxes, not a bar`);
     assert.equal(a[(50 * 100 + 50) * 4 + 3], 255, `${e.id}: the middle of the tile is not opaque`);
   }
 });
 
 test("every emoji moves", { skip: draw ? false : "no canvas (bot/node_modules) here" }, async () => {
-  const A = { chains: await draw!.loadChains() };
-  for (const e of ALL as Entry[]) {
+  const A = { chains: await draw!.loadChains(), faces: await draw!.loadFaces() };
+  for (const e of drawable(A)) {
     // the shine is left out: it crosses every emoji, so it would answer for all of them
     const a = pixels(draw!.frame(e, 0, A, { shine: false }));
     let most = 0;
