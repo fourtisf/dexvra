@@ -192,7 +192,13 @@ const POSES = {
     arms: [mirror(CHEEK_R), CHEEK_R], head: [0, 0.14, 0.06], bodyYaw: 0,
     eye: 1, mouth: 0, screen: 3,
     marks: [["heart", 0.14, 0.22, 0.045, -0.3], ["heart", 0.86, 0.2, 0.04, 0.3]],
+  },  newlisting: {
+    label: "New listing", note: "A token just listed on Dexvra",
+    arms: [mirror(WAVE_R), UP_R], hand: [0, 0], spread: 0.3,
+    head: [0.06, -0.06, 0.04], bodyYaw: -0.06, eye: 4, mouth: 1, screen: 0,
+    marks: [["spark", 0.12, 0.2, 0.045], ["spark", 0.88, 0.16, 0.05], ["spark", 0.84, 0.62, 0.03]],
   },
+
 };
 
 const pose = (name) => {
@@ -718,6 +724,59 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
               const sl = Math.atan2(wv(u + 0.01) - wv(u - 0.01), 0.02 * L2);
               ctx.save(); ctx.translate(xx, yy); ctx.rotate(sl + (flip ? Math.PI : 0)); ctx.fillStyle = flip ? g3 : g2; ctx.fillText(ch, 0, 0); ctx.restore();
             });
+          }
+        } else if (kind === "ribbon") {
+          // a gold ribbon with the words on it, its two tails folded back behind it:
+          // m[4] the words, m[5] its tilt, m[6] the band's width (a share of the frame),
+          // m[7] where a shine is across it (0..1; anything else, none)
+          const [, , , , words, rot = 0, bw0 = 0.6, shine = -1] = m;
+          ctx.rotate(rot);
+          const h = s, bw = bw0 * W, tail = h * 0.62, drop = h * 0.32, arch = h * 0.12, cut = h * 0.3;
+          const band = () => {
+            ctx.beginPath();
+            ctx.moveTo(-bw / 2, -h / 2); ctx.quadraticCurveTo(0, -h / 2 - arch, bw / 2, -h / 2);
+            ctx.lineTo(bw / 2, h / 2); ctx.quadraticCurveTo(0, h / 2 - arch, -bw / 2, h / 2); ctx.closePath();
+          };
+          // a tail at each end: lower than the band, behind it, and notched at its end
+          const tailAt = (sx) => {
+            ctx.beginPath();
+            ctx.moveTo(sx * (bw / 2 - cut), -h / 2 + drop); ctx.lineTo(sx * (bw / 2 + tail), -h / 2 + drop);
+            ctx.lineTo(sx * (bw / 2 + tail - cut), drop); ctx.lineTo(sx * (bw / 2 + tail), h / 2 + drop);
+            ctx.lineTo(sx * (bw / 2 - cut), h / 2 + drop); ctx.closePath();
+          };
+          // the fold where the band turns under into the tail
+          const foldAt = (sx) => { ctx.beginPath(); ctx.moveTo(sx * bw / 2, h / 2); ctx.lineTo(sx * (bw / 2 - cut), h / 2 + drop); ctx.lineTo(sx * (bw / 2 - cut), h / 2); ctx.closePath(); };
+          if (outline) {
+            ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2;
+            for (const sx of [-1, 1]) { tailAt(sx); ctx.fill(); ctx.stroke(); }
+            band(); ctx.fill(); ctx.stroke();
+          } else {
+            const gt = ctx.createLinearGradient(0, -h / 2 + drop, 0, h / 2 + drop);
+            gt.addColorStop(0, "#C98A12"); gt.addColorStop(1, "#7A4A06");
+            ctx.fillStyle = gt;
+            for (const sx of [-1, 1]) { tailAt(sx); ctx.fill(); }
+            ctx.fillStyle = "#4A2C02";
+            for (const sx of [-1, 1]) { foldAt(sx); ctx.fill(); }
+            const gb = ctx.createLinearGradient(0, -h / 2 - arch, 0, h / 2);
+            gb.addColorStop(0, "#FFF1B0"); gb.addColorStop(0.45, "#FFC93C"); gb.addColorStop(1, "#D98E0B");
+            ctx.fillStyle = gb; band(); ctx.fill();
+            ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1, h * 0.04);
+            ctx.save(); ctx.scale(0.94, 0.78); band(); ctx.stroke(); ctx.restore();
+            if (shine >= 0 && shine <= 1) {
+              ctx.save(); band(); ctx.clip();
+              const sxp = -bw / 2 + (bw + h * 2) * shine - h;
+              const gs = ctx.createLinearGradient(sxp - h * 0.6, 0, sxp + h * 0.6, 0);
+              gs.addColorStop(0, "rgba(255,255,255,0)"); gs.addColorStop(0.5, "rgba(255,255,255,.75)"); gs.addColorStop(1, "rgba(255,255,255,0)");
+              ctx.fillStyle = gs; ctx.transform(1, 0, -0.5, 1, 0, 0); ctx.fillRect(sxp - h * 0.6, -h, h * 1.2, h * 2); ctx.restore();
+            }
+            let fs2 = h * 0.6; ctx.font = `800 ${fs2}px Sora`;
+            const tw = ctx.measureText(words).width;
+            if (tw > bw * 0.86) { fs2 *= (bw * 0.86) / tw; ctx.font = `800 ${fs2}px Sora`; }
+            ctx.save(); ctx.transform(1, 0, -0.12, 1, 0, 0);
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.lineJoin = "round"; ctx.lineWidth = fs2 * 0.2; ctx.strokeStyle = "#5A3402"; ctx.strokeText(words, 0, h * 0.02 - arch * 0.3);
+            ctx.fillStyle = "#FFFFFF"; ctx.fillText(words, 0, h * 0.02 - arch * 0.3);
+            ctx.restore();
           }
         } else if (kind === "neon") {
           // a neon sign on a small dark board: m[4] the words, m[5] how lit (it flickers on), m[6] [tube, glow] colours

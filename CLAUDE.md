@@ -17723,9 +17723,10 @@ renderer; `scripts/mascot/render-pack.js` writes the pack.
 | `stickers/dexbot-<pose>.png` | 512px with a light outline: what Telegram takes as a static sticker |
 | `poses/dexbot-<pose>.webp` | 1024px transparent, no outline, for the site and banners |
 
-  Twenty poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep,
-  think, and the second ten — wagmi, hodl, gg, ser, bignews, lol, wow,
-  buythedip, rugpulled, thankyou (see "buatkan versi lebih banyak lagi" below).
+  Twenty-one poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep,
+  think, the second ten — wagmi, hodl, gg, ser, bignews, lol, wow, buythedip,
+  rugpulled, thankyou (see "buatkan versi lebih banyak lagi" below) — and
+  newlisting.
 
 Rules that came out of looking at the renders:
 
@@ -18206,7 +18207,7 @@ was written once, through its one writer (`manifest.write`).
 ```bash
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose wagmi,hodl,gg,ser,bignews,lol,wow,buythedip,rugpulled,thankyou
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose wagmi,hodl,gg,ser,bignews,lol,wow,buythedip,rugpulled,thankyou
-node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 29 tests, no browser, no network
+node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 30 tests, no browser, no network
 ```
 
 Seventeen guarantees are MUTATION-TESTED rather than argued. Each fails a test:
@@ -18224,6 +18225,50 @@ nod or bow is left at that moment) and the rug's speed at the seam (the effect
 it feeds is clamped there). ⚠️ One is not covered and is
 judged by looking: the coin arriving face first (a half turn more lands it
 backwards, and no test reads a prop's turn mid-loop).
+
+##### "buatkan stiker animasi tambahkan new listing" — the twenty-first
+
+The one the platform is about: **NEW LISTING**. The robot drops a Dexvra coin
+into a portal floating beside it; the portal glows and its rings turn faster
+through a drumroll (fists in, a tremble that builds, "> <" eyes); then a new
+coin bursts out of it in a flash of light with confetti, three flips up, and
+lands face first in the hand; the robot hops, star eyes, and holds the coin out
+to the lens. The words are on a **gold ribbon** across the foot, its tails
+folded back behind it, a shine running across it after the burst.
+
+- **`ribbon` is a new mark kind** (`dexbot.js` `drawMarks`): the band arched,
+  two notched tails lower and behind it, a dark fold where each turns under,
+  the words fitted to the band. Its width is given by the caller, so the test
+  can say how far it reaches (`the words a scene says are never off the frame`
+  knows its band, tails, arch and drop).
+- **The portal is drawn in 2D** (a glow, three flat rings, a cone of light up
+  out of it, rays at the burst). The coin is the 3D prop going into it: it
+  flattens and shrinks as it falls in, and is gone from the scene until it
+  comes out, the way LOVE IT!'s heart is gone between bursting and growing.
+- **The right fist closes on the coin exactly when it lands** (`NL_RISE[1]`),
+  and the held-prop test checks the coin wherever that fist is closed.
+- ⚠️ **A scene that draws its words and forgets to say so said them twice.**
+  Taking `mark: "ribbon"` out of the caption kept the ribbon AND put NEW
+  LISTING under the robot as well, and every test passed (frame 0 had its
+  words; nothing counted them). **`a sticker says its words once`** counts
+  them now: exactly once at frame 0, never twice in any frame. (Not "once in
+  every frame": GM's hologram closes and NICE!'s burst ducks, on purpose.)
+- The camera stands a little further back than the other caption stickers
+  (`tgty 0.34`, `fov 3.05`): at the first render the hop at the burst took the
+  antenna off the top of the frame. Over the whole loop the highest opaque
+  pixel is now row 12 of 512.
+
+233 KB at crf 45, 2.8 s, 84 frames; plays in Chromium over magenta with a
+fully transparent corner. The still poses with star eyes and both hands up.
+Five guarantees are MUTATION-TESTED: the ribbon renderer removed, the ribbon's
+words falling back to a caption (the one that survived first, and made the
+"once" test), the ribbon wider than the frame, its shine left as a number past
+the seam, and the coin out of the portal held off the fist. Each fails a test.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose newlisting
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose newlisting
+```
 
 ## Conventions
 

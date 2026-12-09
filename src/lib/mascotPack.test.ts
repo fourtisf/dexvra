@@ -17,7 +17,7 @@ const DIR = join(ROOT, "public", "brand", "mascot");
 const require = createRequire(import.meta.url);
 // Loading the table must not need a browser: this suite runs where none is installed.
 const { POSES, BASE, CAMS, KIT, kitUniforms, stickerPoses } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
-const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, MEGA_MOUTHPIECE, MOUTH } = require(join(ROOT, "scripts", "mascot", "motion.js"));
+const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, MEGA_MOUTHPIECE, MOUTH, COIN_GRIP } = require(join(ROOT, "scripts", "mascot", "motion.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
 const png = (file: string) => {
@@ -264,7 +264,7 @@ test("every sticker is acted, not swayed: it has a beat, and it uses more than i
 // What a sticker SAYS is either the caption under the robot or part of the
 // scene: a hologram it projects, a comic burst, a banner, a neon sign, a
 // thought. Every one of those carries the same words, and is found by them.
-const SCENE_WORDS = { holo: (m: unknown[]) => ((m[6] || {}) as { text?: string }).text, pow: (m: unknown[]) => m[4], banner: (m: unknown[]) => m[4], neon: (m: unknown[]) => m[4], thought: (m: unknown[]) => m[4] } as Record<string, (m: unknown[]) => unknown>;
+const SCENE_WORDS = { holo: (m: unknown[]) => ((m[6] || {}) as { text?: string }).text, pow: (m: unknown[]) => m[4], banner: (m: unknown[]) => m[4], neon: (m: unknown[]) => m[4], thought: (m: unknown[]) => m[4], ribbon: (m: unknown[]) => m[4] } as Record<string, (m: unknown[]) => unknown>;
 const wordsOf = (id: string, P: { marks: unknown[][] }) => {
   const kind = ANIMS[id].caption.mark || "caption";
   return P.marks.find((m) => m[0] === kind && (kind === "caption" ? m[4] : SCENE_WORDS[kind](m)) === ANIMS[id].caption.text);
@@ -375,14 +375,16 @@ test("a prop in a hand stays in the hand through the groove", () => {
 
 // The second ten hold a trophy and a phone by a grip, as GM holds its mug by
 // the handle: the groove moves the body under them every beat, and the prop
-// must stay in the fist that holds it.
-test("a trophy and a phone stay in the hands that hold them, through the groove", () => {
-  const held = [["gg", "trophy", 1, TROPHY_GRIP, 0.12], ["lol", "phone", 0, PHONE_GRIP, 0.15]] as const;
-  for (const [id, prop, arm, grip, k] of held) {
+// must stay in the fist that holds it. NEW LISTING's coin is in the hand only
+// part of the loop (it falls into a portal and flies out of it), so it is
+// checked where the fist is closed.
+test("a trophy, a phone and a coin stay in the hands that hold them, through the groove", () => {
+  const held = [["gg", "trophy", 1, TROPHY_GRIP, 0.12, false], ["lol", "phone", 0, PHONE_GRIP, 0.15, false], ["newlisting", "coin", 1, COIN_GRIP, 0.2, true]] as const;
+  for (const [id, prop, arm, grip, k, fistOnly] of held) {
     let looked = 0;
     for (const P of frames(id)) {
       const kit = P.kit.find((x: { id: string }) => x.id === prop);
-      if (!kit) continue;
+      if (!kit || (fistOnly && P.hand[arm] !== 1)) continue;
       looked++;
       const a = kitPoint(kit, grip), h = handOf(P.arms[arm], k);
       const d = Math.hypot(a[0] - h[0], a[1] - h[1], a[2] - h[2]);
@@ -443,6 +445,23 @@ test("a prop that moves from the head to a hand and back never jumps", () => {
     }
   }
   assert.ok(switches >= 2, "no prop ever changes frame — this test is looking at nothing");
+});
+
+// The words go in ONE place: on the thing in the scene (a hologram, a burst, a
+// banner, a sign, a thought, a ribbon) or under the robot, never both. A scene
+// that draws its words and forgets to say so gets the caption as well, and
+// says NEW LISTING twice.
+// (A scene may put its words away for a moment — GM's hologram closes, NICE!'s
+// burst ducks — so it is "once at frame 0, and never twice".)
+test("a sticker says its words once", () => {
+  for (const id of stickerPoses()) {
+    const text = ANIMS[id].caption.text;
+    frames(id).forEach((P, i) => {
+      const saying = (P.marks as unknown[][]).filter((m) => (m[3] as number) > 0 && (m[0] === "caption" ? m[4] : SCENE_WORDS[m[0] as string]?.(m)) === text);
+      if (i === 0) assert.equal(saying.length, 1, `${id} says "${text}" ${saying.length} times at frame 0: ${saying.map((m) => m[0])}`);
+      else assert.ok(saying.length <= 1, `${id} says "${text}" ${saying.length} times at frame ${i}: ${saying.map((m) => m[0])}`);
+    });
+  }
 });
 
 // A sticker panel shows the FIRST frame before it plays anything, and a chat
@@ -509,6 +528,8 @@ test("the words a scene says are never off the frame", () => {
       if (kind === "holo") { const h = (m[4] as number) * (m[5] as number); inside(id, "hologram", x - s / 2, x + s / 2, y - h / 2, y + h / 2); }
       if (kind === "pow") inside(id, "burst", x - 1.18 * s, x + 1.18 * s, y - 0.86 * s, y + 0.86 * s);
       if (kind === "thought") inside(id, "thought", x - 1.5 * s, x + 1.5 * s, y - 1.05 * s, y + 1.05 * s);
+      // a ribbon: the band, the tails beyond its ends, the arch above and the tails' drop below
+      if (kind === "ribbon") { const half = (m[6] as number) / 2 + 0.62 * s + 0.01; inside(id, "ribbon", x - half, x + half, y - 0.62 * s - 0.01, y + 0.82 * s + 0.01); }
       if (kind === "neon") { const half = (s * (0.62 * (m[4] as string).length + (m[7] ? 1.5 : 0.8))) / 2; inside(id, "sign", x - half, x + half, y - 0.7 * s, y + 0.7 * s); }
       if (kind === "banner") {
         const d = m[7] as number;

@@ -213,6 +213,16 @@
       "animated": "animated/dexbot-thankyou.webm",
       "seconds": 2.8,
       "caption": "THANK YOU"
+    },
+    {
+      "id": "newlisting",
+      "label": "New listing",
+      "use": "A token just listed on Dexvra",
+      "sticker": "stickers/dexbot-newlisting.png",
+      "image": "poses/dexbot-newlisting.webp",
+      "animated": "animated/dexbot-newlisting.webm",
+      "seconds": 2.8,
+      "caption": "NEW LISTING"
     }
   ]
 }

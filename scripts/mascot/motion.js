@@ -439,6 +439,18 @@ const RUG_V = (0.9 * 3) / 0.38;
 const rugX = (t) => (t < 0.3 ? -0.9 - RUG_V * t - 22 * t * t : t < 1.4 ? null : t < 1.78 ? 4.2 * (1 - EASE.out(seg(t, 1.4, 1.78))) : t < 2.42 ? 0 : -0.9 * EASE.in(seg(t, 2.42, 2.8)));
 const rugSpeed = (t) => (t < 0.3 ? RUG_V + 44 * t : t > 2.42 ? RUG_V * seg(t, 2.42, 2.8) ** 2 : 0);
 const rugAt = (t, oy, sq) => { const x = rugX(t); return x === null ? [] : [{ ...RUG, pos: [x, oy - 1.3 * sq[1] - 0.03, 0.12] }]; };
+// NEW LISTING: a coin dropped into a portal, and a new one out of it
+const NL_COIN = { ...COIN, size: 0.95 };
+const TADA_L = ik(SL, [-1.12, 0.25, 0.55], [-1, -0.6, -0.4], [-0.45, 0.85, 0.3]);
+const DROP_R = ik(SR, [1.12, -0.3, 0.72], [1, -0.4, -0.4], [0.05, 0.98, 0.18]);
+const ANTIC_L = ik(SL, [-0.36, -0.45, 0.86], [-1, -0.6, 0], [0.6, 0.5, 0.4]);
+const ANTIC_R = ik(SR, [0.36, -0.45, 0.86], [1, -0.6, 0], [-0.6, 0.5, 0.4]);
+const OFFERCOIN_R = ik(SR, [0.62, 0.42, 1.22], [1, -0.6, -0.3], [-0.2, 0.96, 0.2]);
+// the portal floats under the hand that drops the coin into it
+const PORTAL = add(handOf(DROP_R, 0.2), [0, -1.05, 0]);
+const NL_DROP = [0.55, 0.82], NL_RISE = [1.25, 1.8];
+const nlOpen = (t) => key(t, [[0.28, 0], [0.5, 1, "back"], [1.55, 1], [1.95, 0, "io"]]);
+const nlBuild = (t) => key(t, [[0.84, 0], [1.22, 1, "in"], [1.26, 0, "out"]]);
 // THANK YOU: the heart held out
 const OFFER_R = ik(SR, [0.36, 0.06, 1.18], [1, -0.7, -0.1], [-0.75, 0.35, 0.55]);
 const HEART_OUT = { ...HEART, pos: [0, 0.12, 1.38], size: 0.82 };
@@ -1588,6 +1600,89 @@ const ANIMS = {
       ];
     },
   },
+  // ── NEW LISTING — a coin dropped into a portal; a drumroll; a new one out of it
+  newlisting: {
+    seconds: 2.8,
+    // a little further back than the other caption stickers: the hop at the burst must not take the head off the top
+    cam: { ...CAPTION_CAM, tgtx: 0.25, tgty: 0.34, fov: 3.05 },
+    hero: { arms: [TADA_L, SHOW_R], palm: [[0.3, 0.5, 0.8], [-0.6, 0, 0.8]], hand: [0, 1], eye: 4, mouth: 1, screen: 0, head: [0.12, -0.04, 0.05], bodyYaw: -0.08 },
+    caption: { text: "NEW LISTING", mark: "ribbon" },
+    groove: { beats: 6, amp: 0.08, sway: 0.12, twist: 0.16, hold: [false, true], env: (t) => 1 - 0.85 * key(t, [[0.3, 0], [0.42, 1], [1.8, 1], [1.95, 0]]) },
+    act: (t, P, T, u) => {
+      // the right arm: shown → over the portal → in for the drumroll → thrown up → caught → held out to the lens → shown
+      const toDrop = key(t, [[0.3, 0], [0.52, 1, "io"]]);
+      const antic = key(t, [[0.84, 0], [1.08, 1, "io"], [1.22, 1], [1.27, 0, "out"]]);
+      const up = key(t, [[1.22, 0], [1.32, 1, "out"], [1.42, 1], [1.72, 0, "io"]]);
+      const offer = key(t, [[1.88, 0], [2.12, 1, "back"], [2.32, 1], [2.62, 0, "io"]]);
+      let armR;
+      if (t < 0.84) armR = mixArm(SHOW_R, DROP_R, toDrop);
+      else if (t < 1.22) armR = mixArm(DROP_R, ANTIC_R, antic);
+      else if (t < 1.88) armR = mixArm(SHOW_R, UP_R, up);
+      else armR = mixArm(SHOW_R, OFFERCOIN_R, offer);
+      const armL = mixArm(mixArm(TADA_L, ANTIC_L, antic), mirror(UP_R), up);
+      // the drumroll: a tremble that builds
+      const roll = nlBuild(t);
+      const jit = 0.03 * roll * Math.sin(TAU * 30 * u);
+      armR = nudge(armR, [0, 0, 0], [0, jit, 0]);
+      let coin = null;
+      if (t < NL_DROP[0] || t >= NL_RISE[1]) coin = kitWith(NL_COIN, COIN_GRIP, handOf(armR, 0.2));
+      else if (t < NL_DROP[1]) {
+        // falls into the portal, flattening and shrinking as it goes in
+        const s = EASE.in(seg(t, NL_DROP[0], NL_DROP[1]));
+        const from = kitWith(NL_COIN, COIN_GRIP, handOf(DROP_R, 0.2));
+        const size = NL_COIN.size * (1 - s);
+        if (size > 0.03) coin = { ...NL_COIN, pos: mix3(from.pos, PORTAL, s), size, rot: [0, -0.5 * Math.PI * s, 0] };
+      } else if (t >= NL_RISE[0]) {
+        // out of the portal, three flips on the way up, and into the hand face first
+        const s = seg(t, NL_RISE[0], NL_RISE[1]);
+        const pc = add(handOf(SHOW_R, 0.2), [0, -COIN_GRIP[1] * NL_COIN.size, 0]);
+        coin = { ...NL_COIN, pos: add(mix3(PORTAL, pc, s), [0, 4 * 1.7 * s * (1 - s), 0]), size: NL_COIN.size * Math.min(1, EASE.back(Math.min(1, s * 3.5))), rot: [0.2 * Math.sin(Math.PI * s), TAU * 3 * s, 0] };
+      }
+      const watch = key(t, [[0.5, 0], [0.7, 1, "io"], [1.22, 1], [1.3, 0, "out"]]);
+      const look = coin && t > NL_RISE[0] && t < NL_RISE[1] ? clamp01((coin.pos[1] - 0.4) / 1.6) : 0;
+      const hop = key(t, [[1.24, 0], [1.42, 1, "out"], [1.66, 0, "in"]]);
+      const stars = t < 0.3 || t >= 1.25, wide = t >= 0.6 && t < 0.9, giddy = t >= 0.9 && t < 1.25;
+      return {
+        kit: coin ? [coin] : [],
+        arms: [armL, armR],
+        // the right fist closes on the coin exactly when it lands in it
+        hand: [antic > 0.5 ? 1 : 0, t < NL_DROP[0] ? 1 : t < NL_RISE[1] ? (antic > 0.5 ? 1 : 0) : 1],
+        head: [P.head[0] + 0.22 * watch + 0.1 * look, P.head[1] + 0.2 * watch - 0.32 * look + 0.05 * roll, P.head[2] + 0.04 * watch],
+        gaze: [0.04 * watch, -0.05 * watch + 0.06 * look],
+        bodyYaw: P.bodyYaw + 0.12 * watch,
+        lean: [P.lean[0] + 0.08 * watch - 0.06 * hop + 0.1 * offer, P.lean[1] - 0.06 * watch],
+        offset: [jit * 0.5, P.offset[1] - 0.08 * antic + 0.28 * hop, 0.2 * offer],
+        squash: squashTo(1 - 0.08 * antic + 0.1 * pulse(t, 1.3, 0.1) - 0.1 * pulse(t, 1.7, 0.08) - 0.05 * pulse(t, 1.82, 0.06)),
+        eye: stars ? 4 : wide ? 8 : giddy ? 11 : 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.3, 0.05), pulse(t, 0.6, 0.05), pulse(t, 0.9, 0.05), pulse(t, 1.25, 0.05))) * (1 + 0.3 * pulse(t, 1.32, 0.12) + 0.08 * roll),
+        mouth: stars || giddy ? 1 : wide ? 4 : 0,
+        ant: [spring(t, 1.27, 0.55, 3.4, 0.8) + spring(t, 1.8, 0.3, 3.2, 0.6), 0.25 * roll * Math.sin(TAU * 30 * u) + spring(t, 1.27, -0.3, 3.4, 0.8)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const open = nlOpen(t), roll = nlBuild(t);
+      const p = at(PORTAL);
+      const flash = pulse(t, 1.27, 0.16);
+      const k = seg(t, 1.25, 1.65);
+      const portal = open > 0.001;
+      const coin = P.kit[0] ? at(P.kit[0].pos) : p;
+      return [
+        ["ribbon", 0.5, 0.865, 0.1 * (1 + 0.14 * pulse(t, 1.32, 0.16)), "NEW LISTING", -0.02 + 0.012 * Math.sin(TAU * 2 * u), 0.62, t > 1.34 && t < 1.79 ? (t - 1.34) / 0.45 : -1],
+        // the portal: a glow and three rings lying flat, turning faster as the drumroll builds
+        portal ? ["dot", p[0], p[1], (0.11 + 0.04 * roll + 0.06 * flash) * open, C.cyan, 0.55 * open] : none("dot"),
+        ...[0, 1, 2].map((i) => (portal ? ["ring", p[0], p[1], (0.06 + 0.035 * i) * open * (1 + 0.06 * Math.sin(TAU * (6 * u + i / 3)) * (1 + 2 * roll)), 0.006 + 0.004 * roll, [C.mint, C.cyan, C.white][i], 0.85 * open, 0.32] : none("ring"))),
+        // light climbing out of it, and the flash when the coin comes
+        ["sweep", p[0], p[1], (0.18 + 0.32 * roll + 0.25 * flash) * open, -Math.PI / 2, "#4BFCA6", (0.25 + 0.5 * roll + 0.5 * flash) * open, 0.2 + 0.1 * flash],
+        ["burst", p[0], p[1] - 0.04, k > 0 && k < 1 ? 0.06 + 0.16 * EASE.out(k) : 0, 14, 0.45, C.mint, 1 - k, 0.15, 0.009],
+        ...confetti(t, 1.27, [p[0], p[1] - 0.05], 20, 13, { life: 1.25, from: 0.18, fan: 0.64, speed: 0.85 }),
+        ...glints(t, 1.8, coin, 7, 33, { dist: 0.17, size: 0.022, colors: [C.gold, C.white, C.mint] }),
+        ["spark", coin[0] + 0.04, coin[1] - 0.05, 0.07 * pulse(t, 2.12, 0.18), 0.4],
+        // two glints that come and go round the coin it shows
+        ["twinkle", coin[0] - 0.08, coin[1] - 0.07, 0.024 * bump(u, 0.04, 0.09), 0.3, C.white, 1],
+        ["twinkle", coin[0] + 0.08, coin[1] + 0.02, 0.02 * bump(u, 0.92, 0.09), 0.9, C.gold, 1],
+      ];
+    },
+  },
 };
 
 /** How long one loop of `name` lasts, in seconds. */
@@ -1656,4 +1751,4 @@ function frameAt(name, u) {
   return P;
 }
 
-module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, PHONE_L, MEGA_MOUTHPIECE: [0, 0, -0.36], MOUTH };
+module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, PHONE_L, MEGA_MOUTHPIECE: [0, 0, -0.36], MOUTH, COIN_GRIP };
