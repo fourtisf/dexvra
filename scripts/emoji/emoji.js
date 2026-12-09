@@ -960,5 +960,13 @@ const ALIASES = {
 // and ✖ is the "Cancel" a sentence points at on a button — the pack's ✖ is the
 // X logo, so null: the trade bot prints it plain, never as a premium emoji.
 const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "⬜": "sq-off", "✖": null };
+// What the MAIN bot means by a character whose FIRST upload is something else.
+// Its templates print every plain emoji as Dexvra's animated one (premium.js
+// promoteEmoji), so this decides what "🟢 Buy bot on" turns into: a green status
+// dot, not the BUY badge; 🔴 "Buy bot off" a red dot, not the SELL badge; ⚪ a
+// hollow dot, not Sonic's mark; and 🌀 "Verifying your payment…" the hourglass,
+// not Elysium's mark. A slot that means a chain or a tier is resolved by KEY,
+// never through here (templates.js dx).
+const MAIN_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "🌀": "hourglass" };
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, PACKS, SET6, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, CHAIN_IDS: CHAINS.map((c) => c[0]) };

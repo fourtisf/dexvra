@@ -13,6 +13,7 @@ const { SITE_URL, CHANNELS, TRADEBOT_USERNAME, BOT_USERNAME, X_LISTING_URL } = r
 const premium = require("../premium");
 const tpl = require("../templates");
 const tokenEmoji = require("../tokenEmoji");
+const dexvraIds = require("../../../shared/emoji/dexvraIds");
 
 const { EMOJI: E, em } = tpl;
 
@@ -70,7 +71,7 @@ function emojiMapTemplate(key) {
         v = out + text.slice(pos, vEnd);
       }
     }
-    map[k] = v;
+    map[k] = tpl.slotValue(key, k, v);
   }
   return map;
 }
@@ -78,9 +79,13 @@ function emojiMapTemplate(key) {
 const chainEmojiMap = () => emojiMapTemplate("chain_emojis");
 const tierEmojiMap = () => emojiMapTemplate("tier_emojis");
 
+// A chain the map does not list falls back to its Dexvra mark (once the sets
+// are published) before the generic 💠: an operator's saved map from before a
+// chain was added — nine lines, typically — must not leave Polygon or Elysium
+// as a diamond on every post and buy alert.
 function chainEmoji(chain) {
   const id = (chainOf(chain) && chainOf(chain).id) || String(chain || "").toLowerCase();
-  return chainEmojiMap()[id] || "💠";
+  return chainEmojiMap()[id] || dexvraIds.markupOf(`chain-${id}`, "") || "💠";
 }
 const priceStr = (p) => (p && p > 0 ? fmtPrice(p) : "TBA");
 const mcStr = (m) => (m && m > 0 ? "$" + formatNumber(m) : "TBA");
@@ -129,6 +134,9 @@ function liqEmoji() {
     }
   }
   const line = text.split("\n").map((l) => l.trim()).find(Boolean) || "";
+  // the plain 💧 the default shipped with, saved as is, is not a choice: it takes
+  // Dexvra's drop once the sets are published (the default, which is that)
+  if (!isEntity && line.replace(/\uFE0F/g, "") === "💧") return String(tpl.DEFAULTS.liq_emoji || "💧");
   return line && line.length <= 64 ? line : "💧";
 }
 

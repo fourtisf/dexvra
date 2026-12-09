@@ -149,11 +149,18 @@ test("each ranked tier badge carries its tier number from packages.js", () => {
   }
 });
 
-test("each tier badge is uploaded under the character the admin bot's tier_emojis ships", () => {
+// The slot tables in bot/src/templates.js are the one source of each slot's
+// default (TIER_SLOTS → tier_emojis, RAID_STYLE_SLOTS → raid_style and the raid
+// card's per-field fallback): [pack key, the plain character it shipped as].
+const slotTable = (name: string): [string, string][] => {
   const src = readFileSync(join(ROOT, "bot", "src", "templates.js"), "utf8");
-  const block = /tier_emojis:\s*((?:"[^"]*"\s*\+?\s*)+)/.exec(src);
-  assert.ok(block, "the tier_emojis template was not found");
-  const shipped = Object.fromEntries([...block[1].matchAll(/"(\w+) = ([^\\"]+)/g)].map((m) => [m[1], m[2].trim()]));
+  const m = new RegExp(`const ${name} = \\[((?:\\["[^"]+", "[^"]+"\\],?\\s*)+)\\];`).exec(src);
+  assert.ok(m, `${name} was not found in bot/src/templates.js`);
+  return [...m[1].matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map((x) => [x[1], x[2]]);
+};
+
+test("each tier badge is uploaded under the character the admin bot's tier_emojis ships", () => {
+  const shipped = Object.fromEntries(slotTable("TIER_SLOTS"));
   assert.deepEqual(Object.keys(shipped), ["diamond", "gold", "platinum", "silver", "bronze", "xpress"]);
   for (const [tier, ch] of Object.entries(shipped)) {
     const e = (ALL as Entry[]).find((x) => x.id === `tier-${tier}`);
@@ -162,19 +169,16 @@ test("each tier badge is uploaded under the character the admin bot's tier_emoji
   }
 });
 
-test("every icon the raid card draws is in the pack", () => {
-  const src = readFileSync(join(ROOT, "bot", "src", "raid", "card.js"), "utf8");
-  const style = /STYLE_DEFAULT = \[([^\]]*)\]/.exec(src);
-  assert.ok(style, "the raid card's STYLE_DEFAULT was not found");
-  const chars = [...style[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(chars.length, 6);
-  const have = new Set((ALL as Entry[]).map((e) => e.emoji));
-  // ▰ ▱ are not emoji, and @Stickers takes only an emoji with a file: the bar's
-  // segments are uploaded under 🟩 ⬜ and say which character they stand for
-  const BAR: Record<string, string> = { "▰": "bar-on", "▱": "bar-off" };
-  for (const ch of chars) {
-    if (BAR[ch]) { const e = (ALL as Entry[]).find((x) => x.id === BAR[ch])!; assert.ok(e.use.includes(ch), `${e.id} does not say it stands for ${ch}`); continue; }
-    assert.ok(have.has(ch), `the raid card draws ${ch} and no emoji in the pack is uploaded under it`);
+test("every icon the raid card draws is in the pack, as the slot it fills", () => {
+  const slots = slotTable("RAID_STYLE_SLOTS");
+  assert.deepEqual(slots.map(([k]) => k), ["heart", "chat", "repost", "crew", "bar-on", "bar-off"]);
+  for (const [key, ch] of slots) {
+    const e = (ALL as Entry[]).find((x) => x.id === key);
+    assert.ok(e, `the raid card's ${ch} names "${key}", which is not in the pack`);
+    // ▰ ▱ are not emoji, and @Stickers takes only an emoji with a file: the bar's
+    // segments are uploaded under 🟩 ⬜ and say which character they stand for
+    if (ch === "▰" || ch === "▱") assert.ok(e.use.includes(ch), `${e.id} does not say it stands for ${ch}`);
+    else assert.equal(e.emoji, ch, `${key} is uploaded under ${e.emoji}, and the raid card ships ${ch}`);
   }
   // the bar's segments sit side by side, so they have no tile
   for (const id of ["bar-on", "bar-off"]) assert.equal((ALL as (Entry & { tile?: boolean })[]).find((e) => e.id === id)!.tile, false, `${id} must be drawn bare to read as one bar`);

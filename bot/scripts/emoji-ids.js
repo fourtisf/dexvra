@@ -3,7 +3,8 @@
 // every emoji, so the bots use Dexvra's own premium emoji instead of the ids
 // they shipped with (another project's pack, on the board and the post icons).
 //
-//   npm run emoji:ids                    the sets "dexvra" and "dexvratrade"
+//   npm run emoji:ids                    the sets emoji:publish made (dexvra_by_<bot>,
+//                                        dexvratrade_by_<bot>), else "dexvra" and "dexvratrade"
 //   npm run emoji:ids -- --sets a,b      set names in the order of emoji.js PACKS
 //   npm run emoji:ids -- --dry           read and report, write nothing
 //   npm run emoji:ids -- --print         also print the file, to commit it as ids.json
@@ -33,7 +34,7 @@ const ID_RE = /^\d{6,25}$/;
  * aliases, what the trade bot means by a character, and the trade bot's chain
  * emoji → the file to write and a report.
  */
-function buildIds({ manifest, stickers, setNames, aliases = {}, tradeBot = {}, tradeChains = [] }) {
+function buildIds({ manifest, stickers, setNames, aliases = {}, tradeBot = {}, tradeChains = [], mainBot = {} }) {
   const byKey = {};
   const report = [];
   for (const set of manifest.sets) {
@@ -50,9 +51,11 @@ function buildIds({ manifest, stickers, setNames, aliases = {}, tradeBot = {}, t
     const extra = list.filter((_, j) => !used.has(j));
     report.push({ set: set.n, name: setNames[set.n - 1] || set.short, want: want.length, got: list.length, matched: want.length - missing.length, missing, extra });
   }
-  // a character → the FIRST pack emoji uploaded under it (the icon it stands
-  // for, as scripts/emoji/usage.js reads it), then the aliases
+  // a character → what the MAIN bot means by it (MAIN_BOT: 🟢 is a status dot,
+  // not the BUY badge), else the FIRST pack emoji uploaded under it (the icon it
+  // stands for, as scripts/emoji/usage.js reads it), then the aliases
   const byChar = {};
+  for (const [ch, key] of Object.entries(mainBot || {})) if (byKey[key]) byChar[strip(ch)] = byKey[key].id;
   for (const e of manifest.emoji) if (byKey[e.id] && !byChar[strip(e.emoji)]) byChar[strip(e.emoji)] = byKey[e.id].id;
   for (const [ch, key] of Object.entries(aliases)) if (byKey[key] && !byChar[strip(ch)]) byChar[strip(ch)] = byKey[key].id;
   // the trade bot: its status dots, and its chains matched by chain, not character
@@ -84,49 +87,88 @@ async function getStickerSet(token, name, fetchImpl = fetch) {
   return j.result;
 }
 
+// The set names to read when none are given: the bot-owned sets
+// `npm run emoji:publish` creates (<short>_by_<bot username>, a Bot API rule),
+// then the plain short names a set made by hand in @Stickers would have.
+async function defaultNames(token, manifest, fetchImpl = fetch) {
+  let user = "";
+  try {
+    const r = await fetchImpl(`https://api.telegram.org/bot${token}/getMe`);
+    const j = await r.json();
+    user = (j && j.ok && j.result && j.result.username) || "";
+  } catch { /* the plain names are still worth trying */ }
+  return manifest.sets.map((s) => {
+    const base = s.short.toLowerCase();
+    return user ? [`${base}_by_${user}`, base] : [base];
+  });
+}
+
+/**
+ * Read the sets and write the ids file. `candidates[n-1]` is the list of names
+ * to try for set n, first answer wins. Shared by this script and
+ * emoji-publish.js, which calls it once the sets exist.
+ */
+async function fetchIds({ token, manifest, candidates, write = true, print = false, log = console.log, fetchImpl = fetch }) {
+  const { ALIASES, TRADE_BOT, MAIN_BOT } = require(path.join(REPO, "scripts", "emoji", "emoji.js"));
+  const stickers = {};
+  const setNames = [];
+  let failed = 0;
+  for (const set of manifest.sets) {
+    const names = candidates[set.n - 1] || [];
+    if (!names.length) { log(`· set ${set.n} (${set.name}): no name given — skipped`); continue; }
+    const errs = [];
+    for (const name of names) {
+      try {
+        const res = await getStickerSet(token, name, fetchImpl);
+        if (res.sticker_type && res.sticker_type !== "custom_emoji") throw new Error(`"${name}" is a ${res.sticker_type} set, not an emoji set`);
+        stickers[set.n] = res.stickers || [];
+        setNames[set.n - 1] = name;
+        log(`✓ set ${set.n} "${res.title}" (t.me/addemoji/${name}): ${stickers[set.n].length} emoji`);
+        break;
+      } catch (err) {
+        errs.push(`"${name}": ${err.message}`);
+      }
+    }
+    if (!stickers[set.n]) {
+      failed++;
+      log(`✗ set ${set.n} (${set.name}) — ${errs.join("; ")}`);
+      log(`  If it was published under another short name, pass the names in order with --sets (the last part of its t.me/addemoji link).`);
+    }
+  }
+  const tradeChains = tradeChainsFrom(fs.readFileSync(path.join(REPO, "tradebot", "chains.js"), "utf8"));
+  const { file, report } = buildIds({ manifest, stickers, setNames, aliases: ALIASES, tradeBot: TRADE_BOT, tradeChains, mainBot: MAIN_BOT });
+  for (const r of report) {
+    if (!stickers[r.set]) continue;
+    log(`  set ${r.set}: ${r.matched}/${r.want} matched${r.extra.length ? ` · ${r.extra.length} sticker(s) in the set that match no pack emoji` : ""}`);
+    for (const e of r.missing.slice(0, 12)) log(`    missing ${String(e.n).padStart(3, "0")} ${e.emoji} ${e.label} — not uploaded, or uploaded under another emoji`);
+    if (r.missing.length > 12) log(`    … and ${r.missing.length - 12} more`);
+  }
+  const n = Object.keys(file.byKey).length;
+  if (print) log(JSON.stringify(file, null, 1));
+  if (!n || !write) return { n, failed, file, written: false };
+  fs.writeFileSync(OUT + ".tmp", JSON.stringify(file, null, 1) + "\n");
+  fs.renameSync(OUT + ".tmp", OUT);
+  log(`\n${n} id(s) → ${path.relative(REPO, OUT)}${failed ? ` (${failed} set(s) could not be read; those keep their old ids)` : ""}`);
+  log("Restart the bots so they read it:");
+  log("  cd /opt/dexvra/bot && pm2 restart ecosystem.config.js --update-env && pm2 restart dexvra-tradebot --update-env");
+  return { n, failed, file, written: true };
+}
+
 async function main(argv = process.argv.slice(2)) {
   require("../src/config/loadEnv").loadEnv();
   const opt = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO, "public", "brand", "emoji", "manifest.json"), "utf8"));
-  const { ALIASES, TRADE_BOT } = require(path.join(REPO, "scripts", "emoji", "emoji.js"));
-  const setNames = (opt("--sets") || manifest.sets.map((s) => s.short.toLowerCase()).join(",")).split(",").map((s) => s.trim()).filter(Boolean);
   const token = process.env.BOT_TOKEN || "";
   if (!token) { console.error("BOT_TOKEN is not set (bot/.env) — any bot's token can read a public set."); process.exit(1); }
-
-  const stickers = {};
-  let failed = 0;
-  for (const set of manifest.sets) {
-    const name = setNames[set.n - 1];
-    if (!name) { console.log(`· set ${set.n} (${set.name}): no name given — skipped`); continue; }
-    try {
-      const res = await getStickerSet(token, name);
-      if (res.sticker_type && res.sticker_type !== "custom_emoji") throw new Error(`"${name}" is a ${res.sticker_type} set, not an emoji set`);
-      stickers[set.n] = res.stickers || [];
-      console.log(`✓ set ${set.n} "${res.title}" (t.me/addemoji/${name}): ${stickers[set.n].length} emoji`);
-    } catch (err) {
-      failed++;
-      console.log(`✗ set ${set.n} (${set.name}) as "${name}": ${err.message}`);
-      console.log(`  If it was published under another short name, pass the names in order with --sets (the last part of its t.me/addemoji link).`);
-    }
-  }
-  const tradeChains = tradeChainsFrom(fs.readFileSync(path.join(REPO, "tradebot", "chains.js"), "utf8"));
-  const { file, report } = buildIds({ manifest, stickers, setNames, aliases: ALIASES, tradeBot: TRADE_BOT, tradeChains });
-  for (const r of report) {
-    if (!stickers[r.set]) continue;
-    console.log(`  set ${r.set}: ${r.matched}/${r.want} matched${r.extra.length ? ` · ${r.extra.length} sticker(s) in the set that match no pack emoji` : ""}`);
-    for (const e of r.missing.slice(0, 12)) console.log(`    missing ${String(e.n).padStart(3, "0")} ${e.emoji} ${e.label} — not uploaded, or uploaded under another emoji`);
-    if (r.missing.length > 12) console.log(`    … and ${r.missing.length - 12} more`);
-  }
-  const n = Object.keys(file.byKey).length;
-  if (!n) { console.log("\nNothing matched — nothing written."); process.exit(1); }
-  if (argv.includes("--print")) console.log(JSON.stringify(file, null, 1));
-  if (argv.includes("--dry")) return console.log(`\n${n} id(s) read; --dry: nothing written.`);
-  fs.writeFileSync(OUT + ".tmp", JSON.stringify(file, null, 1) + "\n");
-  fs.renameSync(OUT + ".tmp", OUT);
-  console.log(`\n${n} id(s) → ${path.relative(REPO, OUT)}${failed ? ` (${failed} set(s) could not be read; those keep their old ids)` : ""}`);
-  console.log("Restart the bots so they read it:");
-  console.log("  cd /opt/dexvra/bot && pm2 restart ecosystem.config.js --update-env && pm2 restart dexvra-tradebot --update-env");
+  const given = opt("--sets");
+  const candidates = given
+    ? given.split(",").map((s) => s.trim()).filter(Boolean).map((s) => [s])
+    : await defaultNames(token, manifest);
+  const dry = argv.includes("--dry");
+  const res = await fetchIds({ token, manifest, candidates, write: !dry, print: argv.includes("--print") });
+  if (!res.n) { console.log("\nNothing matched — nothing written."); process.exit(1); }
+  if (dry) console.log(`\n${res.n} id(s) read; --dry: nothing written.`);
 }
 
 if (require.main === module) main().catch((err) => { console.error(err); process.exit(1); });
-module.exports = { buildIds, tradeChainsFrom, getStickerSet };
+module.exports = { buildIds, tradeChainsFrom, getStickerSet, fetchIds, defaultNames, OUT };

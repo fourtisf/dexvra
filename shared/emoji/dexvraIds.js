@@ -83,4 +83,28 @@ const loaded = () => !off() && load().byKey.size > 0;
 /** The pack ids of every chain the published sets carry a mark for ("solana", …). */
 const chains = () => (off() ? [] : [...load().byKey.keys()].filter((k) => k.startsWith("chain-")).map((k) => k.slice(6)));
 
-module.exports = { idOf, charOf, idForChar, tradeIdForChar, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };
+/**
+ * The pack emoji named by `key` as the main bot's premium markup —
+ * "[🔥](emoji/<id>)" — or `plain` when the sets are not published.
+ *
+ * By KEY, never by character, and that is the whole reason this exists beside
+ * idForChar: in a slot the character often means something the first upload
+ * under it does not (🟢 in the buy row is a green dot, the pack's first 🟢 is the
+ * BUY badge; 💎 as a tier is the Diamond badge, the pack's first 💎 is the gem).
+ * The character inside the brackets — what a reader without Premium sees — is
+ * the slot's own `plain` when that is an emoji: an operator's 😀 Swap emoji is
+ * recorded against the character the default ships (templates.emoji.json
+ * {i, from, to}), and changing it would quietly drop their swap. When `plain`
+ * is NOT an emoji (▰ ▱ 𝕏), it is the character the emoji was uploaded under: a
+ * custom-emoji entity over a non-emoji is not something to bet a whole message
+ * on, since Telegram rejects the message rather than the emoji.
+ */
+const EMOJI_CHAR = /\p{Extended_Pictographic}/u;
+const markupOf = (key, plain = "") => {
+  const id = idOf(key);
+  if (!id) return String(plain);
+  const shown = EMOJI_CHAR.test(String(plain)) ? String(plain) : charOf(key) || String(plain);
+  return `[${shown}](emoji/${id})`;
+};
+
+module.exports = { idOf, charOf, idForChar, tradeIdForChar, markupOf, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };

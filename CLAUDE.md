@@ -18818,20 +18818,160 @@ before the badges, platinum in gold, and the faces decoded the blank way again.
 
 ⚠️ **What this does NOT do.**
 
-- It does not make the pack exist on Telegram. A custom emoji set is created by
-  hand in @Stickers (`/newemojipack`, then "Video emoji", then each `.webm`
-  with its emoji from the manifest, then `/publish`), one file at a time.
-- It does not change what the bots post. The trending board's built-in rank
-  and chain emoji (`bot/src/config/premiumEmoji.js`) are still another
-  project's public pack, and rank 10 has none. Once the Dexvra set is
-  published, its ids can replace those (an operator pastes one into the admin
-  bot's 😀 Swap emoji and the id is stored), and the board gets its own 10.
+- ~~It does not make the pack exist on Telegram~~ — superseded: `npm run
+  emoji:publish` creates the sets as the bot (see "KERJAKAN SEMUANYAAA" below).
+  By hand in @Stickers still works; `npm run emoji:ids` reads either.
+- ~~It does not change what the bots post~~ — superseded: with the ids read
+  back, the board, the post icons, every slot and every plain template emoji
+  are Dexvra's (the two sections below).
 - A custom emoji animates only for a viewer with Telegram Premium, and is sent
   only by a premium user account (GramJS) or by a bot in a private chat whose
   owner has Premium. Everyone else sees the emoji it was uploaded under.
 
 **Config a fix depends on:** nothing. `public/` and `scripts/` only, so the
 deploy rebuilds the web app once; no bot is restarted.
+
+#### "KERJAKAN SEMUANYAAA … HARUS FULL EMOJI ANIMASI" — every emoji the bots print, and a publish that needs no 212 uploads
+
+Asked straight after an audit of "what is still missing". The drawings were
+complete; three things stood between the pack and an animated bot, and each
+one would have left emoji plain after publishing:
+
+| gap | now |
+| --- | --- |
+| only the ~27 icons a template marked with `em()` carried an id; the other ~400 plain emoji in the templates stayed plain however complete the pack | **every plain emoji in a template is promoted** at render (`premium.promoteEmoji`) |
+| the emoji-only SLOTS (tier badge, chain logo, liquidity, buy-alert socials, buy size row, raid icons, board title and new-entry mark) defaulted to plain characters | **each slot default is the pack emoji of that MEANING, by key** (`dexvraIds.markupOf`) |
+| a saved template or board still holding another project's built-in ids, or the old plain defaults, would shadow Dexvra's for ever | **the old defaults are read as old defaults** and give way, at read time |
+| 212 files uploaded one at a time in @Stickers | **`npm run emoji:publish`** creates both emoji sets and Dexbot's sticker set through the Bot API, then writes the ids |
+
+**1. Every plain template emoji animates — `premium.promoteEmoji`.**
+- On the TEMPLATE, before its `{vars}`: a token name or a project's text is
+  never rewritten. `renderValue` and `markup()` both run it
+  (`templates.promoteTemplate`).
+- Both stored shapes. In a markup string a plain emoji becomes
+  `[🚀](emoji/<id>)`; inside a link label or bold it nests (parse() reduces
+  fragments first), inside `code` it keeps its character and no entity. In an
+  admin-pasted `{text, entities}` value a `custom_emoji` entity is added over
+  each plain emoji not covered by one, nor by code/pre — ⚠️ nor cut by another
+  entity's edge, a crossing shape Telegram rejects.
+- An emoji already premium is never touched, so an operator's choice wins. At
+  most 50 custom emoji in a template.
+- ⚠️ **A legacy HTML template is skipped**: markup in it would flip it out of
+  the HTML path.
+- ⚠️ **A character means what the MAIN bot means by it** (`MAIN_BOT` in
+  `scripts/emoji/emoji.js`, applied by `emoji:ids` to `byChar`): its templates
+  print 🟢/🔴 as ON/OFF ("🟢 Buy bot on") and 🌀 as "Verifying your payment…",
+  and the first uploads under those are the BUY badge, the SELL badge and
+  Elysium's mark. So 🟢 → green dot, 🔴 → red dot, ⚪ → hollow dot, 🌀 → hourglass.
+- `PREMIUM_EMOJI_PROMOTE=0` keeps every template exactly as stored (the switch
+  the board's promotion already used). Not published → nothing changes.
+
+**2. The slots — by KEY, never by character.**
+- `dexvraIds.markupOf(key, plain)` is the one owner. The character inside the
+  brackets is the slot's own when it is an emoji (an operator's 😀 Swap is
+  recorded against the shipped character, `templates.emoji.json` `{i, from,
+  to}`, and changing it would drop their swap); when it is NOT an emoji (▰ ▱ 𝕏)
+  it is the upload character — a custom emoji over a non-emoji is not worth a
+  rejected message.
+- `tier_emojis` → `tier-<key>` (💎 is the Diamond badge, not the gem);
+  `chain_emojis` → `chain-<key>` for **all 23 chains** (the plain default listed
+  nine; the rest fell back to 💠 on posts and buy alerts), and `chainEmoji()`
+  falls back to the chain's Dexvra mark before 💠 for a saved map missing it;
+  `liq_emoji` → `drop`; `social_emojis` → `globe`/`x`/`telegram`;
+  `group_buy_style` → `dot-on`|`whale` (a row of green dots, not ten BUY
+  badges); `raid_style` → `heart`/`chat`/`repost`/`crew`/`bar-on`/`bar-off`;
+  the board's title → `fire`, its new-entry mark → `newmark`.
+- `raid/card.js` `STYLE_DEFAULT` and `buyMonitor` `BAR_DEFAULT` are now the
+  shipped template split, so the per-field fallback cannot drift from the
+  default.
+- ⚠️ **The template notes on `group_buy_style` and `raid_style` said "PLAIN
+  UNICODE ONLY".** Both are read with `markup()` and have animated a pasted
+  premium emoji since the buy row and the raid rows were fixed for it; the note
+  would have talked an operator out of the swap. Corrected.
+
+**3. Old defaults give way; choices are kept.**
+- A saved slot line still holding the plain character the default shipped with
+  (`plasma = 🟢`, a `💧` liquidity, `❤️|💬|🔁|🤝|▰|▱`) is the old default saved
+  with the rest, and takes Dexvra's — ⚠️ resolved by the SLOT (plasma's 🟢 is
+  plasma's mark, not a dot). Anything else written there is kept exactly
+  (`templates.slotValue`, `raidStyle`, `liqEmoji`).
+- The board's saved 🔥/🌩 and its old premium rank and chain ids
+  (`pe.LEGACY_RANK_IDS`, `LEGACY_CHAIN_IDS`, captured before the Dexvra
+  overlay) count as built-in. ⚠️ `setRankEmoji` once wrote the whole resolved
+  set, so a store from then holds all nine old badges — without this each one
+  shadows Dexvra's for ever.
+- A saved template (or an emoji swap) still holding an OLD built-in id from
+  `templates.js` `E` takes Dexvra's of the same meaning (`upgradeLegacy`,
+  recorded by `em()` as it resolves each call site). ⚠️ `E.cross` is two
+  meanings — the red cross, and the X logo in front of a project's X link — so
+  the text after it decides. An id that is not one of ours is never touched.
+- **No file is rewritten** — it all happens on read, so `DEXVRA_EMOJI=0` undoes
+  it, and there is no write racing the two bot processes on `templates.json`.
+
+**4. `npm run emoji:publish` (bot/).**
+- Creates `dexvra_by_<bot>` and `dexvratrade_by_<bot>` (custom emoji, video)
+  and `dexbot_by_<bot>` (the 24 animated Dexbot stickers), then reads the emoji
+  sets back and writes `shared/emoji/ids.local.json` through `emoji-ids.js`
+  `fetchIds`. `emoji:ids` with no `--sets` now tries those bot-owned names
+  first, then the plain `dexvra`/`dexvratrade` a hand-made set would have.
+- ⚠️ **Telegram's rules, each a way it fails:** a bot-made set must be named
+  `<short>_by_<bot username>`; the set belongs to a USER (`--owner`, default
+  the first built-in admin id) who must have **started the bot** — the refusal
+  says which account to open it from; emoji sets hold ≤200, sticker sets ≤120,
+  checked with every file's size before a single request.
+- ⚠️ **It resumes and never duplicates.** An existing set is read first; its
+  stickers must be the pack's in order, emoji for emoji, and only the rest is
+  added. A set that is not a prefix stops the run with the position and adds
+  nothing. A 429 is waited out (`retry_after`). `--dry` reads and reports only.
+- `--replace a,b` re-uploads changed pictures in place (`replaceStickerInSet`)
+  — the tier badges 140–144, for a set uploaded before they got numbers.
+- `--no-stickers` skips Dexbot. `STICKER_EMOJI` is the one place each Dexbot
+  sticker's emoji is chosen; a test fails on a pose with none.
+- ⚠️ **The Bot API spellings (Bot API 7.2+: `uploadStickerFile`,
+  `createNewStickerSet` with `sticker_type` and `InputSticker.format`,
+  `addStickerToSet`, `replaceStickerInSet`) are from knowledge, not measured**:
+  core.telegram.org and api.telegram.org are unreachable from this sandbox. The
+  first run on the box is the measurement, and every refusal is printed whole.
+
+```bash
+cd bot && node scripts/run-tests.js test/premiumPromote.test.js test/emojiPublish.test.js test/dexvraEmojiIds.test.js   # 7 + 14 + 20 tests, no network
+cd /opt/dexvra/bot && npm run emoji:publish -- --dry
+cd /opt/dexvra/bot && npm run emoji:publish
+```
+
+Forty guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and six tests:
+- **slots:** the tier slot plain, the chain slot back to nine, liquidity plain,
+  the buy row as the BUY badge, a saved choice overwritten, no legacy upgrade
+  of a saved slot, the map reader skipping it, a saved plain 💧 kept, a saved
+  ▰▱ raid row kept, the raid fallback private again, an unlisted chain back to
+  💠, a non-emoji alt text;
+- **promotion:** none at all, none at render, no legacy upgrade, the switch
+  ignored, a legacy HTML template promoted, no cap, an existing fragment
+  re-wrapped, an entity over code, a crossing entity;
+- **meanings and legacy ids:** MAIN_BOT emptied, buildIds ignoring it, the X
+  context ignored, every icon left unmapped, the board's old rank and chain ids
+  shadowing Dexvra's, the board title plain;
+- **publish:** no prefix check, duplicates on resume, no flood wait, a create
+  over an existing set, a dry run that writes, the other kind written into, the
+  never-started owner unsaid, a replace at the wrong position, a name without
+  `_by_<bot>`, and emoji:ids not trying the bot-owned names.
+
+⚠️ Three SURVIVED the first run. Two were test gaps: the tier default is
+upgraded at read time anyway, so only the EDITOR's view could tell (now
+asserted), and the chain fallback needs a saved map that LACKS the chain (the
+default lists all 23). The third was a dead clause in the board title's
+built-in check — the `charOf` clause already covers a saved plain 🔥 — and it
+was removed rather than kept as a line claiming cover it did not provide.
+
+**Config a fix depends on:** run `npm run emoji:publish` once on the box (the
+owner account must have pressed Start on the main bot first), then restart all
+three bot processes. ⚠️ An operator's own premium emoji pasted into a slot
+(from another pack) stays theirs — ♻️ Reset default in @dexvraadminbot takes
+Dexvra's. ⚠️ Custom emoji animate in DMs and groups only while the BotFather
+owner has Telegram Premium; channel posts go through the GramJS account.
+⚠️ This touches `shared/`, `bot/`, `scripts/` and a test in `src/`, so
+`npm run deploy` restarts all three bot processes and rebuilds the web app.
 
 ## Conventions
 

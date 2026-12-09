@@ -349,7 +349,83 @@ function appendBlock(payload, block, opts) {
   };
 }
 
+// ── Plain emoji → premium ───────────────────────────────────────────────────
+// A template's PLAIN emoji, wrapped as premium emoji where `idFor(char)` knows
+// one. This is what turns "every emoji the bot prints is in the Dexvra pack"
+// into "every emoji the bot prints animates": only the icons a template marked
+// with em() carried an id, and the other ~400 plain emoji across the templates
+// stayed plain however complete the pack was.
+//
+// It runs on the TEMPLATE, before its {vars} are substituted, so a token name
+// or a project's text is never rewritten. Both stored shapes:
+//   • a markup string: each plain emoji becomes "[🚀](emoji/<id>)". One inside a
+//     link label or a bold span is fine — parse() reduces fragments first and
+//     emits the emoji NESTED in the link; one inside a `code` span keeps its
+//     character and no entity, which parse() already decides.
+//   • an admin-pasted {text, entities} value: a custom_emoji entity is added over
+//     each plain emoji not already covered by one, nor by code/pre, nor cut by
+//     another entity's edge (a crossing entity is a shape Telegram rejects).
+// An emoji already premium is never touched, so an operator's own choice wins.
+// At most `max` custom emoji in the result, counting the ones already there.
+const PICTO = /\p{Extended_Pictographic}/u;
+const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
+const FRAG_RE = /\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g;
+const NO_FRAG_CHAR = /[[\]()`*\n]/;
+function promoteEmoji(val, idFor, max = 50) {
+  if (typeof idFor !== "function") return val;
+  if (val && typeof val === "object" && val.text != null) return promoteEntities(val, idFor, max);
+  if (val == null || typeof val === "object") return val;
+  const s = String(val);
+  let count = (s.match(FRAG_RE) || []).length;
+  const wrap = (chunk) => {
+    let r = "";
+    for (const { segment: g } of SEGMENTER.segment(chunk)) {
+      const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g) : null;
+      if (id) {
+        r += `[${g}](emoji/${id})`;
+        count++;
+      } else r += g;
+    }
+    return r;
+  };
+  let out = "";
+  let last = 0;
+  FRAG_RE.lastIndex = 0;
+  for (let f; (f = FRAG_RE.exec(s)) !== null; ) {
+    out += wrap(s.slice(last, f.index)) + f[0];
+    last = f.index + f[0].length;
+  }
+  return out + wrap(s.slice(last));
+}
+function promoteEntities(val, idFor, max) {
+  const text = String(val.text);
+  const ents = Array.isArray(val.entities) ? val.entities : [];
+  let count = ents.filter((e) => e.type === "custom_emoji").length;
+  const add = [];
+  let off = 0;
+  for (const { segment: g } of SEGMENTER.segment(text)) {
+    const at = off;
+    const end = (off += g.length);
+    if (count >= max || !PICTO.test(g)) continue;
+    const blocked = ents.some((e) => {
+      const eEnd = e.offset + e.length;
+      if (["custom_emoji", "code", "pre"].includes(e.type) && e.offset < end && at < eEnd) return true;
+      // another entity's edge falling INSIDE the emoji would cross it
+      return (e.offset > at && e.offset < end) || (eEnd > at && eEnd < end);
+    });
+    if (blocked) continue;
+    const id = idFor(g);
+    if (!id) continue;
+    add.push({ type: "custom_emoji", offset: at, length: g.length, custom_emoji_id: String(id) });
+    count++;
+  }
+  if (!add.length) return val;
+  const entities = [...ents, ...add].sort((a, b) => a.offset - b.offset || b.length - a.length);
+  return { ...val, entities };
+}
+
 module.exports = {
+  promoteEmoji,
   ensureCode,
   appendBlock,
   parse,

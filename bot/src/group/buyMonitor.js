@@ -241,7 +241,9 @@ function buyEmojiRow(usd, glyph) {
 }
 
 const BAR_WIDTH = 10;
-const BAR_DEFAULT = ["🟢", "🐋"];
+// the shipped group_buy_style itself (normal | whale): one source for the default
+// and the per-position fallback, Dexvra's emoji once the sets are published
+const BAR_DEFAULT = String(tpl.DEFAULTS.group_buy_style).split("|");
 
 /** The row's two icons — normal buy | whale — falling back per position so a
  *  half-written override still renders a row rather than nothing.

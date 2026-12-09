@@ -10,6 +10,7 @@
 const { loadJSONSync, saveJSON } = require("../helpers/persist");
 const { CHAIN_ORDER, chainOf } = require("../config/chains");
 const pe = require("../config/premiumEmoji");
+const dexvraIds = require("../../../shared/emoji/dexvraIds");
 
 const FILE = "trendingBoard.json";
 
@@ -49,17 +50,21 @@ const DEFAULT_CHAIN_LOGOS = {
 const FALLBACK_LOGO = "🔹";
 
 // The emoji at the head of the board's TITLE line ("🔥 Dexvra Trending — live
-// featured slots"). Plain unicode by default: no verified premium id exists for
-// a fire, and a GUESSED id makes Telegram reject the whole message with
-// EMOJI_INVALID — i.e. no board at all. The operator sets their own premium fire
-// from @dexvraadminbot, which stores it as "[🔥](emoji/<id>)" like every other
-// slot.
-const DEFAULT_TITLE_EMOJI = "🔥";
+// featured slots"). Dexvra's own fire once the emoji sets are published — an id
+// Telegram itself handed back (shared/emoji/dexvraIds.js), never a guessed one:
+// a guessed id makes Telegram reject the whole message with EMOJI_INVALID, i.e.
+// no board at all. Not published → plain unicode, as it always was. The
+// operator can still set their own from @dexvraadminbot, which stores it as
+// "[🔥](emoji/<id>)" like every other slot.
+const TITLE_PLAIN = "🔥";
+const DEFAULT_TITLE_EMOJI = dexvraIds.markupOf("fire", TITLE_PLAIN);
 // Marks a token whose trend slot STARTED recently. A board that is edited in
 // place looks the same at 09:00 and 15:00 unless something says what changed,
 // and "what just entered" is the only thing a returning reader is looking for.
-// Settable (premium included) from @dexvraadminbot, same as the title.
-const DEFAULT_NEW_EMOJI = "🌩";
+// Settable (premium included) from @dexvraadminbot, same as the title. Dexvra's
+// own mark once the sets are published, same rule as the title.
+const NEW_PLAIN = "🌩";
+const DEFAULT_NEW_EMOJI = dexvraIds.markupOf("newmark", NEW_PLAIN);
 const DEFAULT_NEW_HOURS = 3; // Fourtis uses 3h; short enough that the mark means "now"
 const NEW_HOURS_MIN = 1;
 const NEW_HOURS_MAX = 48;
@@ -83,20 +88,31 @@ function isBuiltinRank(pos, value) {
   const v = String(value || "").trim();
   if (!v) return true;
   const d = defaultRank(pos);
-  return v === d || v === pe.charOf(d) || v === LEGACY_RANK_DEFAULTS[pos - 1];
+  // …and the PREMIUM default of the day before the Dexvra sets (pe.LEGACY_RANK_IDS)
+  const old = pe.LEGACY_RANK_IDS[pos];
+  return v === d || v === pe.charOf(d) || v === LEGACY_RANK_DEFAULTS[pos - 1] || (!!old && pe.idOf(v) === old);
 }
+// The plain characters these two defaults were before the Dexvra sets are
+// built-in too: a value saved as the old default is not operator intent, and
+// must not shadow Dexvra's emoji once it exists (the LEGACY_RANK_DEFAULTS rule).
+const strip = (v) => String(v || "").replace(/\uFE0F/g, "").trim();
 function isBuiltinNewEmoji(value) {
-  return String(value || "").trim() === DEFAULT_NEW_EMOJI;
+  const v = String(value || "").trim();
+  return v === DEFAULT_NEW_EMOJI || strip(v) === strip(NEW_PLAIN);
 }
 function isBuiltinTitleEmoji(value) {
   const v = String(value || "").trim();
+  // (a saved plain 🔥 is caught by the charOf clause: the markup default's
+  // character IS the plain one — a strip(TITLE_PLAIN) clause here was dead, and
+  // a mutation run said so; the new-entry mark below has no charOf clause)
   return !v || v === DEFAULT_TITLE_EMOJI || v === pe.charOf(DEFAULT_TITLE_EMOJI);
 }
 function isBuiltinChainLogo(chain, value) {
   const v = String(value || "").trim();
   if (!v) return true;
   const d = defaultChainLogo(chain);
-  return v === d || v === pe.charOf(d) || v === DEFAULT_CHAIN_LOGOS[chain];
+  const old = pe.LEGACY_CHAIN_IDS[chain];
+  return v === d || v === pe.charOf(d) || v === DEFAULT_CHAIN_LOGOS[chain] || (!!old && pe.idOf(v) === old);
 }
 
 function load() {

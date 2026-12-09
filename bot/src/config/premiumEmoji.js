@@ -70,6 +70,14 @@ const CHAIN_EMOJI = {
 // pack draws, not only the seven above. The fallback CHARACTERS stay what they
 // were (what a non-premium viewer sees, and what an operator's saved plain
 // emoji promotes from); only the ids change. Not published → nothing changes.
+// The ids this file shipped BEFORE the Dexvra sets (another project's pack),
+// kept so a value an operator's store still holds with one of them is read as
+// the OLD DEFAULT — not as a choice — and gives way to Dexvra's. setRankEmoji
+// once wrote the whole resolved set, built-ins included, so a store from then
+// holds all nine of these, and without this every one of them would shadow the
+// Dexvra badge for ever.
+const LEGACY_RANK_IDS = { ...RANK_IDS };
+const LEGACY_CHAIN_IDS = Object.fromEntries(Object.entries(CHAIN_EMOJI).map(([k, c]) => [k, c.id]));
 for (let pos = 1; pos <= 10; pos++) {
   const id = dexvra.idOf(`n${pos}`);
   if (id) RANK_IDS[pos] = id;
@@ -155,7 +163,19 @@ function promoteChain(chain, frag) {
   return promote(s);
 }
 
+/** The Dexvra pack key an OLD built-in id stood for ("n3", "chain-solana"), or null. */
+function legacyKey(id) {
+  const s = String(id || "");
+  if (!s) return null;
+  for (const [pos, v] of Object.entries(LEGACY_RANK_IDS)) if (v && v === s) return `n${pos}`;
+  for (const [chain, v] of Object.entries(LEGACY_CHAIN_IDS)) if (v === s) return `chain-${chain}`;
+  return null;
+}
+
 module.exports = {
+  LEGACY_RANK_IDS,
+  LEGACY_CHAIN_IDS,
+  legacyKey,
   RANK_IDS,
   RANK_CHARS,
   CHAIN_EMOJI,

@@ -25,8 +25,12 @@ const BAR_WIDTH = RAID_BAR_WIDTH;
 const ROSTER_SHOWN = 6;
 const POST_CLIP = 140;
 
-// likes | replies | reposts | crew | bar-filled | bar-empty
-const STYLE_DEFAULT = ["❤️", "💬", "🔁", "🤝", "▰", "▱"];
+// likes | replies | reposts | crew | bar-filled | bar-empty — the shipped
+// raid_style itself, so a field that falls back lands on the same icon the
+// default shows (the Dexvra pack emoji once the sets are published, ❤️ 💬 🔁 🤝 ▰ ▱
+// before). Two literals here and in templates.js is how they drift.
+const STYLE_DEFAULT = String(tpl.DEFAULTS.raid_style).split("|");
+const RAID_STYLE_PLAIN = tpl.RAID_STYLE_SLOTS.map(([, plain]) => plain);
 
 const TEMPLATE_KEYS = {
   running: "raid_card",
@@ -55,7 +59,10 @@ function raidStyle() {
     return STYLE_DEFAULT.slice();
   }
   const parts = raw.split("|").map((s) => s.trim());
-  return STYLE_DEFAULT.map((fallback, i) => parts[i] || fallback);
+  // a field still holding the plain character the default shipped with (saved
+  // with the rest of the row) is the old default, not a choice: it takes the
+  // current default — ▰ ▱ are not emoji, so nothing else would ever animate them
+  return STYLE_DEFAULT.map((fallback, i) => (!parts[i] || parts[i] === RAID_STYLE_PLAIN[i] ? fallback : parts[i]));
 }
 
 const clamp01 = (n) => (n < 0 ? 0 : n > 1 ? 1 : n);

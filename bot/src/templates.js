@@ -16,6 +16,7 @@ const path = require("node:path");
 const { loadJSONSync, saveJSON, DATA_DIR } = require("./helpers/persist");
 const { escapeHtml } = require("./helpers/format");
 const premium = require("./premium");
+const { CHAIN_ORDER } = require("./config/chains");
 
 const FILE = "templates.json";
 // Swapped icons live SEPARATELY from the templates they decorate. Writing them
@@ -74,10 +75,70 @@ const E = {
 // front of a project's X link is the X logo, not a red cross). Not published, or
 // no Dexvra emoji for that character → the id in E, exactly as before.
 const dexvra = require("../../shared/emoji/dexvraIds");
+// Each old built-in id (E above) → the Dexvra id(s) em() resolved it to, so a
+// saved template still holding one gives way to Dexvra's (upgradeLegacy). One
+// old id can mean two things — E.cross is the red cross AND, in front of a
+// project's X link, the X logo — and then the context decides.
+const LEGACY_TO = new Map();
 const em = (emoji, id, key) => {
   const use = (key && dexvra.idOf(key)) || dexvra.idForChar(emoji) || id;
+  if (id && use && use !== id) (LEGACY_TO.get(id) || LEGACY_TO.set(id, new Set()).get(id)).add(use);
   return use ? `[${emoji}](emoji/${use})` : emoji;
 };
+
+// ── The emoji-only SLOTS: one `key = emoji` or `a|b|c` setting per surface ──
+// (the tier badge, the chain logo, the liquidity icon, the buy-alert socials,
+// the buy size row, the raid card's icons). Their defaults used to be plain
+// characters, so publishing the Dexvra sets changed none of them and an
+// operator had ~30 emoji to paste by hand. With the sets published each slot
+// default is the pack emoji of that MEANING, named by key (dexvra.markupOf):
+// never by character, because in a slot the character means something the
+// first upload under it does not — 🟢 in the buy row is a green dot, not the
+// BUY badge; 💎 as a tier is the Diamond badge, not the gem. Not published →
+// the plain characters these defaults always were. A saved operator value still
+// wins, as everywhere in this file.
+const dx = (key, plain) => dexvra.markupOf(key, plain);
+const TIER_SLOTS = [["diamond", "💎"], ["gold", "🥇"], ["platinum", "🏆"], ["silver", "🥈"], ["bronze", "🥉"], ["xpress", "⚡"]];
+// the chains the plain default has always listed, with their plain characters
+const CHAIN_SLOT_PLAIN = { solana: "🟣", ethereum: "🔷", bsc: "🟡", base: "🔵", robinhood: "🪶", tron: "🔴", ton: "🔹", sui: "💧", plasma: "🟢" };
+function chainSlotsDefault() {
+  // published: every chain the bot knows gets its own mark (the plain default
+  // only ever listed nine, and the rest fell back to 💠 on posts and buy alerts)
+  const published = CHAIN_ORDER.some((c) => dexvra.idOf(`chain-${c}`));
+  const keys = published ? [...new Set([...CHAIN_ORDER, ...Object.keys(CHAIN_SLOT_PLAIN)])] : Object.keys(CHAIN_SLOT_PLAIN);
+  // a chain with no plain character of its own shows the one its mark was
+  // uploaded under to a reader without Premium (markupOf, given no plain)
+  return keys.map((c) => `${c} = ${dx(`chain-${c}`, CHAIN_SLOT_PLAIN[c] || "") || "💠"}`).join("\n");
+}
+// buy row: normal buy | whale wallet
+const BUY_STYLE_SLOTS = [["dot-on", "🟢"], ["whale", "🐋"]];
+// raid card: likes | replies | reposts | crew | bar filled | bar empty. ▰ ▱ are not
+// emoji; the pack's segments are uploaded under 🟩 ⬜, which is what a reader
+// without Premium then sees — still a bar.
+const RAID_STYLE_SLOTS = [["heart", "❤️"], ["chat", "💬"], ["repost", "🔁"], ["crew", "🤝"], ["bar-on", "▰"], ["bar-off", "▱"]];
+const slotRow = (slots) => slots.map(([k, plain]) => dx(k, plain)).join("|");
+// The `key = emoji` slot maps: which pack emoji each line means, and the plain
+// character each line shipped with before the sets existed.
+const SLOT_MAPS = {
+  chain_emojis: { key: (k) => `chain-${k}`, plain: CHAIN_SLOT_PLAIN },
+  tier_emojis: { key: (k) => `tier-${k}`, plain: Object.fromEntries(TIER_SLOTS) },
+  social_emojis: { key: (k) => ({ website: "globe", x: "x", telegram: "telegram" })[k], plain: { website: "🌐", x: "𝕏", telegram: "💬" } },
+};
+/**
+ * A line of a saved slot map that still holds the PLAIN character the default
+ * shipped with is not an operator's choice — it is the old default, saved along
+ * with the rest of the map — so it takes Dexvra's emoji of that meaning, the
+ * LEGACY_RANK_DEFAULTS rule on the board. Anything else the operator wrote,
+ * premium or plain, is kept exactly.
+ */
+function slotValue(mapKey, k, v) {
+  const m = SLOT_MAPS[mapKey];
+  if (!m || premium.hasPremiumMarkup(v)) return v;
+  const strip = (x) => String(x || "").replace(/\uFE0F/g, "").trim();
+  const plain = m.plain[k];
+  if (plain == null || strip(v) !== strip(plain)) return v;
+  return dx(m.key(k), plain);
+}
 
 // ── Channel-post building blocks (code-level only, NOT separate templates) ──
 // Inlined into every channel-post DEFAULT below so each stored template is the
@@ -582,9 +643,11 @@ const DEFAULTS = {
   // MISSING, and "▰▱▱▱▱▱▱▱▱▱" on a real buy reads as something failing rather
   // than something good happening. A buy alert should never render mostly empty.
   //
-  // PLAIN UNICODE ONLY — this string is split apart and repeated as plain text,
-  // so it cannot carry premium-emoji entities. Same rule as raid_style.
-  group_buy_style: "🟢|🐋",
+  // A premium emoji here animates in the row: buyBarStyle() reads it with
+  // markup() and repeats the "[🟢](emoji/id)" fragment, one entity per copy.
+  // (This note used to say PLAIN UNICODE ONLY, which had stopped being true and
+  // would have talked an operator out of the swap.)
+  group_buy_style: slotRow(BUY_STYLE_SLOTS),
   // THERE IS NO "ESTIMATED BUY" TEMPLATE ANY MORE, and this note is here so
   // nobody adds one back. It existed for when the per-transaction feed was
   // unreadable: it diffed the pool's rolling 24h volume, said "≈ $340 across 11
@@ -874,7 +937,7 @@ const DEFAULTS = {
   //
   // A `key = emoji` map, so the picker labels each button with the network it
   // belongs to instead of showing three anonymous glyphs.
-  social_emojis: "website = 🌐\nx = 𝕏\ntelegram = 💬",
+  social_emojis: `website = ${dx("globe", "🌐")}\nx = ${dx("x", "𝕏")}\ntelegram = ${dx("telegram", "💬")}`,
   social_labels: "Website|X|Telegram",
   // ── Dexvra Raid ─────────────────────────────────────────────────────────
   // The live card and its three end states. {progress} is GENERATED (the goal
@@ -1020,13 +1083,14 @@ const DEFAULTS = {
     "Add ❤️ **Likes**, 💬 **Replies** or 🤝 **Crew** and launch again.",
   // The icons and bar characters inside {progress}. Six fields, pipe-separated:
   //   likes | replies | reposts | crew | bar-filled | bar-empty
-  // PLAIN UNICODE ONLY. This string is split apart and rebuilt inside a
-  // generated block, so it cannot carry the template's premium-emoji entities —
-  // a premium emoji here reaches the group as a plain fallback character at
-  // best. Try coloured blocks for a bolder bar: ❤️|💬|🔁|🤝|🟩|⬛
+  // A premium emoji here animates on the card: raidStyle() reads it with
+  // markup(), so each field arrives still wearing its "[❤️](emoji/id)" markup.
+  // (This note used to say PLAIN UNICODE ONLY; raidStyle has read markup since
+  // the metric rows were found not to animate, and the note never caught up.)
   // A missing or malformed field falls back to its own default, so a typo
-  // cannot break the card. Must stay in step with STYLE_DEFAULT in raid/card.js.
-  raid_style: "❤️|💬|🔁|🤝|▰|▱",
+  // cannot break the card. Built from RAID_STYLE_SLOTS, which raid/card.js
+  // STYLE_DEFAULT reads too, so the two cannot drift.
+  raid_style: slotRow(RAID_STYLE_SLOTS),
   massdm_disabled: "📣 Mass DM broadcasts are paused right now — check back soon.",
   massdm_intro:
     `${em("📢", E.megaphone)} **Mass DM Broadcast**\n\n` +
@@ -1255,14 +1319,8 @@ const DEFAULTS = {
   // ("saya ingin anda buatkan template khusus emoji liquidity agar saya ga
   // ulangin template semuanya 1/1"). The cards carry {liqEmoji}; the value is
   // read by channels/format.js liqEmoji(), which keeps a pasted premium emoji.
-  liq_emoji: "💧",
-  tier_emojis:
-    "diamond = 💎\n" +
-    "gold = 🥇\n" +
-    "platinum = 🏆\n" +
-    "silver = 🥈\n" +
-    "bronze = 🥉\n" +
-    "xpress = ⚡",
+  liq_emoji: dx("drop", "💧"),
+  tier_emojis: TIER_SLOTS.map(([k, plain]) => `${k} = ${dx(`tier-${k}`, plain)}`).join("\n"),
   // Per-network emoji the bot AUTO-PICKS from the token's chain. One
   // `chainid = emoji` per line; unknown chains fall back to 💠. Edit an emoji to
   // rebrand a network everywhere at once.
@@ -1275,16 +1333,7 @@ const DEFAULTS = {
   // PREMIUM EMOJI WORK HERE. Paste the real network logos as custom emoji and
   // channels.js rebuilds them as premium markup, so every Solana buy card in
   // every group carries the animated Solana mark from one edit.
-  chain_emojis:
-    "solana = 🟣\n" +
-    "ethereum = 🔷\n" +
-    "bsc = 🟡\n" +
-    "base = 🔵\n" +
-    "robinhood = 🪶\n" +
-    "tron = 🔴\n" +
-    "ton = 🔹\n" +
-    "sui = 💧\n" +
-    "plasma = 🟢",
+  chain_emojis: chainSlotsDefault(),
 
   // ── X / Twitter posts (PLAIN TEXT — X has no markdown; keep under ~280
   //    chars: a URL counts as 23, each emoji ~2). Footer order Listing →
@@ -1740,11 +1789,70 @@ function baseVars() {
 /** Render a RESOLVED template value (markup string or {text, entities}) — the
  *  body of render() without the key lookup. channels/format.js uses it to
  *  render a template AFTER stripping social/tier lines the token lacks. */
-function renderValue(rawVal, varsIn, opts) {
+// Every plain emoji in a template becomes Dexvra's animated one once the emoji
+// sets are published (premium.promoteEmoji, with the character as the MAIN bot
+// means it — 🟢 is a green dot here, not the BUY badge). On the TEMPLATE, before
+// its vars, so a project's own text is never rewritten. Not on a legacy HTML
+// template: markup in it would flip it out of the HTML path. Not published, or
+// PREMIUM_EMOJI_PROMOTE=0 → the template exactly as stored.
+const promoteOff = () => /^(0|false|off|no)$/i.test(String(process.env.PREMIUM_EMOJI_PROMOTE || "").trim());
+function promoteTemplate(val) {
+  if (promoteOff() || !dexvra.loaded()) return val;
+  if (typeof val === "string" && !premium.hasPremiumMarkup(val) && premium.looksLikeHtml(val)) return val;
+  return premium.promoteEmoji(upgradeLegacy(val), dexvra.idForChar);
+}
+
+/**
+ * The Dexvra id for an OLD built-in id (another project's pack, shipped before
+ * the Dexvra sets): the icons in E, the board's ranks and chain logos. `after`
+ * is the text following the emoji, which decides an id em() used for two
+ * meanings. Null when it is not an old built-in, or the meaning is unclear.
+ */
+function dexvraForLegacy(id, after) {
+  const pe = require("./config/premiumEmoji");
+  const k = pe.legacyKey(id);
+  if (k) return dexvra.idOf(k);
+  const to = LEGACY_TO.get(String(id));
+  if (!to) return null;
+  if (to.size === 1) return [...to][0];
+  const x = dexvra.idOf("x");
+  const cross = dexvra.idOf("cross");
+  if (to.size === 2 && to.has(x) && to.has(cross)) return /^\s*\[?X\b/.test(String(after || "")) ? x : cross;
+  return null;
+}
+
+/**
+ * A saved template, or an emoji swap, still holding an OLD built-in id is the old
+ * default saved along with the operator's words — not a choice of that emoji —
+ * so it takes Dexvra's of the same meaning. An id that is not one of ours (an
+ * emoji the operator pasted) is never touched.
+ */
+function upgradeLegacy(val) {
+  if (val && typeof val === "object" && val.text != null) {
+    const text = String(val.text);
+    let changed = false;
+    const entities = (val.entities || []).map((e) => {
+      if (e.type !== "custom_emoji") return e;
+      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(e.offset + e.length));
+      if (!to || to === e.custom_emoji_id) return e;
+      changed = true;
+      return { ...e, custom_emoji_id: to };
+    });
+    return changed ? { ...val, entities } : val;
+  }
+  if (typeof val !== "string") return val;
+  return val.replace(/\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g, (m, ch, id, at, all) => {
+    const to = dexvraForLegacy(id, all.slice(at + m.length));
+    return to ? `[${ch}](emoji/${to})` : m;
+  });
+}
+
+function renderValue(rawVal0, varsIn, opts) {
   // Dexvra's own links underneath whatever the caller passed (caller wins), so
   // {xlisting} & friends resolve in every template. Applied BEFORE dropEmptyLines
   // so a line carrying only {xlisting} counts as filled and survives.
   const vars = { ...baseVars(), ...(varsIn || {}) };
+  const rawVal = promoteTemplate(rawVal0);
   // OPT-IN only. A blanket "drop lines whose placeholders are empty" also eats
   // a channel-post header like "🔥 **New Trending on Dexvra** {logoEmoji}" when
   // the token has no emoji — real copy, one empty placeholder. Channel posts do
@@ -1877,7 +1985,7 @@ function dropEmptyLines(val, vars) {
  */
 function markup(key, vars) {
   const all = loadAll();
-  const val = all[key] != null ? all[key] : DEFAULTS[key] || "";
+  const val = promoteTemplate(all[key] != null ? all[key] : DEFAULTS[key] || "");
   const text = val && typeof val === "object" && val.text != null ? val.text : String(val);
   return substitute(text, { ...baseVars(), ...(vars || {}) });
 }
@@ -2334,4 +2442,9 @@ module.exports = {
   BANNER_PATH,
   EMOJI: E,
   em,
+  slotValue,
+  upgradeLegacy,
+  SLOT_MAPS,
+  RAID_STYLE_SLOTS,
+  BUY_STYLE_SLOTS,
 };

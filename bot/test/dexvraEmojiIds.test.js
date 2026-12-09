@@ -10,7 +10,7 @@ const { execFileSync } = require("node:child_process");
 
 const REPO = path.join(__dirname, "..", "..");
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(REPO, "public", "brand", "emoji", "manifest.json"), "utf8"));
-const { ALIASES, TRADE_BOT } = require(path.join(REPO, "scripts", "emoji", "emoji.js"));
+const { ALIASES, TRADE_BOT, MAIN_BOT } = require(path.join(REPO, "scripts", "emoji", "emoji.js"));
 const { buildIds, tradeChainsFrom } = require("../scripts/emoji-ids");
 const TRADE_CHAINS = tradeChainsFrom(fs.readFileSync(path.join(REPO, "tradebot", "chains.js"), "utf8"));
 
@@ -24,7 +24,7 @@ const stickersFor = (drop = []) => {
   }
   return out;
 };
-const build = (stickers) => buildIds({ manifest: MANIFEST, stickers, setNames: ["dexvra", "dexvratrade"], aliases: ALIASES, tradeBot: TRADE_BOT, tradeChains: TRADE_CHAINS });
+const build = (stickers) => buildIds({ manifest: MANIFEST, stickers, setNames: ["dexvra", "dexvratrade"], aliases: ALIASES, tradeBot: TRADE_BOT, tradeChains: TRADE_CHAINS, mainBot: MAIN_BOT });
 const byId = (id) => MANIFEST.emoji.find((e) => e.id === id);
 
 test("every pack emoji is matched to ITS sticker, a character used twice to its uploads in turn", () => {
@@ -53,10 +53,15 @@ test("an id that is not Telegram's (not digits) is never believed", () => {
   assert.equal(file.byKey.n1, undefined);
 });
 
-test("a character means its FIRST upload for the main bot, and what the trade bot means for the trade bot", () => {
+test("a character means its FIRST upload for the main bot (or what MAIN_BOT says), and what the trade bot means for the trade bot", () => {
   const { file } = build(stickersFor());
   assert.equal(file.byChar["🔥"], file.byKey.fire.id, "🔥 is the fire icon, not the HOT badge");
-  assert.equal(file.byChar["🟢"], file.byKey.buy.id);
+  // the main bot's templates print 🟢 🔴 as ON/OFF ("🟢 Buy bot on") and 🌀 as
+  // "verifying…": the first upload under each is the BUY badge, the SELL badge
+  // and Elysium's mark, which is not what any of those lines means
+  assert.equal(file.byChar["🟢"], file.byKey["dot-on"].id, "🟢 is a status dot in the main bot, not the BUY badge");
+  assert.equal(file.byChar["🔴"], file.byKey["dot-off"].id);
+  assert.equal(file.byChar["🌀"], file.byKey.hourglass.id, "🌀 'Verifying your payment' is the hourglass, not Elysium");
   assert.equal(file.byChar["🔎"], file.byKey.search.id, "an alias resolves");
   // the trade bot: status dots, and chains by KEY (it writes 🔷 for Arbitrum)
   assert.equal(file.tradeByChar["🟢"], file.byKey["dot-on"].id);
@@ -130,5 +135,159 @@ test("the trade bot's lookups: ⬜ its unselected box, ✖ never premium (the pa
   assert.equal(cancelTrade, null, "✖ stays plain in the trade bot");
   assert.equal(xMain, fakeId(byId("x").n), "…while the main bot's ✖ is the X logo");
   assert.equal(greenTrade, fakeId(byId("dot-on").n));
-  assert.equal(greenMain, fakeId(byId("buy").n));
+  assert.equal(greenMain, fakeId(byId("dot-on").n), "the main bot's 🟢 is a status dot too (MAIN_BOT)");
+});
+
+// ── the emoji-only slots, with the ids published ─────────────────────────────
+const fmt = require("../src/channels/format");
+const tb = require("../src/services/trendingBoard");
+const { CHAIN_ORDER } = require("../src/config/chains");
+const idIn = (frag) => (/\(emoji\/(\d+)\)/.exec(String(frag)) || [])[1] || null;
+const idFor = (key) => fakeId(byId(key).n);
+
+test("every slot default is the Dexvra emoji of that MEANING, by key, never by character", () => {
+  const tiers = fmt.emojiMapTemplate("tier_emojis");
+  for (const k of ["diamond", "gold", "platinum", "silver", "bronze", "xpress"]) assert.equal(idIn(tiers[k]), idFor(`tier-${k}`), `the ${k} badge`);
+  // 💎 is the Diamond TIER badge here, not the Dexvra gem uploaded first under 💎
+  assert.notEqual(idIn(tiers.diamond), idFor("dexvra"));
+  const chains = fmt.emojiMapTemplate("chain_emojis");
+  for (const c of CHAIN_ORDER) assert.equal(idIn(chains[c]), idFor(`chain-${c}`), `${c}'s mark`);
+  // plasma's plain default is 🟢 — the chain's mark, not a status dot or the BUY badge
+  assert.equal(idIn(chains.plasma), idFor("chain-plasma"));
+  const social = fmt.emojiMapTemplate("social_emojis");
+  assert.deepEqual([idIn(social.website), idIn(social.x), idIn(social.telegram)], [idFor("globe"), idFor("x"), idFor("telegram")]);
+  assert.equal(idIn(fmt.liqEmoji()), idFor("drop"));
+  const buy = String(tpl.DEFAULTS.group_buy_style).split("|");
+  assert.deepEqual(buy.map(idIn), [idFor("dot-on"), idFor("whale")], "the buy row: a green dot and the whale, not the BUY badge");
+  const raid = String(tpl.DEFAULTS.raid_style).split("|");
+  assert.deepEqual(raid.map(idIn), ["heart", "chat", "repost", "crew", "bar-on", "bar-off"].map(idFor));
+  // ▰ ▱ are not emoji: the bar shows the characters it was uploaded under to a reader without Premium
+  assert.deepEqual(raid.slice(4).map((f) => pe.charOf(f)), ["🟩", "⬜"]);
+  assert.deepEqual(require("../src/raid/card").STYLE_DEFAULT, raid, "the card's per-field fallback is the same row");
+});
+
+test("a chain the saved map does not list, and every surface reading a slot, get Dexvra's emoji", async () => {
+  // an operator's map saved before Elysium existed must not leave it as 💠
+  try {
+    await tpl.setTemplate("chain_emojis", "solana = 🟣");
+    assert.equal(idIn(fmt.chainEmoji("elysium")), idFor("chain-elysium"));
+  } finally {
+    await tpl.resetTemplate("chain_emojis");
+  }
+  // the editor lists the default as it is posted (😀 Swap emoji reads baseValue)
+  assert.equal(idIn(tpl.baseValue("tier_emojis")), idFor("tier-diamond"), "the editor shows Dexvra's badge, not a plain 💎");
+  assert.equal(idIn(fmt.tierBadge("gold")), idFor("tier-gold"));
+  assert.equal(fmt.tierBadgeChar("gold"), "🥇", "the plain-text surfaces (X, buttons) still get the character");
+  assert.equal(idIn(tb.DEFAULT_TITLE_EMOJI), idFor("fire"));
+  assert.equal(idIn(tb.DEFAULT_NEW_EMOJI), idFor("newmark"));
+});
+
+test("a saved slot still holding the OLD plain default takes Dexvra's emoji; anything else the operator wrote is kept", async () => {
+  try {
+    await tpl.setTemplate("chain_emojis", "solana = 🟣\nplasma = 🟢\nbase = 🌞");
+    const m = fmt.emojiMapTemplate("chain_emojis");
+    assert.equal(idIn(m.solana), idFor("chain-solana"), "the old plain default is not a choice");
+    assert.equal(idIn(m.plasma), idFor("chain-plasma"), "…and is resolved by the chain, never by its character");
+    assert.equal(m.base, "🌞", "an emoji the operator chose stays exactly");
+    await tpl.setTemplate("liq_emoji", "💧");
+    assert.equal(idIn(fmt.liqEmoji()), idFor("drop"));
+    await tpl.setTemplate("raid_style", "❤️|💬|🔁|🤝|▰|▱");
+    // ▰ ▱ saved as the old default would never animate (not emoji): they take the current default
+    const style = require("../src/raid/card").raidStyle();
+    assert.deepEqual(style.map(idIn), ["heart", "chat", "repost", "crew", "bar-on", "bar-off"].map(idFor));
+    await tpl.setTemplate("raid_style", "❤️|💬|🔁|🤝|🟥|⬛");
+    const mine = require("../src/raid/card").raidStyle();
+    assert.deepEqual(mine.slice(4), ["🟥", "⬛"], "a bar the operator chose stays theirs");
+  } finally {
+    await tpl.resetTemplate("chain_emojis");
+    await tpl.resetTemplate("liq_emoji");
+    await tpl.resetTemplate("raid_style");
+  }
+});
+
+test("a saved board title or mark that is the old plain default is not operator intent", async () => {
+  const { saveJSON } = require("../src/helpers/persist");
+  try {
+    // a store written before the sets existed, holding the plain defaults of the day
+    await saveJSON("trendingBoard.json", { chainLogos: {}, rankEmojis: [], titleEmoji: "🔥", newEmoji: "🌩️" });
+    assert.equal(idIn(tb.titleEmoji()), idFor("fire"), "a saved 🔥 does not shadow Dexvra's fire");
+    assert.equal(idIn(tb.newEmoji()), idFor("newmark"));
+    assert.equal(await tb.setTitleEmoji("🔥"), null, "setting the plain default stores nothing");
+    await tb.setTitleEmoji("🚀");
+    assert.equal(pe.charOf(tb.titleEmoji()), "🚀", "an emoji the operator chose stays theirs");
+  } finally {
+    await tb.reset();
+  }
+});
+
+test("every PLAIN emoji in a template animates once published — as the main bot means it, never in a var", () => {
+  const on = tpl.render("buybot_on", {});
+  const ce = (r) => r.entities.filter((e) => e.type === "custom_emoji");
+  assert.equal(ce(on)[0].custom_emoji_id, idFor("dot-on"), "🟢 'Buy bot on' is a green dot");
+  assert.equal(ce(tpl.render("buybot_off", {}))[0].custom_emoji_id, idFor("dot-off"));
+  assert.equal(ce(tpl.render("checking_payment", {}))[0].custom_emoji_id, idFor("hourglass"));
+  // a project's own text is never rewritten: only the template's emoji
+  const r = tpl.renderValue("🚀 {name}", { name: "Moon 🚀 Coin" });
+  assert.deepEqual(ce(r).map((e) => e.offset), [0], "the var's 🚀 stays plain");
+  // a legacy HTML template keeps its HTML path
+  assert.ok(tpl.renderValue("<b>🚀 hi</b>", {}).html != null);
+  // PREMIUM_EMOJI_PROMOTE=0 keeps every template exactly as stored
+  process.env.PREMIUM_EMOJI_PROMOTE = "0";
+  try {
+    assert.equal(ce(tpl.render("buybot_on", {})).length, 0);
+  } finally {
+    delete process.env.PREMIUM_EMOJI_PROMOTE;
+  }
+});
+
+test("not published: every slot default and every template is exactly what it was", () => {
+  const probe = `const t=require("./src/templates");const tb=require("./src/services/trendingBoard");` +
+    `const r=t.render("buybot_on",{});` +
+    `process.stdout.write(JSON.stringify([t.DEFAULTS.tier_emojis,t.DEFAULTS.chain_emojis,t.DEFAULTS.liq_emoji,t.DEFAULTS.social_emojis,t.DEFAULTS.group_buy_style,t.DEFAULTS.raid_style,tb.DEFAULT_TITLE_EMOJI,tb.DEFAULT_NEW_EMOJI,r.entities.filter(e=>e.type==="custom_emoji").length]))`;
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), "dexvra-ids-none-"));
+  const out = JSON.parse(execFileSync(process.execPath, ["-e", probe], { cwd: path.join(__dirname, ".."), env: { ...process.env, DEXVRA_EMOJI_DIR: empty } }).toString());
+  assert.deepEqual(out, [
+    "diamond = 💎\ngold = 🥇\nplatinum = 🏆\nsilver = 🥈\nbronze = 🥉\nxpress = ⚡",
+    "solana = 🟣\nethereum = 🔷\nbsc = 🟡\nbase = 🔵\nrobinhood = 🪶\ntron = 🔴\nton = 🔹\nsui = 💧\nplasma = 🟢",
+    "💧", "website = 🌐\nx = 𝕏\ntelegram = 💬", "🟢|🐋", "❤️|💬|🔁|🤝|▰|▱", "🔥", "🌩", 0,
+  ]);
+});
+
+// ── the old built-in ids (another project's pack) give way to Dexvra's ────────
+test("a saved template still holding an OLD built-in id takes Dexvra's of the same meaning; a pasted one is kept", () => {
+  const E = tpl.EMOJI;
+  const old = `[🚨](emoji/${E.sirenHead}) New [❌](emoji/${E.cross}) [X]({twitter}) · [❌](emoji/${E.cross}) nope [🦄](emoji/777) [1️⃣](emoji/${pe.LEGACY_RANK_IDS[1]})`;
+  const up = tpl.upgradeLegacy(old);
+  assert.ok(up.includes(mk("🚨", "siren")), "an old icon id → Dexvra's");
+  assert.ok(up.includes(`${mk("❌", "x")} [X]`), "the old ❌ in front of an X link → the X logo");
+  assert.ok(up.includes(`${mk("❌", "cross")} nope`), "…elsewhere → the red cross");
+  assert.ok(up.includes("[🦄](emoji/777)"), "an emoji the operator pasted is never touched");
+  assert.ok(up.includes(mk("1️⃣", "n1")), "an old rank id → Dexvra's rank");
+  const ent = tpl.upgradeLegacy({ text: "🚨 hi", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: E.sirenHead }] });
+  assert.equal(ent.entities[0].custom_emoji_id, idFor("siren"), "the same in an admin-pasted {text, entities} template");
+});
+
+test("…and it reaches the message: a saved copy of a post renders with Dexvra's ids, not the old pack's", async () => {
+  try {
+    await tpl.setTemplate("buybot_on", `[🚨](emoji/${tpl.EMOJI.sirenHead}) on`);
+    const r = tpl.render("buybot_on", {});
+    assert.equal(r.entities.find((e) => e.type === "custom_emoji").custom_emoji_id, idFor("siren"));
+  } finally {
+    await tpl.resetTemplate("buybot_on");
+  }
+});
+
+test("a board store holding the OLD premium rank and chain defaults gives way to Dexvra's", async () => {
+  const { saveJSON } = require("../src/helpers/persist");
+  try {
+    // setRankEmoji once saved the whole resolved set — the old pack's badges included
+    const oldRanks = [1, 2, 3].map((p) => `[${pe.RANK_CHARS[p - 1]}](emoji/${pe.LEGACY_RANK_IDS[p]})`);
+    await saveJSON("trendingBoard.json", { rankEmojis: oldRanks, chainLogos: { solana: `[🧂](emoji/${pe.LEGACY_CHAIN_IDS.solana})`, base: "[🌞](emoji/777)" }, titleEmoji: null });
+    assert.equal(idIn(tb.rankBadge(1)), idFor("n1"));
+    assert.equal(idIn(tb.rankBadge(3)), idFor("n3"));
+    assert.equal(idIn(tb.chainLogo("solana")), idFor("chain-solana"));
+    assert.equal(idIn(tb.chainLogo("base")), "777", "a logo the operator chose stays theirs");
+  } finally {
+    await tb.reset();
+  }
 });

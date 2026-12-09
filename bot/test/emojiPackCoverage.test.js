@@ -52,12 +52,16 @@ test("every built-in premium emoji the bot ships has a Dexvra counterpart", () =
   assert.ok(marked.length >= 10, "templates.js's premium-marked icons were not found");
   for (const ch of marked) assert.ok(inPack(ch), `templates.js marks ${ch} premium and the pack has no ${ch}`);
   // the board's title, "just entered" mark and fallback logo
-  const board = fs.readFileSync(path.join(__dirname, "..", "src", "services", "trendingBoard.js"), "utf8");
-  for (const name of ["DEFAULT_TITLE_EMOJI", "DEFAULT_NEW_EMOJI", "FALLBACK_LOGO"]) {
-    const m = new RegExp(`const ${name} = "([^"]+)"`).exec(board);
-    assert.ok(m, `${name} was not found in trendingBoard.js`);
-    assert.ok(inPack(m[1]), `the board's ${name} is ${m[1]} and the pack has none`);
+  // (the title and the mark are read from the module: once the sets are published
+  // they are Dexvra's own fire and mark as markup, so a source literal is gone)
+  const tb = require("../src/services/trendingBoard");
+  for (const name of ["DEFAULT_TITLE_EMOJI", "DEFAULT_NEW_EMOJI"]) {
+    assert.ok(tb[name], `${name} is not exported by trendingBoard.js`);
+    assert.ok(inPack(pe.charOf(tb[name])), `the board's ${name} is ${tb[name]} and the pack has none`);
   }
+  const board = fs.readFileSync(path.join(__dirname, "..", "src", "services", "trendingBoard.js"), "utf8");
+  const fb = /const FALLBACK_LOGO = "([^"]+)"/.exec(board);
+  assert.ok(fb && inPack(fb[1]), "the board's FALLBACK_LOGO is not in the pack");
 });
 
 test("every alias points at an emoji that exists", () => {
