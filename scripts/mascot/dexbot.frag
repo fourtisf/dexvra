@@ -43,10 +43,30 @@ uniform vec2  uTear;      // the sad eye's tear: how far it has run, its size (1
 uniform vec3  uSquash;    // squash and stretch of the whole robot (1,1,1 = its drawn shape)
 uniform vec2  uAnt;       // the antenna is a spring and trails every move: its bend, roll and pitch
 uniform float uScreenT;   // what the chest screen's picture is doing: how far the loader has turned, how hard the heart beats
+// ── the props ──────────────────────────────────────────────────────────────
+// "stikernya terlalu basic animasinya": a robot alone, gesturing, is the basic
+// sticker. Every scene of the reference packs is a robot DOING something with a
+// thing — a rocket, a mug, a sign, money. So the model carries up to four
+// objects, each a distance field of its own, lit by the same studio and casting
+// the same shadows as the robot, so a mug is in its hand and not pasted beside
+// it. A still carries none (uKit = 0) and renders exactly as it did.
+uniform ivec4 uKit;       // the object in each slot: 0 none · 1 mug · 2 rocket · 3 shades · 4 siren · 5 heart · 6 nightcap · 7 magnifier
+uniform ivec4 uKitF;      // the frame each one lives in: 0 the body · 1 the head (it turns with the head)
+uniform vec4  uKitP[4];   // where it is in that frame (xyz), and its size (w)
+uniform vec3  uKitR[4];   // its turn: yaw, pitch, roll
+uniform vec4  uKitX[4];   // what it is doing: a siren's turn, a cap's droop, a lens's power, a glint across the shades
+uniform vec2  uHandS;     // each hand's size (1 = drawn): a hand pushed at the lens grows, the way a lens makes it
+uniform float uAntOn;     // 1 = the antenna; a hat or a siren on the head takes its place
+uniform vec3  uFlame;     // a rocket's flame: strength, length, flicker
+uniform float uEyeT;      // what the eyes are doing: how far the dizzy spiral has turned
 out vec4 fragColor;
 
 const float M_SHELL = 1.0, M_GLASS = 2.0, M_GUN = 3.0, M_BRAND = 4.0, M_CHROME = 5.0;
 const float M_CORE = 6.0, M_GEM = 7.0, M_SCREEN = 8.0, M_FLOOR = 9.0, M_BODY = 10.0, M_EAR = 11.0;
+// a prop's surface is M_KIT + 8 × its slot + the part of it that was hit:
+// 0 dark shell · 1 brand glaze · 2 chrome · 3 gunmetal · 4 a light · 5 glass · 6 its own material · 7 white
+const float M_KIT = 20.0;
+const int K_MUG = 1, K_ROCKET = 2, K_SHADES = 3, K_SIREN = 4, K_HEART = 5, K_CAP = 6, K_LENS = 7;
 
 const vec3  HC = vec3(0.0, 1.27, 0.0);       // head centre, robot frame
 const float FLOOR_Y = -1.70;
@@ -58,6 +78,12 @@ const vec3 DEEP = vec3(0.006, 0.490, 0.745);
 mat3 gRi, gHi, gR, gH, gAi;
 vec3 gRc, gThr, gGem, gPropW;
 vec3 gC1, gC2;   // the two ends of the light gradient: brand cyan → mint, or alert red → orange
+mat3 gKr[4], gKi[4];          // each prop's turn, and its inverse
+bool gNoLens = false;         // marching THROUGH a magnifying glass: the glass itself is not there
+vec3 gFlO, gFlD;              // a rocket's nozzle and the way its flame points (world)
+vec3 gKLp, gKLc;              // the light a prop gives off (a siren, a heart): where, and its colour
+vec3 gLensC, gLensN;          // the magnifying glass: its centre and its axis (world)
+bool gHasRocket = false, gHasLens = false;
 
 // ── distance functions ─────────────────────────────────────────────────────
 float sdSphere(vec3 p, float r) { return length(p) - r; }
@@ -196,7 +222,36 @@ float eyeShapeAt(vec2 e, float side) {
   if (m == 6) return max(oval, e.y - 0.040 - 0.62 * e.x * side);
   if (m == 7) return sdArc(e - vec2(0.0, 0.075), 0.135, 0.95, -1.0) - 0.030;
   if (m == 8) return (length(e / vec2(0.170, 0.200 * lid)) - 1.0) * 0.170;
-  return min(segD(e, vec2(-0.105, -0.125), vec2(0.105, 0.125)), segD(e, vec2(-0.105, 0.125), vec2(0.105, -0.125))) - 0.036;
+  if (m == 9) return min(segD(e, vec2(-0.105, -0.125), vec2(0.105, 0.125)), segD(e, vec2(-0.105, 0.125), vec2(0.105, -0.125))) - 0.036;
+  if (m == 10) {
+    // "$": an S drawn as two half-turns of a circle, and the bar through it
+    float d = segD(e, vec2(0.0, -0.200), vec2(0.0, 0.200)) - 0.020;
+    vec2 pv = vec2(0.0);
+    for (int k = 0; k <= 16; k++) {
+      float u = float(k) / 16.0;
+      vec2 pt = u < 0.5 ? vec2(0.0, 0.066) + 0.068 * vec2(cos(0.35 + u * 2.0 * 4.36), sin(0.35 + u * 2.0 * 4.36))
+                        : vec2(0.0, -0.066) + 0.068 * vec2(cos(1.5708 - (u - 0.5) * 2.0 * 4.36), sin(1.5708 - (u - 0.5) * 2.0 * 4.36));
+      if (k > 0) d = min(d, segD(e, pv, pt) - 0.028);
+      pv = pt;
+    }
+    return d;
+  }
+  if (m == 11) {
+    // "> <": screwed shut with effort; each eye points at the other
+    vec2 c = vec2(e.x * side, e.y);
+    return min(segD(c, vec2(0.085, 0.115), vec2(-0.075, 0.0)), segD(c, vec2(-0.075, 0.0), vec2(0.085, -0.115))) - 0.036;
+  }
+  if (m == 12) {
+    // a dizzy spiral, turning with uEyeT
+    float r = length(e), a = atan(e.y, e.x) + uEyeT * 6.2831853 * side;
+    float pitch = 0.062;
+    float k = r / pitch - a / 6.2831853;
+    float d = abs(fract(k) - 0.5) * pitch - 0.016;
+    return max(d, r - 0.185);
+  }
+  // the Dexvra gem itself: the eyes of a robot that has found one
+  vec2 L = vec2(24.0 + e.x * 112.0, 25.0 - e.y * 112.0);
+  return sdLogoGem(L) / 112.0 - 0.004;
 }
 float eyeShape(vec2 e, float side) { return eyeShapeAt(e / uEyeScale, side) * uEyeScale; }
 
@@ -234,15 +289,140 @@ float sdHand(vec3 p, vec3 W, vec3 v, vec3 n, float spread, int mode) {
   return smin(d, sdCapsule(l, vec3(0.120, 0.105, 0.030), vec3(0.350, 0.120, 0.030), 0.063), 0.05);
 }
 
-vec2 mapArm(vec3 p, vec3 S, vec3 E, vec3 W, vec3 v, vec3 n, int mode, vec2 res) {
+vec2 mapArm(vec3 p, vec3 S, vec3 E, vec3 W, vec3 v, vec3 n, int mode, float hs, vec2 res) {
   res = opU(res, vec2(sdSphere(p - S, 0.150), M_GUN));
   res = opU(res, vec2(sdCapsule(p, mix(S, E, 0.15), E, 0.106), M_SHELL));
   res = opU(res, vec2(sdSphere(p - E, 0.124), M_GUN));
   res = opU(res, vec2(sdRoundCone(p, E, W, 0.100, 0.128), M_SHELL));
   res = opU(res, vec2(sdSphere(p - W, 0.136), M_GUN));
-  res = opU(res, vec2(sdHand(p, W + v * 0.03, v, n, uSpread, mode), M_BRAND));
+  // a hand of size hs is the drawn hand, scaled about its wrist (at 1 it is exactly the drawn hand)
+  vec3 ph = hs == 1.0 ? p : W + (p - W) / hs;
+  res = opU(res, vec2(sdHand(ph, W + v * 0.03 * hs, v, n, uSpread, mode) * hs, M_BRAND));
   return res;
 }
+
+
+// ── the props, each in its own frame and at size 1 ─────────────────────────
+float sdCylZ(vec3 p, float r, float h) {
+  vec2 d = abs(vec2(length(p.xy), p.z)) - vec2(r, h);
+  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0));
+}
+// how far from its own origin any part of each prop reaches: a point further
+// than that from a prop cannot be nearer to it than to what was already found
+float kitReach(int id) {
+  if (id == K_MUG) return 0.48;
+  if (id == K_ROCKET) return 1.62;
+  if (id == K_SHADES) return 1.30;
+  if (id == K_SIREN) return 0.52;
+  if (id == K_HEART) return 0.95;
+  if (id == K_CAP) return 1.95;
+  return 1.05;
+}
+// the cap's drooping tip: where each bend of it is, for a droop of `sway`
+void capSpine(float sway, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
+  a = vec3(0.0, 0.50, 0.0);
+  b = vec3(0.04, 1.22, 0.0);
+  c = b + rotZ(-0.55 - 0.5 * sway) * vec3(0.0, 0.36, 0.0);
+  d = c + rotZ(-1.65 - 0.9 * sway) * vec3(0.0, 0.40, 0.0);
+}
+vec2 sdKit(int id, vec3 l, vec4 x) {
+  if (id == K_MUG) {
+    // a mug: the cup, its handle, and coffee in it
+    float outer = sdCylY(l, 0.180, 0.205) - 0.025;
+    float inner = sdCylY(l - vec3(0.0, 0.07, 0.0), 0.168, 0.21);
+    vec2 r = vec2(max(outer, -inner), 7.0);
+    vec3 h = l - vec3(0.205, -0.005, 0.0);
+    float handle = max(length(vec2(length(h.xy * vec2(1.0, 0.82)) - 0.105, h.z)) - 0.036, 0.19 - l.x);
+    r = opU(r, vec2(handle, 7.0));
+    r = opU(r, vec2(max(length(l.xz) - 0.168, abs(l.y - 0.135) - 0.006), 6.0));
+    return r;
+  }
+  if (id == K_ROCKET) {
+    // a rocket along +y: a body, a nose, fins, a porthole, a nozzle
+    float body = sdCapsule(l, vec3(0.0, -1.02, 0.0), vec3(0.0, 0.52, 0.0), 0.355);
+    float nose = sdRoundCone(l, vec3(0.0, 0.52, 0.0), vec3(0.0, 1.38, 0.0), 0.355, 0.045);
+    vec2 r = vec2(smin(body, nose, 0.05), l.y > 0.58 ? 1.0 : 0.0);
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, 0.55, 0.0), 0.362, 0.034), 2.0));
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.62, 0.0), 0.362, 0.040), 1.0));
+    // three fins, by polar repetition about the axis
+    float seg = 2.0943951;
+    float a = atan(l.z, l.x) - 0.5236;
+    a = mod(a + seg * 0.5, seg) - seg * 0.5;
+    vec3 f = vec3(length(l.xz) * cos(a), l.y, length(l.xz) * sin(a));
+    float fin = sdRoundBox(f - vec3(0.48, -0.86, 0.0), vec3(0.20, 0.30, 0.022), 0.02);
+    fin = max(fin, dot(f - vec3(0.36, -0.40, 0.0), normalize(vec3(0.9, 1.0, 0.0))));
+    r = opU(r, vec2(fin, 1.0));
+    // the porthole, facing the lens
+    vec3 w = l - vec3(0.0, 0.12, 0.315);
+    r = opU(r, vec2(length(vec2(length(w.xy) - 0.140, w.z)) - 0.034, 2.0));
+    r = opU(r, vec2(max(length(l - vec3(0.0, 0.12, 0.17)) - 0.20, length(w.xy) - 0.125), 5.0));
+    // the nozzle, and the light in it
+    r = opU(r, vec2(sdRoundCone(l, vec3(0.0, -1.06, 0.0), vec3(0.0, -1.30, 0.0), 0.20, 0.27), 3.0));
+    r = opU(r, vec2(sdEllipsoid(l - vec3(0.0, -1.30, 0.0), vec3(0.235, 0.035, 0.235)), 4.0));
+    return r;
+  }
+  if (id == K_SHADES) {
+    // sunglasses across the visor: two big black lenses under a heavy brow bar,
+    // a bridge, and the arms back to the ears
+    vec3 a = vec3(abs(l.x) - 0.335, l.y, l.z);
+    float lens = sdRoundBox(a, vec3(0.285, 0.180, 0.030), 0.090);
+    // the outer corner at the foot is cut away: the shape of a pair of shades, not a box
+    lens = smax(lens, dot(a.xy - vec2(0.20, -0.18), normalize(vec2(0.62, -1.0))), 0.05);
+    vec2 r = vec2(lens, 5.0);
+    float brow = sdRoundBox(l - vec3(0.0, 0.165, 0.008), vec3(0.64, 0.040, 0.040), 0.035);
+    r = opU(r, vec2(brow, 0.0));
+    r = opU(r, vec2(sdCapsule(l, vec3(-0.09, 0.09, 0.012), vec3(0.09, 0.09, 0.012), 0.034), 0.0));
+    r = opU(r, vec2(sdCapsule(a, vec3(0.27, 0.15, -0.01), vec3(0.74, 0.11, -0.60), 0.032), 0.0));
+    return r;
+  }
+  if (id == K_SIREN) {
+    // a police light where the antenna was: a base, the red dome, a cap
+    vec2 r = vec2(sdCylY(l - vec3(0.0, 0.05, 0.0), 0.22, 0.055) - 0.02, 3.0);
+    float dome = max(sdEllipsoid(l - vec3(0.0, 0.12, 0.0), vec3(0.20, 0.27, 0.20)), 0.10 - l.y);
+    r = opU(r, vec2(dome, 4.0));
+    r = opU(r, vec2(length(l - vec3(0.0, 0.40, 0.0)) - 0.045, 2.0));
+    return r;
+  }
+  if (id == K_HEART) {
+    // a heart to hold: two lobes and a point, flatter front to back
+    vec3 h = vec3(abs(l.x), l.y, l.z * 1.5);
+    float lobes = length(h - vec3(0.25, 0.16, 0.0)) - 0.35;
+    float point = sdRoundCone(h, vec3(0.20, 0.10, 0.0), vec3(0.0, -0.58, 0.0), 0.33, 0.05);
+    return vec2(smin(lobes, point, 0.12) / 1.5, 6.0);
+  }
+  if (id == K_CAP) {
+    // a night cap: a fur band round the head, a drooping cone, a pompom
+    vec3 sa, sb, sc, sd;
+    capSpine(x.x, sa, sb, sc, sd);
+    vec3 e = vec3(l.x, l.y, l.z * 1.2);
+    float band = (length(vec2(length(e.xz) - 1.0, e.y - 0.46)) - 0.12) / 1.2;
+    vec2 r = vec2(band, 7.0);
+    float cone = sdRoundCone(e, sa, sb, 0.94, 0.40);
+    cone = smin(cone, sdRoundCone(e, sb, sc, 0.40, 0.20), 0.06);
+    cone = smin(cone, sdRoundCone(e, sc, sd, 0.20, 0.07), 0.05);
+    r = opU(r, vec2(cone / 1.2, 6.0));
+    r = opU(r, vec2(length(e - sd - normalize(sd - sc) * 0.05) / 1.2 - 0.15, 7.0));
+    return r;
+  }
+  // a magnifying glass, the lens facing +z: the ring, the glass, the handle
+  vec2 r = vec2(length(vec2(length(l.xy) - 0.36, l.z)) - 0.044, 6.0);
+  if (!gNoLens) r = opU(r, vec2(max(length(l.xy) - 0.335, abs(l.z) - 0.010 - 0.012 * (1.0 - dot(l.xy, l.xy) / 0.112)), 5.0));
+  r = opU(r, vec2(sdCapsule(l, vec3(0.0, -0.40, 0.0), vec3(0.0, -0.98, 0.0), 0.058), 0.0));
+  r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.43, 0.0), 0.058, 0.026), 2.0));
+  r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.62, 0.0), 0.062, 0.022), 1.0));
+  r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.80, 0.0), 0.062, 0.022), 1.0));
+  return r;
+}
+// a point of a prop, from its own frame to the robot's
+vec3 kitToRobot(int i, vec3 lp) {
+  vec3 f = uKitP[i].xyz + gKr[i] * lp * uKitP[i].w;
+  return uKitF[i] == 1 ? HC + gH * f : f;
+}
+vec3 kitDirToRobot(int i, vec3 ld) {
+  vec3 f = gKr[i] * ld;
+  return uKitF[i] == 1 ? gH * f : f;
+}
+vec3 robotToWorld(vec3 pr) { return gRc + gR * (pr * uSquash); }
 
 vec2 mapRobot(vec3 pw) {
   vec3 p = gRi * (pw - gRc) / uSquash;
@@ -267,8 +447,10 @@ vec2 mapRobot(vec3 pw) {
   // still must not move by a rounding.
   vec3 qa = q;
   if (uAnt != vec2(0.0)) qa = vec3(0.0, 0.80, 0.0) + gAi * (q - vec3(0.0, 0.80, 0.0));
-  res = opU(res, vec2(sdCapsule(qa, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.05, 0.0), 0.032), M_CHROME));
-  res = opU(res, vec2(sdGem(rotY(uSpin) * (qa - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
+  if (uAntOn > 0.5) {
+    res = opU(res, vec2(sdCapsule(qa, vec3(0.0, 0.80, 0.0), vec3(0.0, 1.05, 0.0), 0.032), M_CHROME));
+    res = opU(res, vec2(sdGem(rotY(uSpin) * (qa - vec3(0.0, 1.27, 0.0)) / 0.235) * 0.235, M_GEM));
+  }
 
   // neck and collar
   res = opU(res, vec2(sdCylY(p - vec3(0.0, 0.40, 0.0), 0.235, 0.15), M_GUN));
@@ -286,8 +468,18 @@ vec2 mapRobot(vec3 pw) {
   res = opU(res, vec2(sdTorusY(p - vec3(0.0, -1.165, 0.0), 0.215, 0.052), M_GUN));
   res = opU(res, vec2(sdEllipsoid(p - vec3(0.0, -1.21, 0.0), vec3(0.185, 0.06, 0.185)), M_CORE));
 
-  res = mapArm(p, uPose[0], uPose[1], uPose[2], normalize(uPose[3]), normalize(uPalm[0]), uHand[0], res);
-  res = mapArm(p, uPose[4], uPose[5], uPose[6], normalize(uPose[7]), normalize(uPalm[1]), uHand[1], res);
+  res = mapArm(p, uPose[0], uPose[1], uPose[2], normalize(uPose[3]), normalize(uPalm[0]), uHand[0], uHandS.x, res);
+  res = mapArm(p, uPose[4], uPose[5], uPose[6], normalize(uPose[7]), normalize(uPalm[1]), uHand[1], uHandS.y, res);
+  for (int i = 0; i < 4; i++) {
+    int id = uKit[i];
+    if (id == 0) continue;
+    vec3 base = uKitF[i] == 1 ? q : p;
+    vec3 l = gKi[i] * (base - uKitP[i].xyz) / uKitP[i].w;
+    if ((length(l) - kitReach(id)) * uKitP[i].w > res.x) continue;
+    vec2 k = sdKit(id, l, uKitX[i]);
+    k.x *= uKitP[i].w;
+    if (k.x < res.x) res = vec2(k.x, M_KIT + 8.0 * float(i) + k.y);
+  }
   if (uProp.w > 0.0) res = opU(res, vec2(sdGem(rotY(-uSpin) * (p - uProp.xyz) / uProp.w) * uProp.w, M_GEM));
   // a squashed space shortens distances by at most its smallest scale
   res.x *= min(uSquash.x, min(uSquash.y, uSquash.z));
@@ -377,7 +569,68 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
   bool metal = false;
   float specAmt = 1.0;
 
-  if (m == M_BODY) {
+  if (m >= M_KIT) {
+    int slot = int((m - M_KIT) / 8.0 + 0.001);
+    int part = int(m - M_KIT - 8.0 * float(slot) + 0.5);
+    int id = uKit[slot];
+    vec3 l = gKi[slot] * ((uKitF[slot] == 1 ? q : p) - uKitP[slot].xyz) / uKitP[slot].w;
+    vec4 kx = uKitX[slot];
+    if (part == 1) {
+      vec3 bc = mix(CYAN, MINT, smoothstep(-0.55, 0.75, n.y + n.x * -0.25));
+      albedo = bc * 0.62; F0 = bc * 0.30 + 0.06; rough = 0.08;
+    } else if (part == 2) {
+      albedo = vec3(0.0); F0 = vec3(0.92, 0.94, 0.97); rough = 0.04; metal = true;
+    } else if (part == 3) {
+      albedo = vec3(0.05, 0.055, 0.07); F0 = vec3(0.36, 0.39, 0.44); rough = 0.30; metal = true;
+    } else if (part == 4) {
+      albedo = vec3(0.02);
+      if (id == K_SIREN) {
+        // the red dome, and the lamp turning inside it
+        float a = atan(l.z, l.x) - kx.x;
+        float hot = pow(0.5 + 0.5 * cos(a), 6.0);
+        vec3 red = vec3(1.0, 0.05, 0.06);
+        albedo = vec3(0.30, 0.01, 0.02); F0 = vec3(0.08); rough = 0.03;
+        emis += red * (0.55 + 4.2 * hot) + vec3(1.0, 0.55, 0.45) * 1.6 * pow(hot, 10.0);
+      } else {
+        emis += mix(gC1, vec3(1.0), 0.5) * 3.4 * (0.85 + 0.15 * uFlame.z);
+      }
+    } else if (part == 5) {
+      // glass: the shades are black and mirror-bright; a glint runs across them
+      albedo = vec3(0.004, 0.006, 0.012); F0 = vec3(0.12); rough = 0.015;
+      if (id == K_SHADES) {
+        float g = l.x * 0.9 + l.y * 1.6 - kx.x;
+        emis += vec3(1.0) * 0.9 * exp(-g * g * 140.0) * step(-0.18, l.y);
+        emis += mix(CYAN, MINT, smoothstep(-0.15, 0.15, l.y)) * 0.06;
+      }
+    } else if (part == 6) {
+      if (id == K_MUG) {
+        albedo = vec3(0.10, 0.045, 0.018); F0 = vec3(0.04); rough = 0.06;   // coffee
+      } else if (id == K_HEART) {
+        // candy: deep red under a bright pink skin, lit from inside a little
+        float ndl = max(dot(n, LK), 0.0);
+        albedo = mix(vec3(0.85, 0.03, 0.16), vec3(1.0, 0.25, 0.48), ndl); F0 = vec3(0.06); rough = 0.05;
+        emis += vec3(1.0, 0.10, 0.30) * (0.22 + 0.25 * kx.x) * (0.5 + 0.5 * pow(1.0 - ndv, 2.0));
+      } else if (id == K_CAP) {
+        // the cap's cloth: deep blue, banded with the brand's mint
+        float band = smoothstep(0.42, 0.5, fract(length(l - vec3(0.0, 0.45, 0.0)) * 3.2));
+        albedo = mix(vec3(0.020, 0.040, 0.13), vec3(0.04, 0.55, 0.42), band); F0 = vec3(0.03); rough = 0.65; specAmt = 0.25;
+      } else {
+        albedo = vec3(0.0); F0 = vec3(1.0, 0.78, 0.36); rough = 0.22; metal = true;   // the magnifier's gold ring
+        emis += vec3(1.0, 0.70, 0.25) * 0.10 * (0.4 + max(dot(n, LK), 0.0));
+      }
+    } else if (part == 7) {
+      // white: the mug's glaze (with the Dexvra mark on its face), the cap's fur
+      albedo = vec3(0.86, 0.88, 0.92); F0 = vec3(0.05); rough = 0.08;
+      if (id == K_CAP) { albedo = vec3(0.90, 0.92, 0.96); rough = 0.85; specAmt = 0.15; }
+      if (id == K_MUG && l.z > 0.0 && abs(l.y) < 0.19 && length(l.xz) > 0.17) {
+        vec2 L = vec2(24.0 + 105.0 * atan(l.x, l.z) * 0.20, 25.0 - 105.0 * (l.y + 0.01));
+        float dg = sdLogoGem(L);
+        float inside = smoothstep(0.6, -0.6, dg);
+        vec3 gc = mix(MINT, CYAN, clamp((L.y - 12.0) / 25.0, 0.0, 1.0));
+        albedo = mix(albedo, gc * 0.55, inside); emis += gc * 0.55 * inside;
+      }
+    }
+  } else if (m == M_BODY) {
     // the two light strips running down the chest
     float Rb = p.y > -0.30 ? sqrt(max(0.4356 - (p.y + 0.30) * (p.y + 0.30), 0.0))
                            : mix(0.66, 0.30, clamp((-0.30 - p.y) / 0.68, 0.0, 1.0));
@@ -405,6 +658,8 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
       vec3 ecol = mix(gC1, gC2, smoothstep(-0.19, 0.19, e2.y - e2.x * 0.35));
       if (uEye == 3) ecol = vec3(1.0, 0.07, 0.30);
       if (uEye == 4) ecol = vec3(1.0, 0.62, 0.06);
+      if (uEye == 10) ecol = mix(vec3(1.0, 0.86, 0.25), vec3(0.20, 1.0, 0.45), smoothstep(-0.2, 0.2, -e2.y));
+      if (uEye == 13) ecol = mix(MINT, mix(CYAN, vec3(0.8, 1.0, 1.0), 0.25), smoothstep(-0.14, 0.12, -e2.y + 0.4 * e2.x));
       emis += ecol * 1.9 * eye * (0.72 + 0.28 * smoothstep(0.20, 0.0, length(e2)));
       emis += ecol * 0.22 * exp(-max(de, 0.0) * 22.0) * (1.0 - eye);
       int em = uEye == 2 ? (i > 0 ? 1 : 0) : uEye;
@@ -478,11 +733,38 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
       vec2 d = vec2(uv.x, -uv.y);
       float ar = min(segD(d, vec2(0.0, -0.52), vec2(0.0, 0.40)), min(segD(d, vec2(0.0, 0.52), vec2(-0.40, 0.10)), segD(d, vec2(0.0, 0.52), vec2(0.40, 0.10)))) - 0.105;
       emis += vec3(1.0, 0.10, 0.13) * 2.0 * smoothstep(0.03, -0.03, ar);
-    } else {
+    } else if (uScreen == 7) {
       // a crescent moon and two stars
       float mo = max(length(uv - vec2(-0.06, -0.02)) - 0.56, -(length(uv - vec2(0.20, 0.12)) - 0.50));
       float st = min(length(uv - vec2(0.46, 0.50)) - 0.075, length(uv - vec2(0.60, -0.28)) - 0.05);
       emis += vec3(1.0, 0.84, 0.42) * 1.8 * smoothstep(0.03, -0.03, min(mo, st));
+    } else if (uScreen == 8) {
+      // a chart going up: four green candles, each taller than the last, and the
+      // line over them; uScreenT is how much of it has been drawn
+      float acc = 0.0;
+      for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float on = clamp(uScreenT * 4.0 - fi, 0.0, 1.0);
+        float x = -0.54 + fi * 0.36;
+        float h = (0.16 + 0.10 * fi) * on;
+        float y = -0.50 + 0.17 * fi + h;
+        float body = sdRoundRect(uv - vec2(x, y), vec2(0.105, h + 0.002), 0.03);
+        float wick = segD(uv, vec2(x, y - h - 0.10 * on), vec2(x, y + h + 0.10 * on)) - 0.022;
+        acc = max(acc, on * smoothstep(0.025, -0.025, min(body, wick)));
+      }
+      emis += mix(MINT, vec3(0.6, 1.0, 0.7), 0.25) * 2.0 * acc;
+    } else {
+      // a dollar sign, in money's own green-gold
+      float d = segD(uv, vec2(0.0, -0.70), vec2(0.0, 0.70)) - 0.07;
+      vec2 pv = vec2(0.0);
+      for (int k = 0; k <= 16; k++) {
+        float u = float(k) / 16.0;
+        vec2 pt = u < 0.5 ? vec2(0.0, 0.24) + 0.25 * vec2(cos(0.35 + u * 8.72), sin(0.35 + u * 8.72))
+                          : vec2(0.0, -0.24) + 0.25 * vec2(cos(1.5708 - (u - 0.5) * 8.72), sin(1.5708 - (u - 0.5) * 8.72));
+        if (k > 0) d = min(d, segD(uv, pv, pt) - 0.09);
+        pv = pt;
+      }
+      emis += mix(vec3(1.0, 0.86, 0.25), vec3(0.25, 1.0, 0.5), smoothstep(-0.6, 0.6, -uv.y)) * 2.0 * smoothstep(0.03, -0.03, d);
     }
     float c2 = sdRoundRect(p.xy - vec2(0.0, -0.32), vec2(0.275), 0.095);
     emis += mix(gC2, gC1, uv.x * 0.5 + 0.5) * 0.9 * smoothstep(0.013, 0.002, abs(c2 + 0.030));
@@ -531,6 +813,10 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
   diff += gC1 * 1.6 * uGlow * max(dot(n, toT / dT), 0.0) / (1.0 + 5.0 * dT * dT);
   vec3 toG = gGem - pos; float dG = length(toG);
   diff += MINT * 0.9 * uGlow * max(dot(n, toG / dG), 0.0) / (1.0 + 9.0 * dG * dG);
+  if (gKLc != vec3(0.0)) {
+    vec3 toK = gKLp - pos; float dK = length(toK);
+    diff += gKLc * max(dot(n, toK / max(dK, 1e-3)), 0.0) / (1.0 + 6.0 * dK * dK);
+  }
   if (uProp.w > 0.0 && m != M_GEM) {
     vec3 toP = gPropW - pos; float dP = length(toP);
     diff += mix(CYAN, MINT, 0.6) * 2.4 * max(dot(n, toP / dP), 0.0) / (1.0 + 7.0 * dP * dP);
@@ -590,6 +876,28 @@ vec3 beam(vec3 ro, vec3 rd, float tHit) {
   return c * I * 0.9 * uBeam.x * uGlow;
 }
 
+// A rocket's flame: the thruster's beam, from the rocket's nozzle along its
+// axis, longer and hotter. Its own function, so the thruster (and every still)
+// renders exactly as before.
+vec3 flame(vec3 ro, vec3 rd, float tHit) {
+  if (!gHasRocket || uFlame.x <= 0.0) return vec3(0.0);
+  float len = uFlame.y;
+  vec3 w0 = ro - gFlO;
+  float b = dot(rd, gFlD), d0 = dot(rd, w0), e0 = dot(gFlD, w0);
+  float den = 1.0 - b * b;
+  if (den < 1e-4) return vec3(0.0);
+  float tc = (b * e0 - d0) / den, sc = (e0 - b * d0) / den;
+  if (tc < 0.0 || tc > tHit) return vec3(0.0);
+  float hgt = sc / len;
+  if (hgt < 0.0 || hgt > 1.0) return vec3(0.0);
+  float dist = length((ro + rd * tc) - (gFlO + gFlD * sc));
+  float w = mix(0.17, 0.42, hgt) * (1.0 + 0.10 * uFlame.z * sin(hgt * 23.0 + uFlame.z * 9.0));
+  float I = exp(-dist * dist / (w * w)) * pow(1.0 - hgt, 1.6) * smoothstep(0.0, 0.04, hgt);
+  vec3 core = exp(-dist * dist / (w * w * 0.10)) * (1.0 - hgt) * vec3(1.0);
+  vec3 c = mix(mix(gC1, gC2, smoothstep(0.1, 0.8, hgt)), vec3(0.85, 1.0, 1.0), core);
+  return c * I * 1.25 * uFlame.x;
+}
+
 vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 toDisplay(vec3 c) { return pow(aces(c), vec3(1.0 / 2.2)); }
 
@@ -607,6 +915,27 @@ void main() {
   if (uAnt != vec2(0.0)) tip = vec3(0.0, 0.80, 0.0) + transpose(gAi) * vec3(0.0, 0.45, 0.0);
   gGem = gRc + gR * ((HC + gH * tip) * uSquash);
   gPropW = gRc + gR * (uProp.xyz * uSquash);
+  gKLp = vec3(0.0); gKLc = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    gKr[i] = rotY(uKitR[i].x) * rotX(uKitR[i].y) * rotZ(uKitR[i].z);
+    gKi[i] = transpose(gKr[i]);
+    int id = uKit[i];
+    if (id == K_ROCKET) {
+      gHasRocket = true;
+      gFlO = robotToWorld(kitToRobot(i, vec3(0.0, -1.32, 0.0)));
+      gFlD = normalize(gR * (kitDirToRobot(i, vec3(0.0, -1.0, 0.0)) * uSquash));
+    } else if (id == K_LENS) {
+      gHasLens = true;
+      gLensC = robotToWorld(kitToRobot(i, vec3(0.0)));
+      gLensN = normalize(gR * (kitDirToRobot(i, vec3(0.0, 0.0, 1.0)) * uSquash));
+    } else if (id == K_SIREN) {
+      gKLp = robotToWorld(kitToRobot(i, vec3(0.0, 0.18, 0.0)));
+      gKLc = vec3(1.0, 0.06, 0.08) * uKitX[i].w;
+    } else if (id == K_HEART) {
+      gKLp = robotToWorld(kitToRobot(i, vec3(0.0, 0.0, 0.2)));
+      gKLc = vec3(1.0, 0.18, 0.42) * uKitX[i].w;
+    }
+  }
 
   vec3 cw = normalize(uCamTgt - uCamPos);
   vec3 cu = normalize(cross(cw, vec3(0.0, 1.0, 0.0)));
@@ -627,7 +956,33 @@ void main() {
     vec3 col = vec3(0.0), em = vec3(0.0);
     float alpha = 0.0, tHit = 1e5;
 
-    if (hit.y > 0.0) {
+    bool lens = false;
+    if (gHasLens && hit.y >= M_KIT) {
+      int ls = int((hit.y - M_KIT) / 8.0 + 0.001);
+      lens = uKit[ls] == K_LENS && int(hit.y - M_KIT - 8.0 * float(ls) + 0.5) == 5;
+      if (lens) {
+        // A magnifying glass: what is behind it, seen through it larger. A
+        // ray through the glass is bent towards its axis by how far from the
+        // axis it passed, which is what a converging lens does.
+        vec3 hp = uCamPos + rd * hit.x;
+        vec3 off = hp - gLensC; off -= gLensN * dot(off, gLensN);
+        vec3 rd2 = normalize(rd - off * uKitX[ls].x);
+        float F = 0.05 + 0.6 * pow(1.0 - abs(dot(rd, gLensN)), 4.0);
+        vec3 refl = envMap(reflect(rd, gLensN * sign(-dot(rd, gLensN))), 0.02);
+        gNoLens = true;
+        vec2 h2 = marchRobot(hp + rd2 * 0.004, rd2, 0.0, 6.0);
+        vec3 bcol = vec3(0.0), bem = vec3(0.0);
+        float ba = 0.0;
+        if (h2.y > 0.0) { bcol = shadeRobot(hp + rd2 * (0.004 + h2.x), rd2, h2.y, bem); ba = 1.0; }
+        gNoLens = false;
+        col = mix(bcol * vec3(0.92, 0.98, 1.0), refl, F);
+        em = bem * (1.0 - F);
+        alpha = max(ba, 0.16 + F);
+        tHit = hit.x;
+      }
+    }
+    if (lens) {
+    } else if (hit.y > 0.0) {
       col = shadeRobot(uCamPos + rd * hit.x, rd, hit.y, em);
       alpha = 1.0; tHit = hit.x;
     } else if (hasFloor()) {
@@ -662,7 +1017,7 @@ void main() {
       }
     }
 
-    vec3 bm = beam(uCamPos, rd, tHit);
+    vec3 bm = beam(uCamPos, rd, tHit) + flame(uCamPos, rd, tHit);
     bool emisPass = (uMode == 1 || uMode == 3);
     vec3 outc = emisPass ? toDisplay((em + bm) * 0.85) : toDisplay(col + em + bm);
 
@@ -670,7 +1025,7 @@ void main() {
     else if (uMode == 2) {
       // a pixel the robot covers is opaque; one that only the beam reaches is
       // light on nothing, so its own brightness is its coverage
-      float a = alpha > 0.5 ? 1.0 : clamp(max(outc.r, max(outc.g, outc.b)), 0.0, 1.0);
+      float a = alpha > 0.5 ? 1.0 : max(alpha, clamp(max(outc.r, max(outc.g, outc.b)), 0.0, 1.0));
       tot += outc; atot += a;
     } else {
       float a = clamp(max(outc.r, max(outc.g, outc.b)), 0.0, 1.0);

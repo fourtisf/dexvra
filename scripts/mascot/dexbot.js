@@ -45,7 +45,27 @@ const BASE = {
   // what an animated sticker moves; these are the values of a still
   offset: [0, 0, 0], blink: 0, eyeScale: 1, spin: 0, wave: 0, tear: [0, 1],
   squash: [1, 1, 1], ant: [0, 0], screenT: 0,
+  // the props a scene puts in its hands (see KIT); a still carries none
+  kit: [], handS: [1, 1], flame: [0, 0, 0], eyeT: 0,
 };
+
+// The props the shader can draw (dexbot.frag sdKit), by name. A prop is
+// { id, frame: "body" | "head", pos, size, rot: [yaw, pitch, roll], x: [4 numbers] }.
+// A siren or a cap on the head takes the antenna's place.
+const KIT = { mug: 1, rocket: 2, shades: 3, siren: 4, heart: 5, cap: 6, magnifier: 7 };
+const KIT_ON_HEAD_TOP = new Set(["siren", "cap"]);
+// the four slots the shader holds, as uniforms: ids, frames, places, turns, what each is doing
+function kitUniforms(kit = []) {
+  if (kit.length > 4) throw new Error(`a scene holds at most four props, and this one has ${kit.length}`);
+  const slot = (i) => kit[i];
+  const id = [0, 1, 2, 3].map((i) => { const k = slot(i); if (!k) return 0; if (!KIT[k.id]) throw new Error(`no such prop: ${k.id}`); return KIT[k.id]; });
+  const frame = [0, 1, 2, 3].map((i) => (slot(i) && slot(i).frame === "head" ? 1 : 0));
+  const pos = [0, 1, 2, 3].flatMap((i) => (slot(i) ? [...slot(i).pos, slot(i).size ?? 1] : [0, 0, 0, 1]));
+  const rot = [0, 1, 2, 3].flatMap((i) => (slot(i) ? slot(i).rot || [0, 0, 0] : [0, 0, 0]));
+  const x = [0, 1, 2, 3].flatMap((i) => { const v = (slot(i) && slot(i).x) || []; return [0, 1, 2, 3].map((j) => v[j] || 0); });
+  const antOn = kit.some((k) => KIT_ON_HEAD_TOP.has(k.id)) ? 0 : 1;
+  return { id, frame, pos, rot, x, antOn };
+}
 
 // Each pose says only what differs from BASE.
 const POSES = {
@@ -209,7 +229,7 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
     // are light and paper thrown around the figure (confetti, a shock ring, a
     // glint), not part of the sticker's silhouette. A mark of one of these
     // kinds whose last element is "back" is drawn behind the figure.
-    const BARE = new Set(["confetti", "ring", "dot", "twinkle", "burst", "arc", "dash"]);
+    const BARE = new Set(["confetti", "ring", "dot", "twinkle", "burst", "arc", "dash", "holo", "bill", "coin", "steam", "sweep"]);
 
     // `outline` (px): draw each mark as its own white silhouette, grown by that
     // much — but never by more than the mark can carry. A mark of an animation
@@ -402,6 +422,291 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
               ctx.restore();
             }
           }
+        } else if (kind === "pow") {
+          // a comic-book burst with a word in it: m[4] the word, m[5] its turn, m[6] [light, dark] ink, m[7] spikes
+          const [, , , , word, rot, ink = ["#FFF6C2", "#FFB020"], spikes = 14] = m;
+          ctx.rotate(rot || 0);
+          const star = (r) => {
+            ctx.beginPath();
+            for (let k = 0; k < spikes * 2; k++) {
+              const a = (k / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+              const rr = (k % 2 ? 0.68 + 0.08 * Math.sin(k * 2.3) : 1) * r;
+              ctx.lineTo(Math.cos(a) * rr * 1.18, Math.sin(a) * rr * 0.86);
+            }
+            ctx.closePath();
+          };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = s * 0.08 + grow * 2; star(s); ctx.stroke(); ctx.fill(); }
+          else {
+            const g = ctx.createRadialGradient(0, -s * 0.2, s * 0.1, 0, 0, s * 1.1);
+            g.addColorStop(0, ink[0]); g.addColorStop(1, ink[1]);
+            ctx.fillStyle = g; ctx.strokeStyle = "#07101D"; ctx.lineWidth = s * 0.08;
+            star(s); ctx.stroke(); ctx.fill();
+            ctx.font = `800 ${s * 0.62}px Sora`;
+            const tw = ctx.measureText(word).width;
+            const k = Math.min(1, (s * 1.7) / tw);
+            ctx.save(); ctx.scale(k, k); ctx.transform(1, 0, -0.13, 1, 0, 0);
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.lineWidth = s * 0.12; ctx.strokeStyle = "#07101D"; ctx.strokeText(word, 0, s * 0.03);
+            ctx.fillStyle = "#FFFFFF"; ctx.fillText(word, 0, s * 0.03);
+            ctx.restore();
+          }
+        } else if (kind === "holo") {
+          // A hologram the robot projects: a dark glass panel with a lit edge,
+          // scan lines and a word or a chart on it. m[4] its height (a share of
+          // the frame), m[5] how far it has opened (0 → 1), m[6] what is on it:
+          // { text, typed (0..1), chart: "up" | "crash", drawn (0..1), theme: "cyan" | "red", from: [x, y], flicker }
+          const [, , , , hh, open, o = {}] = m;
+          const red = o.theme === "red";
+          const edge = red ? "#FF4D4D" : "#2FE3C8", glow = red ? "#FF2B2B" : "#22D3EE";
+          const w = s, h = hh * W * Math.max(open, 0.02);
+          const fl = 1 - (o.flicker || 0);
+          ctx.globalAlpha = fl;
+          if (o.from) {
+            // the projector's light, from the hand to the panel's foot
+            const fx2 = o.from[0] * W - x, fy2 = o.from[1] * W - y;
+            const g = ctx.createLinearGradient(fx2, fy2, 0, h / 2);
+            g.addColorStop(0, red ? "rgba(255,60,60,.55)" : "rgba(47,227,200,.55)"); g.addColorStop(1, red ? "rgba(255,60,60,.04)" : "rgba(47,227,200,.04)");
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.moveTo(fx2 - w * 0.02, fy2); ctx.lineTo(-w / 2, h / 2); ctx.lineTo(w / 2, h / 2); ctx.lineTo(fx2 + w * 0.02, fy2); ctx.closePath(); ctx.fill();
+          }
+          const rr = Math.min(w, h) * 0.12;
+          const panel = () => { ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, rr); };
+          const bg = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+          bg.addColorStop(0, red ? "rgba(60,6,10,.86)" : "rgba(4,30,44,.86)"); bg.addColorStop(1, red ? "rgba(26,2,6,.9)" : "rgba(2,14,26,.9)");
+          ctx.fillStyle = bg; ctx.shadowColor = glow; ctx.shadowBlur = w * 0.08; panel(); ctx.fill();
+          ctx.shadowBlur = w * 0.03; ctx.strokeStyle = edge; ctx.lineWidth = Math.max(1.5, w * 0.014); panel(); ctx.stroke();
+          ctx.shadowBlur = 0;
+          ctx.save(); panel(); ctx.clip();
+          // scan lines, and the line of light that opens it
+          ctx.fillStyle = red ? "rgba(255,90,90,.07)" : "rgba(80,255,220,.07)";
+          for (let yy = -h / 2; yy < h / 2; yy += Math.max(3, W * 0.008)) ctx.fillRect(-w / 2, yy, w, Math.max(1, W * 0.003));
+          if (open < 1) { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.fillRect(-w / 2, h / 2 - Math.max(2, W * 0.006), w, Math.max(2, W * 0.006)); }
+          // header: three lights and a rule
+          const hy = -h / 2 + hh * W * 0.14;
+          if (open > 0.6) {
+            [0, 1, 2].forEach((k) => { ctx.fillStyle = [edge, "#FFD34D", red ? "#FFB0B0" : "#8B7CFF"][k]; ctx.beginPath(); ctx.arc(-w / 2 + w * (0.08 + 0.06 * k), hy, w * 0.018, 0, Math.PI * 2); ctx.fill(); });
+            ctx.fillStyle = edge + "55"; ctx.fillRect(-w / 2 + w * 0.3, hy - 1, w * 0.62, Math.max(1, W * 0.003));
+          }
+          if (o.text && open > 0.5) {
+            const n = Math.ceil([...o.text].length * (o.typed ?? 1));
+            const shown = [...o.text].slice(0, n).join("");
+            let fs2 = hh * W * (o.textSize || 0.5);
+            ctx.font = `800 ${fs2}px Sora`;
+            const tw = ctx.measureText(o.text).width;
+            if (tw > w * 0.84) { fs2 *= (w * 0.84) / tw; ctx.font = `800 ${fs2}px Sora`; }
+            ctx.textAlign = "left"; ctx.textBaseline = "middle";
+            const fullW = ctx.measureText(o.text).width;
+            const tx = -fullW / 2, ty = hh * W * 0.08;
+            const g = ctx.createLinearGradient(0, ty - fs2 / 2, 0, ty + fs2 / 2);
+            g.addColorStop(0, red ? "#FFE7A8" : "#E9FFF8"); g.addColorStop(1, red ? "#FF3B3B" : "#2FE3C8");
+            ctx.fillStyle = g; ctx.shadowColor = glow; ctx.shadowBlur = fs2 * 0.35;
+            ctx.fillText(shown, tx, ty);
+            ctx.shadowBlur = 0;
+            if ((o.typed ?? 1) < 1 && o.cursor) { const cw = ctx.measureText(shown).width; ctx.fillStyle = edge; ctx.fillRect(tx + cw + fs2 * 0.06, ty - fs2 * 0.38, fs2 * 0.1, fs2 * 0.76); }
+          }
+          if (o.chart && open > 0.5) {
+            // a price line over a faint grid: up and away, or up and then off a cliff
+            const crash = o.chart === "crash";
+            const pts = crash ? [0.15, 0.3, 0.24, 0.45, 0.4, 0.58, 0.52, 0.74, 0.1, 0.02] : [0.08, 0.16, 0.12, 0.3, 0.26, 0.44, 0.4, 0.62, 0.58, 0.9];
+            const L = -w / 2 + w * 0.08, R2 = w / 2 - w * 0.08, T = -h / 2 + hh * W * 0.26, B = h / 2 - hh * W * 0.1;
+            ctx.strokeStyle = (red ? "#FF6B6B" : "#2FE3C8") + "22"; ctx.lineWidth = 1;
+            for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(L, T + ((B - T) * k) / 4); ctx.lineTo(R2, T + ((B - T) * k) / 4); ctx.stroke(); }
+            const drawn = o.drawn ?? 1;
+            const N = pts.length - 1;
+            const upto = drawn * N;
+            const P2 = (i) => [L + ((R2 - L) * i) / N, B - (B - T) * pts[i]];
+            const path2 = [];
+            for (let i = 0; i <= Math.floor(upto); i++) path2.push(P2(i));
+            if (upto < N) { const i = Math.floor(upto), f = upto - i; const a = P2(i), b = P2(i + 1); path2.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+            const lineCol = (i) => (crash && i >= N - 1 ? "#FF3B4E" : red ? "#FF6B6B" : "#4BFCA6");
+            // the area under the line
+            if (path2.length > 1) {
+              const ga = ctx.createLinearGradient(0, T, 0, B);
+              ga.addColorStop(0, crash && drawn > 0.85 ? "rgba(255,59,78,.35)" : "rgba(75,252,166,.35)"); ga.addColorStop(1, "rgba(75,252,166,0)");
+              ctx.fillStyle = ga; ctx.beginPath(); ctx.moveTo(path2[0][0], B);
+              path2.forEach((q) => ctx.lineTo(q[0], q[1])); ctx.lineTo(path2[path2.length - 1][0], B); ctx.closePath(); ctx.fill();
+            }
+            ctx.lineWidth = Math.max(2, w * 0.02); ctx.lineJoin = "round"; ctx.lineCap = "round";
+            for (let i = 1; i < path2.length; i++) {
+              ctx.strokeStyle = lineCol(i); ctx.shadowColor = lineCol(i); ctx.shadowBlur = w * 0.03;
+              ctx.beginPath(); ctx.moveTo(path2[i - 1][0], path2[i - 1][1]); ctx.lineTo(path2[i][0], path2[i][1]); ctx.stroke();
+            }
+            ctx.shadowBlur = 0;
+            if (path2.length) { const e = path2[path2.length - 1]; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(e[0], e[1], w * 0.022, 0, Math.PI * 2); ctx.fill(); }
+            if (o.label) {
+              ctx.font = `800 ${hh * W * 0.17}px Sora`; ctx.textAlign = "right"; ctx.textBaseline = "top";
+              ctx.fillStyle = crash && drawn > 0.85 ? "#FF5A6A" : "#4BFCA6";
+              ctx.fillText(drawn > 0.85 ? o.label : "", R2, -h / 2 + hh * W * 0.2);
+            }
+          }
+          if (o.stripes && open > 0.5) {
+            // hazard stripes along the foot of an alarm
+            const sh = hh * W * 0.13, sy = h / 2 - sh;
+            ctx.save(); ctx.beginPath(); ctx.rect(-w / 2, sy, w, sh); ctx.clip();
+            ctx.fillStyle = "#FFC93C"; ctx.fillRect(-w / 2, sy, w, sh);
+            ctx.fillStyle = "#1A0B0B";
+            for (let xx = -w / 2 - sh + ((o.stripes * sh * 2) % (sh * 2)); xx < w / 2 + sh; xx += sh * 2) { ctx.beginPath(); ctx.moveTo(xx, sy + sh); ctx.lineTo(xx + sh, sy); ctx.lineTo(xx + sh * 2, sy); ctx.lineTo(xx + sh, sy + sh); ctx.closePath(); ctx.fill(); }
+            ctx.restore();
+          }
+          ctx.restore();
+          // corner brackets
+          ctx.strokeStyle = "#ffffffcc"; ctx.lineWidth = Math.max(1.5, w * 0.012);
+          const cb = w * 0.07;
+          [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([sx2, sy2]) => {
+            ctx.beginPath(); ctx.moveTo(sx2 * w / 2 - sx2 * 0, sy2 * h / 2 - sy2 * cb); ctx.lineTo(sx2 * w / 2, sy2 * h / 2); ctx.lineTo(sx2 * w / 2 - sx2 * cb, sy2 * h / 2); ctx.stroke();
+          });
+        } else if (kind === "bill") {
+          // a banknote in the air: m[4] its turn, m[5] its flip (the note seen edge-on at 0), m[6] how solid
+          const [, , , , rot, flip = 1, alpha = 1] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(rot || 0); ctx.scale(1, flip);
+          const w2 = s * 2, h2 = s * 1.05;
+          const g = ctx.createLinearGradient(-w2 / 2, -h2 / 2, w2 / 2, h2 / 2);
+          g.addColorStop(0, flip > 0 ? "#7BF2A9" : "#3FBF79"); g.addColorStop(1, flip > 0 ? "#26A464" : "#17734A");
+          ctx.fillStyle = g; ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = s * 0.3; ctx.shadowOffsetY = s * 0.15;
+          ctx.beginPath(); ctx.roundRect(-w2 / 2, -h2 / 2, w2, h2, s * 0.12); ctx.fill();
+          ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+          ctx.strokeStyle = "rgba(10,70,40,.7)"; ctx.lineWidth = s * 0.07;
+          ctx.beginPath(); ctx.roundRect(-w2 / 2 + s * 0.13, -h2 / 2 + s * 0.13, w2 - s * 0.26, h2 - s * 0.26, s * 0.08); ctx.stroke();
+          ctx.fillStyle = "rgba(220,255,235,.9)"; ctx.beginPath(); ctx.arc(0, 0, h2 * 0.3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#16824F"; ctx.font = `800 ${h2 * 0.46}px Sora`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", 0, h2 * 0.03);
+        } else if (kind === "coin") {
+          // a coin turning in the air, the Dexvra gem struck on its face: m[4] its turn, m[5] how solid
+          const [, , , , spin = 0, alpha = 1] = m;
+          ctx.globalAlpha = alpha;
+          const c = Math.cos(spin), wv = Math.max(Math.abs(c), 0.08);
+          // the rim, seen as it turns
+          ctx.fillStyle = "#B8761B";
+          ctx.beginPath(); ctx.ellipse(s * 0.12 * Math.sign(c || 1) * (1 - wv), 0, s * wv, s, 0, 0, Math.PI * 2); ctx.fill();
+          const g = ctx.createLinearGradient(-s, -s, s, s);
+          g.addColorStop(0, "#FFF2B0"); g.addColorStop(0.5, "#FFC93C"); g.addColorStop(1, "#E28B12");
+          ctx.fillStyle = g; ctx.shadowColor = "#FFD34D"; ctx.shadowBlur = s * 0.5;
+          ctx.beginPath(); ctx.ellipse(0, 0, s * wv, s, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.save(); ctx.scale(wv, 1);
+          ctx.strokeStyle = "rgba(150,90,10,.6)"; ctx.lineWidth = s * 0.1; ctx.beginPath(); ctx.arc(0, 0, s * 0.74, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = "rgba(150,90,10,.75)";
+          ctx.beginPath(); ctx.moveTo(-s * 0.36, -s * 0.18); ctx.lineTo(-s * 0.2, -s * 0.36); ctx.lineTo(s * 0.2, -s * 0.36); ctx.lineTo(s * 0.36, -s * 0.18); ctx.lineTo(0, s * 0.42); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (kind === "steam") {
+          // a wisp off something hot: m[4] where along its rise it is, m[5] how solid
+          const [, , , , ph = 0, alpha = 1] = m;
+          ctx.globalAlpha = alpha;
+          const g = ctx.createLinearGradient(0, 0, 0, -s);
+          g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(0.3, "rgba(240,252,255,.8)"); g.addColorStop(1, "rgba(240,252,255,0)");
+          ctx.strokeStyle = g; ctx.lineWidth = s * 0.13; ctx.lineCap = "round";
+          ctx.beginPath();
+          for (let k = 0; k <= 16; k++) { const v = k / 16; const xx = Math.sin(v * 5.5 + ph * 6.283) * s * 0.12 * (0.4 + v); k ? ctx.lineTo(xx, -v * s) : ctx.moveTo(xx, 0); }
+          ctx.stroke();
+        } else if (kind === "sweep") {
+          // a siren's beam swinging round: m[4] which way it points, m[5] its colour, m[6] how bright, m[7] how wide (radians)
+          const [, , , , ang = 0, col = "#FF3B3B", alpha = 1, spread = 0.35] = m;
+          ctx.globalAlpha = alpha; ctx.rotate(ang);
+          const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
+          g.addColorStop(0, col + "cc"); g.addColorStop(0.5, col + "44"); g.addColorStop(1, col + "00");
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, s, -spread, spread); ctx.closePath(); ctx.fill();
+        } else if (kind === "banner") {
+          // a cloth banner trailing behind, with the words on it: m[4] the words,
+          // m[5] the wave's phase, m[6] [light, dark] ink, m[7] which way it trails (radians)
+          const [, , , , words, ph = 0, ink = ["#D6FFEF", "#2FE3C8"], dir = Math.PI] = m;
+          ctx.rotate(dir);
+          const chars = [...words];
+          const L2 = s, H2 = s * 0.2, rope = s * 0.12;
+          const wv = (u) => Math.sin(u * 7.5 - ph * 6.283) * H2 * 0.32 * (0.25 + u);
+          const top = [], bot = [];
+          for (let k = 0; k <= 32; k++) { const u = k / 32, xx = rope + u * L2; top.push([xx, -H2 / 2 + wv(u)]); bot.push([xx, H2 / 2 + wv(u) * 1.05]); }
+          const shape = () => { ctx.beginPath(); top.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); [...bot].reverse().forEach((q) => ctx.lineTo(q[0], q[1])); ctx.closePath(); };
+          if (outline) {
+            ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2;
+            shape(); ctx.fill(); ctx.stroke();
+            ctx.lineWidth = s * 0.012 + grow * 2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rope, -H2 / 2 + wv(0)); ctx.moveTo(0, 0); ctx.lineTo(rope, H2 / 2 + wv(0)); ctx.stroke();
+          } else {
+            ctx.strokeStyle = "#8FA3B8"; ctx.lineWidth = s * 0.012;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rope, -H2 / 2 + wv(0)); ctx.moveTo(0, 0); ctx.lineTo(rope, H2 / 2 + wv(0)); ctx.stroke();
+            const g = ctx.createLinearGradient(0, -H2 / 2, 0, H2 / 2);
+            g.addColorStop(0, "#0E2236"); g.addColorStop(1, "#06111F");
+            ctx.fillStyle = g; shape(); ctx.fill();
+            ctx.strokeStyle = ink[1]; ctx.lineWidth = s * 0.01; shape(); ctx.stroke();
+            // the folds: light and shade across the cloth
+            for (let k = 0; k < 32; k++) {
+              const u = (k + 0.5) / 32, sl = Math.cos(u * 7.5 - ph * 6.283);
+              ctx.fillStyle = sl > 0 ? `rgba(255,255,255,${0.07 * sl})` : `rgba(0,0,0,${-0.25 * sl})`;
+              ctx.beginPath(); ctx.moveTo(top[k][0], top[k][1]); ctx.lineTo(top[k + 1][0], top[k + 1][1]); ctx.lineTo(bot[k + 1][0], bot[k + 1][1]); ctx.lineTo(bot[k][0], bot[k][1]); ctx.closePath(); ctx.fill();
+            }
+            const fs2 = H2 * 0.62;
+            ctx.font = `800 ${fs2}px Sora`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            // trailing to the left, the banner is read from its far end: the letters
+            // are laid from there, and turned the right way up
+            const flip = Math.cos(dir) < 0;
+            if (flip) chars.reverse();
+            const ws2 = chars.map((ch) => ctx.measureText(ch).width + fs2 * 0.04);
+            const tot = ws2.reduce((a, b) => a + b, 0);
+            let u0 = 0.5 - tot / L2 / 2;
+            const g2 = ctx.createLinearGradient(0, -fs2 / 2, 0, fs2 / 2);
+            g2.addColorStop(0, ink[0]); g2.addColorStop(1, ink[1]);
+            const g3 = ctx.createLinearGradient(0, fs2 / 2, 0, -fs2 / 2);
+            g3.addColorStop(0, ink[0]); g3.addColorStop(1, ink[1]);
+            chars.forEach((ch, i) => {
+              const u = u0 + ws2[i] / L2 / 2; u0 += ws2[i] / L2;
+              const xx = rope + u * L2, yy = wv(u) * 1.02;
+              const sl = Math.atan2(wv(u + 0.01) - wv(u - 0.01), 0.02 * L2);
+              ctx.save(); ctx.translate(xx, yy); ctx.rotate(sl + (flip ? Math.PI : 0)); ctx.fillStyle = flip ? g3 : g2; ctx.fillText(ch, 0, 0); ctx.restore();
+            });
+          }
+        } else if (kind === "neon") {
+          // a neon sign on a small dark board: m[4] the words, m[5] how lit (it flickers on), m[6] [tube, glow] colours
+          const [, , , , words, lit = 1, cols = ["#E4E9FF", "#7C8CFF"], icon] = m;
+          ctx.font = `800 ${s}px Sora`;
+          const tw = ctx.measureText(words).width;
+          const bw = tw + s * (icon ? 1.5 : 0.8), bh = s * 1.35;
+          const board = () => { ctx.beginPath(); ctx.roundRect(-bw / 2, -bh / 2, bw, bh, s * 0.22); };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = grow * 2; board(); ctx.fill(); ctx.stroke(); }
+          else {
+            const g = ctx.createLinearGradient(0, -bh / 2, 0, bh / 2);
+            g.addColorStop(0, "#151B33"); g.addColorStop(1, "#090C1A");
+            ctx.fillStyle = g; board(); ctx.fill();
+            ctx.strokeStyle = "#2A3358"; ctx.lineWidth = s * 0.05; board(); ctx.stroke();
+            const ox = icon ? s * 0.3 : 0;
+            ctx.textAlign = "center"; ctx.textBaseline = "middle";
+            ctx.lineJoin = "round";
+            ctx.strokeStyle = lit > 0.5 ? cols[1] : "#2E3560"; ctx.lineWidth = s * 0.1;
+            ctx.shadowColor = cols[1]; ctx.shadowBlur = s * 0.6 * lit;
+            ctx.strokeText(words, ox, s * 0.04);
+            ctx.strokeStyle = lit > 0.5 ? cols[0] : "#4A5288"; ctx.lineWidth = s * 0.035; ctx.shadowBlur = s * 0.2 * lit;
+            ctx.strokeText(words, ox, s * 0.04);
+            if (icon === "moon") {
+              ctx.beginPath(); const mx = -bw / 2 + s * 0.6, mr = s * 0.32;
+              ctx.arc(mx, 0, mr, Math.PI * 0.35, Math.PI * 1.65); ctx.bezierCurveTo(mx - mr * 0.1, -mr * 0.5, mx - mr * 0.1, mr * 0.5, mx + mr * 0.58, mr * 0.81);
+              ctx.strokeStyle = lit > 0.5 ? "#FFE9A3" : "#5A5530"; ctx.shadowColor = "#FFD34D"; ctx.shadowBlur = s * 0.5 * lit; ctx.lineWidth = s * 0.07; ctx.stroke();
+            }
+            ctx.shadowBlur = 0;
+          }
+        } else if (kind === "thought") {
+          // a thought bubble: a cloud with words in it, and the small clouds that lead back to the head at m[5], m[6]
+          const [, , , , words, tx, ty, ink = ["#D6FFEF", "#2FE3C8"], typed = 1] = m;
+          const ex = tx * W - x, ey = ty * W - y;
+          const cloud = () => {
+            ctx.beginPath();
+            const lobes = 9;
+            for (let k = 0; k < lobes; k++) { const a = (k / lobes) * Math.PI * 2; ctx.moveTo(Math.cos(a) * s * 1.05 + s * 0.42, Math.sin(a) * s * 0.62); ctx.arc(Math.cos(a) * s * 1.05, Math.sin(a) * s * 0.62, s * 0.42, 0, Math.PI * 2); }
+            ctx.ellipse(0, 0, s * 1.1, s * 0.68, 0, 0, Math.PI * 2);
+            [0.35, 0.62].forEach((f, k) => { const bx = ex * f, by = ey * f + s * 0.4 * (1 - f); ctx.moveTo(bx + s * (0.2 - 0.07 * k), by); ctx.arc(bx, by, s * (0.2 - 0.07 * k), 0, Math.PI * 2); });
+          };
+          if (outline) { ctx.fillStyle = "#fff"; ctx.strokeStyle = "#fff"; ctx.lineWidth = s * 0.06 + grow * 2; cloud(); ctx.fill(); ctx.stroke(); }
+          else {
+            const g = ctx.createLinearGradient(0, -s, 0, s);
+            g.addColorStop(0, "#14304A"); g.addColorStop(1, "#08182A");
+            ctx.fillStyle = g; cloud(); ctx.fill();
+            ctx.strokeStyle = "#2FE3C8"; ctx.lineWidth = s * 0.05; cloud(); ctx.stroke();
+            ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, s * 1.08, s * 0.66, 0, 0, Math.PI * 2); ctx.fill();
+            const shown = [...words].slice(0, Math.ceil([...words].length * typed)).join("");
+            let fs2 = s * 0.62; ctx.font = `800 ${fs2}px Sora`;
+            const tw = ctx.measureText(words).width; if (tw > s * 1.9) { fs2 *= (s * 1.9) / tw; ctx.font = `800 ${fs2}px Sora`; }
+            ctx.textAlign = "left"; ctx.textBaseline = "middle";
+            const full = ctx.measureText(words).width;
+            const g2 = ctx.createLinearGradient(0, -fs2 / 2, 0, fs2 / 2); g2.addColorStop(0, ink[0]); g2.addColorStop(1, ink[1]);
+            ctx.fillStyle = g2; ctx.fillText(shown, -full / 2, s * 0.04);
+          }
         } else if (kind === "confetti") {
           const [, , , , rot, col, alpha, flip] = m;
           ctx.globalAlpha = alpha; ctx.rotate(rot); ctx.scale(1, flip);
@@ -483,6 +788,16 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
       gl.uniform3fv(U("uSquash"), P.squash);
       gl.uniform2fv(U("uAnt"), P.ant);
       gl.uniform1f(U("uScreenT"), P.screenT);
+      const K = job.kitU;
+      gl.uniform4iv(U("uKit"), K.id);
+      gl.uniform4iv(U("uKitF"), K.frame);
+      gl.uniform4fv(U("uKitP"), K.pos);
+      gl.uniform3fv(U("uKitR"), K.rot);
+      gl.uniform4fv(U("uKitX"), K.x);
+      gl.uniform1f(U("uAntOn"), K.antOn);
+      gl.uniform2fv(U("uHandS"), P.handS);
+      gl.uniform3fv(U("uFlame"), P.flame);
+      gl.uniform1f(U("uEyeT"), P.eyeT);
 
       const hero = kind === "hero";
       // The emissive pass is only ever seen blurred (it is the bloom), so a
@@ -600,7 +915,8 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
   for (const job of jobs) {
     const t0 = Date.now();
     // required here: motion.js is built on this file's pose table
-    const P = job.u === undefined ? pose(job.pose || "hello") : { ...require("./motion").frameAt(job.pose, job.u), name: job.pose };
+    // job.P: a pose given outright (what a design check renders); job.u: one frame of an animation
+    const P = job.P ? { ...pose(job.pose || "hello"), ...job.P } : job.u === undefined ? pose(job.pose || "hello") : { ...require("./motion").frameAt(job.pose, job.u), name: job.pose };
     const base = CAMS[job.camera || (job.kind === "hero" ? "hero" : "body")];
     const cam = camera({ ...base, ...(job.camera ? {} : P.cam || {}), ...(job.cam || {}) });
     const spec = {
@@ -609,6 +925,7 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
       // an animation sets its own flame; a still sticker's is turned down, except the one in flight
       keepBeam: P.name === "moon" || job.u !== undefined,
       tile: job.tile, emisScale: job.emisScale, maskScale: job.maskScale, markOutline: job.markOutline,
+      kitU: kitUniforms(P.kit),
     };
     // the passes are named by everything that reaches the shader, and by the shader itself
     let files = null;
@@ -622,7 +939,10 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
     const out = await page.evaluate((j) => window.renderJob(j), spec);
     if (out.kept) {
       marched++;
-      for (const k of ["b", "e"]) { fs.writeFileSync(files[k] + ".tmp", Buffer.from(out.kept[k].split(",")[1], "base64")); fs.renameSync(files[k] + ".tmp", files[k]); }
+      // a temporary name of its own: two workers can march the same pose at once,
+      // and a shared one would have one rename the other's half-written file
+      const tmp = `.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+      for (const k of ["b", "e"]) { fs.writeFileSync(files[k] + tmp, Buffer.from(out.kept[k].split(",")[1], "base64")); fs.renameSync(files[k] + tmp, files[k]); }
     }
     const result = { name: job.name, buffer: Buffer.from(out.frame.split(",")[1], "base64"), job };
     if (each) await each(result); else results.push(result);
@@ -636,4 +956,4 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
 /** The poses that are stickers, in the order the pack lists them. */
 const stickerPoses = () => Object.keys(POSES).filter((n) => POSES[n].sticker !== false);
 
-module.exports = { POSES, BASE, CAMS, ARMS: { REST_R, LIMP_R, WAVE_R, UP_R, CHEEK_R }, mirror, pose, render, stickerPoses };
+module.exports = { POSES, BASE, CAMS, KIT, kitUniforms, ARMS: { REST_R, LIMP_R, WAVE_R, UP_R, CHEEK_R }, mirror, pose, render, stickerPoses };

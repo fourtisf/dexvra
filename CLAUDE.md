@@ -17797,6 +17797,8 @@ So each sticker is acted, the way an animator blocks a shot
   (`projector`), so a glint is ON the thumb, not near it.
 - **It says something, in English.** A caption whose letters hop with the beat.
 
+Round two's choreography (each sticker is a SCENE now — see the next section):
+
 | pose | caption | what happens |
 | --- | --- | --- |
 | hello | GM! | a big wave, then a hop with a full turn, and a wink |
@@ -17879,7 +17881,7 @@ Chromium over a magenta page (512×512, the corner fully transparent, the
 outline clean).
 
 ```bash
-CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten: about forty minutes the first time
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten (timings: the next section)
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose hello  # one sticker
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:animate -- --draft                                   # small and fast, to LOOK at a motion
 node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 20 tests, no browser, no network
@@ -17929,6 +17931,141 @@ fails between one and three tests, and none survived:
 **Config a fix depends on:** nothing. ⚠️ `public/`, `scripts/` and a test are
 "anything else" to the deploy scope, so the deploy that carries this rebuilds
 the web app once; no bot is restarted.
+
+#### "stikernya terlalu basic animasinyaaa, liat vidio refrensi" — every sticker is a scene
+
+The acted set above was sent back too, with two screen recordings of the sticker
+packs it was being compared with (a robot pack with a screen for a face, and a
+green-blob pack). Watched frame by frame, they said what "basic" meant, and it
+was not the acting: **a robot alone, gesturing in the air, is the basic
+sticker.** In every sticker of those packs the character is doing something
+WITH A THING, in a little scene: riding a rocket, making it rain, a hologram
+saying HI, holding up a sign, a thumb pushed so close to the lens it is bigger
+than the body. The table above is replaced by this one, and the round-two rules
+under it still hold.
+
+| pose | the scene | the words, said by |
+| --- | --- | --- |
+| hello | a coffee mug with the Dexvra mark: a sip, the "ahh", steam | **GM!** typed on a hologram it projects from its palm |
+| thumbsup | shades on; pulled down for a wink, pushed back up with a glint; then a thumb so close to the lens it is bigger than its head | **NICE!** in a comic burst |
+| lfg | money eyes and a $ on its chest; a crouch, a launch, banknotes and coins thrown, banknotes raining | **LFG!**, the caption |
+| gem | it looks close, polishes the gem, holds it up into a light from above; its eyes become the Dexvra gem | **GEM!**, the caption |
+| moon | it rides a rocket (its own flame, a boost, a shake) | **TO THE MOON** on a banner the rocket tows |
+| alert | a police light on its head, two red beams swinging behind; a stop hand pushed at the lens | **SCAM ALERT** on a red hologram with hazard stripes, that glitches |
+| sad | a hologram chart climbs, it hopes, the line falls off a cliff (−99%); dizzy spiral eyes, sparks, a rain cloud | **REKT**, the caption, falling apart |
+| love | it hugs a glossy heart that beats; throws it up, it bursts into eight, a new one grows in its arms | **LOVE IT!**, the caption |
+| sleep | a striped night cap whose pompom sways with each breath and jumps when it wakes | **GN** on a neon sign with a moon |
+| think | a magnifying glass over one eye, which is seen through it MAGNIFIED, scanning across the face | **HMM...** in a thought bubble, then a bulb |
+
+What it took, in `scripts/mascot/` (the look — the Midnight robot, its shape,
+its palette — is unchanged; every prop is in the brand's own materials):
+
+- **Props are modelled in the shader** (`dexbot.frag` `sdKit`), not pasted on:
+  a mug, a rocket, shades, a police light, a heart, a night cap, a magnifying
+  glass. Lit by the same studio, casting the same shadows, so a mug is in a
+  fist and not beside it. Four slots (`uKit*`), each prop in the body's frame
+  or the head's (shades, the light and the cap turn with the head), a siren or
+  a cap taking the antenna's place (`uAntOn`). `dexbot.js` `KIT` names them;
+  a scene lists `kit: [{ id, frame, pos, size, rot, x }]`.
+- **A prop costs a ray only near it**: each has a reach (`kitReach`), and a
+  point further than that cannot be nearer the prop than what was already found.
+- **The magnifying glass is a real lens**: a ray through it is bent towards its
+  axis by how far from the axis it passed, and marches on through what is
+  behind (the glass itself switched off, `gNoLens`). Measured at three powers;
+  past about 1.2 the image crosses over and the eye vanishes.
+- **The rocket's flame is its own function** (`flame`), beside the thruster's
+  beam, so the thruster and every still are untouched.
+- **A hand can grow** (`uHandS`): the thumb at the lens is the drawn hand
+  scaled about its wrist.
+- **New faces**: money eyes, the Dexvra gem as eyes, a turning dizzy spiral,
+  "> <"; new chest screens: candles going up, a dollar sign.
+- **The words are part of the scene** wherever there is something to write on
+  (`dexbot.js` `drawMarks`: `holo`, `pow`, `banner`, `neon`, `thought`), and
+  the caption under the robot only where there is not. With `caption.mark`
+  set, `frameAt` adds no caption and `fx` draws the words itself.
+- **More of the air**: banknotes that turn over as they fall and rain through
+  the whole loop, coins that turn and bounce, steam, siren beams.
+- **Arms are posed by where the wrist must go** (`motion.js` `ik`, two bones),
+  and a prop in a hand is placed from the wrist the arm actually REACHED, so a
+  mug never floats off the fist that holds it.
+- **The cameras came in close**: the first draft framed the robot at under
+  half the sticker with empty space round it, where the reference characters
+  fill theirs. A sticker without a caption is framed at the robot; one with a
+  caption steps back for it (`CAPTION_CAM`).
+- ⚠️ **A banner trailing left is read from its far end.** The first draft laid
+  the letters from the rope outwards and turned them upright, which spelled
+  the banner backwards ("T OT"), and ran it off the frame.
+- ⚠️ **Every motion must be a whole number of turns a loop**, and a turning
+  burst a whole number of its OWN symmetries: a fourteen-ray burst turns a
+  seventh, a four-pointed spark a quarter. Five things in this set first ran
+  off by part of a turn (rays, sparks, a bob, stripes, a tear's place); the
+  loop test is what found every one.
+- ⚠️ **ONE BROWSER DRAWS ON ONE CORE.** SwiftShader does not spread a draw
+  across them, so the renderer left three of four cores idle. `render-anim.js`
+  now runs a browser per core (`--workers`, default one per CPU, at most 4),
+  sharing the march cache.
+- **Stills are untouched, and that was measured**: two still stickers
+  re-rendered through the new shader are byte-identical to the committed
+  files. Every new uniform is an exact no-op at rest — no prop in any slot,
+  the antenna on, a hand at size 1 being the drawn hand itself
+  (`hs == 1.0 ? p :`, not a scaling by one), the flame and the lens behind a
+  flag.
+
+Measured on this set: the 798 frames marched in about eight and a half minutes
+on four browsers side by side, and the encode (two passes and a quality search
+per sticker, one sticker at a time) took about thirteen more. The ten files are
+230 to 243 KB, at crf 32 (GN) to 51 (LFG, whose banknotes and coins are the
+dearest thing in it). The two most compressed (LFG, TO THE MOON) were decoded
+and compared with their frames: the type, the banknotes and the outline hold.
+All ten play in Chromium over magenta, 512×512, with a fully transparent
+corner.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten, a browser per core
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:animate -- --draft                                   # small and fast, to LOOK at a scene
+node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 24 tests, no browser, no network
+```
+
+`mascotPack.test.ts` holds the brief, as far as a test can: every sticker has
+something in its hands (a modelled prop, the gem, money, or a hologram from its
+own hand); at least eight hold a modelled prop; every prop the shader models is
+used; at least six say their words in the scene; frame 0 has ALL of a sticker's
+words (a hologram open and typed out, a sign lit, a thought written); the words
+a scene says never leave the frame; a prop reaches the shader in its slot and
+its frame, and a hat takes the antenna's place; an arm posed by its wrist keeps
+its bones. Whether a sticker is GOOD is judged by looking at the frames.
+
+Twenty-five guarantees are MUTATION-TESTED rather than argued. Each mutant
+fails between one and three tests, and none survived:
+
+- **the scene:** a prop removed, a modelled prop left unused, a scene's words
+  falling back to the caption, a prop the shader has no model for, a hand
+  shrunk to nothing;
+- **frame 0 and the frame:** a hologram half typed, a sign unlit, a thought
+  not written out, the banner and the hologram off the frame;
+- **the loop:** the rays turned by a third, glints outliving the loop, the
+  hazard stripes counting up instead of round;
+- **the arm:** a wrist placed past the arm's reach, an elbow that ignores the
+  bones;
+- **the slots:** the shades in the body's frame, the antenna standing through
+  a hat, a prop's parameters dropped, the renderer forgetting a prop's turn or
+  a hand's size, a still carrying a prop, a still's hand scaled by one;
+- **the shader's ladders and the renderer:** the spiral eyes and the chart
+  screen dropped, the hologram renderer removed.
+
+⚠️ Four survived their first run and every one was a test gap or a dead
+mutant: two shader mutants renamed a branch to `== 99`, which the test's own
+ladder reader then counted as the highest mode (they delete the branch now);
+the cap mutant removed it from the hero only, while every frame puts it back;
+and one anchor had drifted from the code.
+
+⚠️ **What this does NOT do.** The reference packs are 2D illustrations; this
+is still the approved 3D Midnight robot, now in scenes. The still stickers
+have no props. And Telegram's limits are still from memory: the first upload
+to @Stickers is the measurement.
+
+**Config a fix depends on:** nothing. `public/` and `scripts/` only, so the
+deploy rebuilds the web app once; no bot is restarted.
 
 ## Conventions
 

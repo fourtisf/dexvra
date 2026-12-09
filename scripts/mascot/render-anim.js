@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Renders the Dexbot ANIMATED stickers into public/brand/mascot/animated.
 //
-//   npm run mascot:animate                    every sticker (about twenty minutes)
+//   npm run mascot:animate                    every sticker (about twenty-five minutes on four cores)
 //   npm run mascot:animate -- --pose hello    one pose only (several: hello,sad)
 //   npm run mascot:animate -- --draft         half the frames, small: to LOOK at a motion
 //                                             (written to the temp folder, never into the pack)
 //   npm run mascot:animate -- --frames DIR    keep the PNG frames in the folder DIR
 //   npm run mascot:animate -- --frames-only   stop after the frames (with --frames): nothing is encoded
 //   npm run mascot:animate -- --cache DIR     where the marched passes are kept (default: the temp folder)
+//   npm run mascot:animate -- --workers N     browsers rendering side by side (default: one per CPU, at most 4)
 //
 // The march (the 3D render of a pose) is the slow part, and it is kept: a frame
 // whose pose was marched before is composited from the kept passes. So changing
@@ -41,6 +42,12 @@ const DRAFT = flag("draft");
 const KEEP = opt("frames", "");
 const CACHE = path.resolve(opt("cache", path.join(os.tmpdir(), "dexbot-march-cache")));
 const only = opt("pose", "");
+// One browser draws on ONE core: SwiftShader does not spread a draw across
+// them, so a single render left three of four cores idle and took twice as
+// long as it needed to. Frames are independent, so each worker is its own
+// browser with its own share of them (the march cache is shared: a pass is
+// written under a temporary name and renamed).
+const WORKERS = Math.max(1, Math.min(Number(opt("workers", 0)) || Math.min(os.cpus().length, 4), 8));
 for (const n of only ? only.split(",") : []) {
   if (!ANIMS[n]) { console.error(`no animation for: ${n} — the animated poses are: ${Object.keys(ANIMS).join(", ")}`); process.exit(1); }
 }
@@ -120,17 +127,18 @@ function encodeToFit(name, out) {
     }
   }
   const total = names.reduce((s, n) => s + frameCount(n), 0);
-  console.log(`${names.length} sticker(s), ${total} frame(s) at ${PX}px, ${FPS} fps${DRAFT ? "  (draft)" : ""} — ${jobs.length} to render`);
+  console.log(`${names.length} sticker(s), ${total} frame(s) at ${PX}px, ${FPS} fps${DRAFT ? "  (draft)" : ""} — ${jobs.length} to render on ${WORKERS} worker(s)`);
   let done = 0;
   if (jobs.length) {
-    await render(jobs, {
+    const shares = Array.from({ length: WORKERS }, (_, w) => jobs.filter((_, i) => i % WORKERS === w)).filter((s) => s.length);
+    await Promise.all(shares.map((share) => render(share, {
       cache: CACHE,
       log: (m) => { if (m.startsWith("marched")) console.log("  " + m); },
       each: ({ buffer, job }) => {
         fs.writeFileSync(frameFile(job.pose, job.index), buffer);
         if (++done % 24 === 0 || done === jobs.length) console.log(`  rendered ${done}/${jobs.length}  (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
       },
-    });
+    })));
   }
 
   // A draft is for looking at, and the pack's test fails on any file in
