@@ -1,0 +1,200 @@
+// The Dexvra premium emoji pack — public/brand/emoji.
+//
+// Every file is RENDERED from one table (scripts/emoji/emoji.js) on one tile
+// (scripts/emoji/kit.js). What can go wrong is the pack drifting from its
+// source, or a file Telegram refuses — and a .webm on disk says neither. So the
+// container is read, the table is compared with the manifest, and (where the
+// canvas the renderer uses is installed) frames are drawn and compared.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { createRequire } from "node:module";
+
+const ROOT = process.cwd();
+const DIR = join(ROOT, "public", "brand", "emoji");
+const require = createRequire(import.meta.url);
+// The table and the kit load with no canvas: this suite runs where none is installed.
+const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
+const K = require(join(ROOT, "scripts", "emoji", "kit.js"));
+const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
+
+type Entry = { id: string; group: string; label: string; emoji: string; use: string; chain?: string };
+
+test("the manifest lists exactly the table's emoji, in upload order: ranks, icons, chains", () => {
+  assert.deepEqual(MANIFEST.emoji.map((e: { id: string }) => e.id), ALL.map((e: Entry) => e.id), "an emoji was added or removed without re-rendering the pack");
+  for (const [i, m] of MANIFEST.emoji.entries()) {
+    const e = ALL[i];
+    assert.equal(m.n, i + 1);
+    assert.equal(m.file, `${e.id}.webm`);
+    assert.equal(m.emoji, e.emoji, `${e.id}: the manifest's emoji is not the table's`);
+    assert.equal(m.label, e.label);
+    assert.equal(m.group, e.group);
+  }
+  const groups = ALL.map((e: Entry) => e.group);
+  assert.deepEqual([...new Set(groups)], ["rank", "icon", "chain"], "the groups are out of order");
+  assert.ok(ALL.length <= 200, "Telegram takes at most 200 emoji in one set");
+});
+
+test("every emoji has a unique id and an emoji to be uploaded under", () => {
+  const ids = ALL.map((e: Entry) => e.id);
+  assert.equal(new Set(ids).size, ids.length, "two emoji share an id, so one file overwrites the other");
+  for (const e of ALL as Entry[]) {
+    assert.ok(e.emoji && /\p{Extended_Pictographic}|\p{Emoji_Presentation}|⃣/u.test(e.emoji), `${e.id} has no emoji for @Stickers`);
+    assert.ok(e.label && e.use, `${e.id} has no label or use`);
+  }
+});
+
+test("the ranks run 1 to 20, and 1–10 carry their keycap", () => {
+  assert.deepEqual(RANKS.map((e: Entry) => e.label), Array.from({ length: 20 }, (_, i) => String(i + 1)));
+  const keycaps = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+  RANKS.slice(0, 10).forEach((e: Entry, i: number) => assert.equal(e.emoji, keycaps[i]));
+});
+
+test("every chain the site draws is in the pack, and every chain in the pack has its mark", () => {
+  const marks = readdirSync(join(ROOT, "public", "chains")).filter((f) => f.endsWith(".svg")).map((f) => f.replace(/\.svg$/, "")).sort();
+  assert.deepEqual([...CHAIN_IDS].sort(), marks, "a chain's mark is missing from the pack, or the pack names a chain with no mark");
+  for (const c of CHAINS as Entry[]) assert.ok(existsSync(join(ROOT, "public", "chains", `${c.chain}.svg`)));
+  assert.ok(ICONS.length >= 40, "the icon set is too small to be the set");
+});
+
+// ── the files ───────────────────────────────────────────────────────────────
+
+type El = { id: number; start: number; end: number };
+const MASTERS = new Set([0x18538067, 0x1549a966, 0x1654ae6b, 0xae, 0xe0, 0x1f43b675, 0xa0]);
+function* elements(b: Buffer, from: number, to: number): Generator<El> {
+  let p = from;
+  while (p < to) {
+    let len = 1;
+    while (len <= 4 && !(b[p] & (0x80 >> (len - 1)))) len++;
+    let id = 0;
+    for (let i = 0; i < len; i++) id = id * 256 + b[p + i];
+    p += len;
+    let n = 1;
+    while (n <= 8 && !(b[p] & (0x80 >> (n - 1)))) n++;
+    let size = b[p] & (0xff >> n);
+    for (let i = 1; i < n; i++) size = size * 256 + b[p + i];
+    p += n;
+    const end = Math.min(p + size, to);
+    yield { id, start: p, end };
+    p = end;
+  }
+}
+function webm(file: string) {
+  const b = readFileSync(join(DIR, file));
+  assert.equal(b.readUInt32BE(0), 0x1a45dfa3, `${file} is not a WebM`);
+  const out = { bytes: b.length, codecs: [] as string[], trackTypes: [] as number[], width: 0, height: 0, alphaMode: 0, scale: 1_000_000, duration: 0, frames: 0, alphaFrames: 0 };
+  const uint = (e: El) => { let v = 0; for (let i = e.start; i < e.end; i++) v = v * 256 + b[i]; return v; };
+  const walk = (from: number, to: number) => {
+    for (const e of elements(b, from, to)) {
+      if (e.id === 0x86) out.codecs.push(b.subarray(e.start, e.end).toString("latin1"));
+      else if (e.id === 0x83) out.trackTypes.push(uint(e));
+      else if (e.id === 0xb0) out.width = uint(e);
+      else if (e.id === 0xba) out.height = uint(e);
+      else if (e.id === 0x53c0) out.alphaMode = uint(e);
+      else if (e.id === 0x2ad7b1) out.scale = uint(e);
+      else if (e.id === 0x4489) out.duration = e.end - e.start === 4 ? b.readFloatBE(e.start) : b.readDoubleBE(e.start);
+      else if (e.id === 0xa3 || e.id === 0xa1) out.frames++;
+      else if (e.id === 0x75a1) out.alphaFrames++;
+      if (MASTERS.has(e.id)) walk(e.start, e.end);
+    }
+  };
+  walk(0, b.length);
+  return { ...out, seconds: (out.duration * out.scale) / 1e9 };
+}
+
+test("every emoji is a video emoji Telegram accepts: VP9 with alpha, no audio, 100×100, ≤ 3 s, ≤ 30 fps, ≤ 64 KB", () => {
+  const v = MANIFEST.video;
+  assert.equal(v.px, 100);
+  assert.ok(v.fps <= 30 && v.seconds <= 3);
+  assert.ok(v.maxBytes <= 64_000, "the budget is past Telegram's 64 KB for a custom emoji");
+  // and the renderer's own budget, so the next render cannot quietly exceed it
+  const budget = /const BUDGET = ([\d_]+)/.exec(readFileSync(join(ROOT, "scripts", "emoji", "render.js"), "utf8"));
+  assert.ok(budget && Number(budget[1].replace(/_/g, "")) <= 64_000, "render.js's BUDGET is past 64 KB");
+  for (const m of MANIFEST.emoji) {
+    const f = webm(m.file);
+    assert.deepEqual(f.codecs, ["V_VP9"], `${m.file}: one VP9 track and nothing else`);
+    assert.deepEqual(f.trackTypes, [1], `${m.file} carries a track that is not video`);
+    assert.equal(f.width, 100, `${m.file} width — a custom emoji is exactly 100 px`);
+    assert.equal(f.height, 100, `${m.file} height`);
+    assert.equal(f.alphaMode, 1, `${m.file} declares no alpha: a tile on a black square`);
+    assert.ok(f.frames > 0 && f.alphaFrames === f.frames, `${m.file}: ${f.alphaFrames} of ${f.frames} frames carry an alpha plane`);
+    // the stricter reading of "64 KB": 64,000 bytes
+    assert.ok(f.bytes <= 64_000, `${m.file} is ${f.bytes} bytes — Telegram refuses a custom emoji over 64 KB`);
+    assert.ok(f.seconds > 0.5 && f.seconds <= 3, `${m.file} runs ${f.seconds}s`);
+    assert.ok(f.frames / f.seconds <= 30.5, `${m.file} is ${(f.frames / f.seconds).toFixed(1)} fps`);
+    assert.equal(f.frames, Math.round(v.seconds * v.fps), `${m.file} has ${f.frames} frames — an older render`);
+  }
+});
+
+test("nothing in the folder that the manifest does not list", () => {
+  const listed = new Set(["manifest.json", ...MANIFEST.emoji.map((m: { file: string }) => m.file)]);
+  for (const f of readdirSync(DIR)) assert.ok(listed.has(f), `public/brand/emoji/${f} is not in the manifest — left over from a removed emoji`);
+});
+
+// ── the look ────────────────────────────────────────────────────────────────
+
+// "ga usah ada gambar kuningnya": no gold or yellow anywhere in the pack's own
+// drawing. (A chain's mark is that chain's — BNB Chain's is yellow — and lives
+// in public/chains, not here.)
+const yellow = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx - mn < 0.25) return false;
+  const hue = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60;
+  const H = (hue + 360) % 360;
+  return H >= 30 && H <= 70;
+};
+test("the pack is in the brand's colours: nothing gold, nothing yellow", () => {
+  for (const file of ["kit.js", "emoji.js"]) {
+    const src = readFileSync(join(ROOT, "scripts", "emoji", file), "utf8");
+    for (const h of src.match(/#[0-9a-fA-F]{6}\b/g) || []) assert.ok(!yellow(h), `scripts/emoji/${file} draws in ${h}, which is gold`);
+  }
+  for (const p of Object.values(K.PAL) as Record<string, unknown>[]) for (const v of Object.values(p).flat()) if (typeof v === "string" && v.startsWith("#")) assert.ok(!yellow(v));
+});
+
+test("the loop helpers are periodic, and frame 0 has no shine on it", () => {
+  for (const [c, w] of [[0.3, 0.05], [0.9, 0.1], [0.02, 0.05]]) assert.ok(Math.abs(K.bump(0, c, w) - K.bump(1, c, w)) < 1e-12);
+  assert.ok(Math.abs(K.wave(0, 3, 0.2) - K.wave(1, 3, 0.2)) < 1e-9);
+  // every window a glyph waits on has not begun at t = 0
+  assert.equal(K.win(0, 0.18, 0.48), 0);
+  // a bump the table centres mid-loop is nothing at the start
+  assert.ok(K.bump(0, 0.3, 0.07) < 1e-6);
+});
+
+// ── frames, where the renderer's canvas is installed ────────────────────────
+
+let draw: { frame: (e: unknown, t: number, A: unknown, o?: { shine?: boolean }) => { getContext: (k: string) => { getImageData: (x: number, y: number, w: number, h: number) => { data: Uint8ClampedArray } } }; loadChains: () => Promise<unknown> } | null = null;
+try { draw = require(join(ROOT, "scripts", "emoji", "draw.js")); } catch { draw = null; }
+const pixels = (c: ReturnType<NonNullable<typeof draw>["frame"]>) => c.getContext("2d").getImageData(0, 0, 100, 100).data;
+
+test("every loop ends where it began, and every emoji is a tile with transparent corners", { skip: draw ? false : "no canvas (bot/node_modules) here" }, async () => {
+  const A = { chains: await draw!.loadChains() };
+  for (const e of ALL as Entry[]) {
+    const a = pixels(draw!.frame(e, 0, A));
+    const b = pixels(draw!.frame(e, 1, A));
+    let worst = 0, off = 0;
+    for (let i = 0; i < a.length; i++) { const d = Math.abs(a[i] - b[i]); worst = Math.max(worst, d); if (d > 8) off++; }
+    assert.ok(off <= 4, `${e.id}: the last frame does not lead into the first (${off} channels off, worst ${worst})`);
+    // the corner is outside the rounded tile; the middle is the tile
+    assert.ok(a[3] < 10, `${e.id}: the corner is not transparent`);
+    assert.equal(a[(50 * 100 + 50) * 4 + 3], 255, `${e.id}: the middle of the tile is not opaque`);
+  }
+});
+
+test("every emoji moves", { skip: draw ? false : "no canvas (bot/node_modules) here" }, async () => {
+  const A = { chains: await draw!.loadChains() };
+  for (const e of ALL as Entry[]) {
+    // the shine is left out: it crosses every emoji, so it would answer for all of them
+    const a = pixels(draw!.frame(e, 0, A, { shine: false }));
+    let most = 0;
+    for (const t of [0.15, 0.3, 0.34, 0.45, 0.6, 0.75]) {
+      const b = pixels(draw!.frame(e, t, A, { shine: false }));
+      let n = 0;
+      // the middle of the tile only: the rim's light runs round every emoji
+      for (let y = 20; y < 80; y++) for (let x = 20; x < 80; x++) { const i = (y * 100 + x) * 4; if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++; }
+      most = Math.max(most, n);
+    }
+    assert.ok(most > 60, `${e.id}: nothing in the middle of the tile moves (${most} pixels at most)`);
+  }
+});

@@ -18385,6 +18385,98 @@ CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run masc
 FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tmp/dexbot-frames                            # re-encodes them, renders nothing
 ```
 
+## "saya ingin buat emoji premium animasi seperti ini" — the Dexvra premium emoji pack
+
+Asked with a screenshot of another project's Telegram emoji set: numbers on
+dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
+`public/brand/emoji/`, 96 Telegram **video emoji** (custom emoji, the kind a
+premium account puts inline in a message), rendered from one table:
+
+| group | what | count |
+| --- | --- | --- |
+| rank | 1 to 20 | 20 |
+| icon | Dexvra gem, diamond, fire, bolt, rocket, NEW, BUY, SELL, up, down, trend up/down, candles up/down, liquidity, market cap, volume, price, Dexvra token, wallet, contract, copy, link, search, warning, time, safe, verified, done, failed, holders, user, bot, Telegram, X, website, nice, 2×/5×/10×/100×, announcement, locked, crown, trophy, snipe, swap, star, alert bell, moon, siren, pending, sparkle | 53 |
+| chain | every mark in `public/chains/` (the same 23 the site draws) | 23 |
+
+- **The tile is the brand mark's own badge** (`src/components/Logo.tsx`: the
+  dark rounded square with the mint→cyan rim), made into glass: lit from inside
+  in the glyph's colour, a gloss on the top half, a light that runs round the
+  rim once a loop, and a shine that crosses once. `scripts/emoji/kit.js` draws
+  it; every emoji gets the same tile, so no two can drift apart.
+- **The glyph is the brand's colours, and red only for what is down, sold,
+  failed or a warning** (the site's own `--red`). No gold or yellow anywhere in
+  the drawing ("ga usah ada gambar kuningnya"), and a test scans the source. A
+  chain's mark keeps its own colours: BNB Chain's mark is yellow, and it lives
+  in `public/chains`, not here.
+- **Each glyph moves, and the motion is about what it is**: a rank pops as the
+  shine crosses (the top three keep two sparkles), the fire flickers with
+  embers rising, the bolt flashes, the rocket flies with its flame and speed
+  lines, the up arrow leaves through the top and comes back in from the
+  bottom, bubbles rise in the liquidity drop, the volume bars play, the price
+  coin and the Dexvra token spin, a coin drops into the wallet, the contract's
+  lines are wiped and typed again, the clock's hand goes round, the hourglass
+  runs and turns over, the bell rings, the siren's beams turn, a chain's mark
+  flips like a coin.
+- **Frame 0 is the emoji at rest.** Telegram shows the first frame wherever it
+  does not play the animation, so no shine, pop or flip is under way at t = 0.
+- **Every loop is exact.** All motion is periodic in the loop, and a test draws
+  each emoji at t = 0 and t = 1 and compares the pixels. Two shapes needed care:
+  a half turn of a two-fold symmetric glyph is NOT seamless when its colour
+  gradient turns with it (the swap arrows turn a full turn; the hourglass is
+  drawn in a gradient that is the same upside down, and a full chamber is the
+  whole chamber).
+- **What Telegram takes for a custom emoji:** exactly 100×100, at most 3
+  seconds, at most 30 fps, VP9, no audio, and at most **64 KB**. Telegram's page
+  gives 256 KB for video stickers; for custom EMOJI this repo has already been
+  refused past 64 KB (`bot/src/tokenEmoji.js`, `STICKER_VIDEO_BIG`). Each emoji
+  is a 2-second loop at 30 fps. Drawn at 400px and halved twice to 100, so a
+  5-unit stroke stays clean; encoded in two passes at the best quality that
+  fits (`crf 4`, near-lossless, fits every one at this size).
+- **A chain's mark is loaded at 512px.** `loadImage` of a chain mark at its own
+  24px and drawn at 54 is a blur, so `draw.js` rewrites the root's width and
+  height before loading.
+- `draw.js` is its own module so the test can render frames without running
+  the renderer. It needs the `@napi-rs/canvas` that `bot/` ships; where that is
+  not installed, the two frame tests skip and say why.
+
+```bash
+FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                  # the whole pack (a few minutes, a core per encode)
+npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
+FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
+node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 10 tests
+```
+
+Ten guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and two tests:
+
+- gold in the palette;
+- the swap arrows back to half a turn;
+- the X no longer moving;
+- the budget past 64 KB;
+- an emoji added to the table and never rendered;
+- the shine on frame 0;
+- the tile filling the canvas (no transparent corner);
+- rank 1 losing its keycap;
+- a chain left out;
+- the hourglass in a gradient that is not the same upside down.
+
+⚠️ **What this does NOT do.**
+
+- It does not make the pack exist on Telegram. A custom emoji set is created by
+  hand in @Stickers (`/newemojipack`, then "Video emoji", then each `.webm`
+  with its emoji from the manifest, then `/publish`), one file at a time.
+- It does not change what the bots post. The trending board's built-in rank
+  and chain emoji (`bot/src/config/premiumEmoji.js`) are still another
+  project's public pack, and rank 10 has none. Once the Dexvra set is
+  published, its ids can replace those (an operator pastes one into the admin
+  bot's 😀 Swap emoji and the id is stored), and the board gets its own 10.
+- A custom emoji animates only for a viewer with Telegram Premium, and is sent
+  only by a premium user account (GramJS) or by a bot in a private chat whose
+  owner has Premium. Everyone else sees the emoji it was uploaded under.
+
+**Config a fix depends on:** nothing. `public/` and `scripts/` only, so the
+deploy rebuilds the web app once; no bot is restarted.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

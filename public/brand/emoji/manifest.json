@@ -1,0 +1,879 @@
+{
+  "pack": "Dexvra",
+  "source": "scripts/emoji",
+  "video": {
+    "format": "webm",
+    "codec": "vp9",
+    "alpha": true,
+    "px": 100,
+    "fps": 30,
+    "seconds": 2,
+    "maxBytes": 64000
+  },
+  "emoji": [
+    {
+      "n": 1,
+      "id": "n1",
+      "group": "rank",
+      "label": "1",
+      "emoji": "1️⃣",
+      "use": "trending board position 1",
+      "file": "n1.webm"
+    },
+    {
+      "n": 2,
+      "id": "n2",
+      "group": "rank",
+      "label": "2",
+      "emoji": "2️⃣",
+      "use": "trending board position 2",
+      "file": "n2.webm"
+    },
+    {
+      "n": 3,
+      "id": "n3",
+      "group": "rank",
+      "label": "3",
+      "emoji": "3️⃣",
+      "use": "trending board position 3",
+      "file": "n3.webm"
+    },
+    {
+      "n": 4,
+      "id": "n4",
+      "group": "rank",
+      "label": "4",
+      "emoji": "4️⃣",
+      "use": "trending board position 4",
+      "file": "n4.webm"
+    },
+    {
+      "n": 5,
+      "id": "n5",
+      "group": "rank",
+      "label": "5",
+      "emoji": "5️⃣",
+      "use": "trending board position 5",
+      "file": "n5.webm"
+    },
+    {
+      "n": 6,
+      "id": "n6",
+      "group": "rank",
+      "label": "6",
+      "emoji": "6️⃣",
+      "use": "trending board position 6",
+      "file": "n6.webm"
+    },
+    {
+      "n": 7,
+      "id": "n7",
+      "group": "rank",
+      "label": "7",
+      "emoji": "7️⃣",
+      "use": "trending board position 7",
+      "file": "n7.webm"
+    },
+    {
+      "n": 8,
+      "id": "n8",
+      "group": "rank",
+      "label": "8",
+      "emoji": "8️⃣",
+      "use": "trending board position 8",
+      "file": "n8.webm"
+    },
+    {
+      "n": 9,
+      "id": "n9",
+      "group": "rank",
+      "label": "9",
+      "emoji": "9️⃣",
+      "use": "trending board position 9",
+      "file": "n9.webm"
+    },
+    {
+      "n": 10,
+      "id": "n10",
+      "group": "rank",
+      "label": "10",
+      "emoji": "🔟",
+      "use": "trending board position 10",
+      "file": "n10.webm"
+    },
+    {
+      "n": 11,
+      "id": "n11",
+      "group": "rank",
+      "label": "11",
+      "emoji": "🔢",
+      "use": "rank 11",
+      "file": "n11.webm"
+    },
+    {
+      "n": 12,
+      "id": "n12",
+      "group": "rank",
+      "label": "12",
+      "emoji": "🔢",
+      "use": "rank 12",
+      "file": "n12.webm"
+    },
+    {
+      "n": 13,
+      "id": "n13",
+      "group": "rank",
+      "label": "13",
+      "emoji": "🔢",
+      "use": "rank 13",
+      "file": "n13.webm"
+    },
+    {
+      "n": 14,
+      "id": "n14",
+      "group": "rank",
+      "label": "14",
+      "emoji": "🔢",
+      "use": "rank 14",
+      "file": "n14.webm"
+    },
+    {
+      "n": 15,
+      "id": "n15",
+      "group": "rank",
+      "label": "15",
+      "emoji": "🔢",
+      "use": "rank 15",
+      "file": "n15.webm"
+    },
+    {
+      "n": 16,
+      "id": "n16",
+      "group": "rank",
+      "label": "16",
+      "emoji": "🔢",
+      "use": "rank 16",
+      "file": "n16.webm"
+    },
+    {
+      "n": 17,
+      "id": "n17",
+      "group": "rank",
+      "label": "17",
+      "emoji": "🔢",
+      "use": "rank 17",
+      "file": "n17.webm"
+    },
+    {
+      "n": 18,
+      "id": "n18",
+      "group": "rank",
+      "label": "18",
+      "emoji": "🔢",
+      "use": "rank 18",
+      "file": "n18.webm"
+    },
+    {
+      "n": 19,
+      "id": "n19",
+      "group": "rank",
+      "label": "19",
+      "emoji": "🔢",
+      "use": "rank 19",
+      "file": "n19.webm"
+    },
+    {
+      "n": 20,
+      "id": "n20",
+      "group": "rank",
+      "label": "20",
+      "emoji": "🔢",
+      "use": "rank 20",
+      "file": "n20.webm"
+    },
+    {
+      "n": 21,
+      "id": "dexvra",
+      "group": "icon",
+      "label": "Dexvra",
+      "emoji": "💎",
+      "use": "the Dexvra mark",
+      "file": "dexvra.webm"
+    },
+    {
+      "n": 22,
+      "id": "diamond",
+      "group": "icon",
+      "label": "Diamond",
+      "emoji": "💠",
+      "use": "Diamond tier, a gem",
+      "file": "diamond.webm"
+    },
+    {
+      "n": 23,
+      "id": "fire",
+      "group": "icon",
+      "label": "Fire",
+      "emoji": "🔥",
+      "use": "hot, trending",
+      "file": "fire.webm"
+    },
+    {
+      "n": 24,
+      "id": "bolt",
+      "group": "icon",
+      "label": "Bolt",
+      "emoji": "⚡",
+      "use": "fast, Xpress",
+      "file": "bolt.webm"
+    },
+    {
+      "n": 25,
+      "id": "rocket",
+      "group": "icon",
+      "label": "Rocket",
+      "emoji": "🚀",
+      "use": "to the moon, launch",
+      "file": "rocket.webm"
+    },
+    {
+      "n": 26,
+      "id": "new",
+      "group": "icon",
+      "label": "New",
+      "emoji": "🆕",
+      "use": "a new listing",
+      "file": "new.webm"
+    },
+    {
+      "n": 27,
+      "id": "buy",
+      "group": "icon",
+      "label": "Buy",
+      "emoji": "🟢",
+      "use": "a buy",
+      "file": "buy.webm"
+    },
+    {
+      "n": 28,
+      "id": "sell",
+      "group": "icon",
+      "label": "Sell",
+      "emoji": "🔴",
+      "use": "a sell",
+      "file": "sell.webm"
+    },
+    {
+      "n": 29,
+      "id": "up",
+      "group": "icon",
+      "label": "Up",
+      "emoji": "⬆️",
+      "use": "up, a pump",
+      "file": "up.webm"
+    },
+    {
+      "n": 30,
+      "id": "down",
+      "group": "icon",
+      "label": "Down",
+      "emoji": "⬇️",
+      "use": "down, a dump",
+      "file": "down.webm"
+    },
+    {
+      "n": 31,
+      "id": "trend",
+      "group": "icon",
+      "label": "Trending up",
+      "emoji": "📈",
+      "use": "price up",
+      "file": "trend.webm"
+    },
+    {
+      "n": 32,
+      "id": "trenddown",
+      "group": "icon",
+      "label": "Trending down",
+      "emoji": "📉",
+      "use": "price down",
+      "file": "trenddown.webm"
+    },
+    {
+      "n": 33,
+      "id": "candles",
+      "group": "icon",
+      "label": "Candles up",
+      "emoji": "🕯️",
+      "use": "green candles",
+      "file": "candles.webm"
+    },
+    {
+      "n": 34,
+      "id": "candlesdn",
+      "group": "icon",
+      "label": "Candles down",
+      "emoji": "🕯️",
+      "use": "red candles",
+      "file": "candlesdn.webm"
+    },
+    {
+      "n": 35,
+      "id": "drop",
+      "group": "icon",
+      "label": "Liquidity",
+      "emoji": "💧",
+      "use": "liquidity",
+      "file": "drop.webm"
+    },
+    {
+      "n": 36,
+      "id": "mcap",
+      "group": "icon",
+      "label": "Market cap",
+      "emoji": "🏦",
+      "use": "market cap",
+      "file": "mcap.webm"
+    },
+    {
+      "n": 37,
+      "id": "volume",
+      "group": "icon",
+      "label": "Volume",
+      "emoji": "📊",
+      "use": "24h volume",
+      "file": "volume.webm"
+    },
+    {
+      "n": 38,
+      "id": "dollar",
+      "group": "icon",
+      "label": "Price",
+      "emoji": "💵",
+      "use": "price",
+      "file": "dollar.webm"
+    },
+    {
+      "n": 39,
+      "id": "coin",
+      "group": "icon",
+      "label": "Dexvra token",
+      "emoji": "🪙",
+      "use": "the Dexvra token",
+      "file": "coin.webm"
+    },
+    {
+      "n": 40,
+      "id": "wallet",
+      "group": "icon",
+      "label": "Wallet",
+      "emoji": "👛",
+      "use": "wallet, balance",
+      "file": "wallet.webm"
+    },
+    {
+      "n": 41,
+      "id": "contract",
+      "group": "icon",
+      "label": "Contract",
+      "emoji": "📄",
+      "use": "contract address",
+      "file": "contract.webm"
+    },
+    {
+      "n": 42,
+      "id": "copy",
+      "group": "icon",
+      "label": "Copy",
+      "emoji": "📋",
+      "use": "tap to copy",
+      "file": "copy.webm"
+    },
+    {
+      "n": 43,
+      "id": "link",
+      "group": "icon",
+      "label": "Link",
+      "emoji": "🔗",
+      "use": "a link",
+      "file": "link.webm"
+    },
+    {
+      "n": 44,
+      "id": "search",
+      "group": "icon",
+      "label": "Search",
+      "emoji": "🔍",
+      "use": "search, scan",
+      "file": "search.webm"
+    },
+    {
+      "n": 45,
+      "id": "warning",
+      "group": "icon",
+      "label": "Warning",
+      "emoji": "⚠️",
+      "use": "warning, risk",
+      "file": "warning.webm"
+    },
+    {
+      "n": 46,
+      "id": "clock",
+      "group": "icon",
+      "label": "Time",
+      "emoji": "⏰",
+      "use": "time, age",
+      "file": "clock.webm"
+    },
+    {
+      "n": 47,
+      "id": "shield",
+      "group": "icon",
+      "label": "Safe",
+      "emoji": "🛡️",
+      "use": "safe, audited",
+      "file": "shield.webm"
+    },
+    {
+      "n": 48,
+      "id": "verified",
+      "group": "icon",
+      "label": "Verified",
+      "emoji": "✅",
+      "use": "verified",
+      "file": "verified.webm"
+    },
+    {
+      "n": 49,
+      "id": "check",
+      "group": "icon",
+      "label": "Done",
+      "emoji": "✔️",
+      "use": "done, success",
+      "file": "check.webm"
+    },
+    {
+      "n": 50,
+      "id": "cross",
+      "group": "icon",
+      "label": "Failed",
+      "emoji": "❌",
+      "use": "failed, refused",
+      "file": "cross.webm"
+    },
+    {
+      "n": 51,
+      "id": "holders",
+      "group": "icon",
+      "label": "Holders",
+      "emoji": "👥",
+      "use": "holders",
+      "file": "holders.webm"
+    },
+    {
+      "n": 52,
+      "id": "user",
+      "group": "icon",
+      "label": "User",
+      "emoji": "👤",
+      "use": "a user, a buyer",
+      "file": "user.webm"
+    },
+    {
+      "n": 53,
+      "id": "bot",
+      "group": "icon",
+      "label": "Bot",
+      "emoji": "🤖",
+      "use": "the Dexvra bots",
+      "file": "bot.webm"
+    },
+    {
+      "n": 54,
+      "id": "telegram",
+      "group": "icon",
+      "label": "Telegram",
+      "emoji": "✈️",
+      "use": "Telegram",
+      "file": "telegram.webm"
+    },
+    {
+      "n": 55,
+      "id": "x",
+      "group": "icon",
+      "label": "X",
+      "emoji": "✖️",
+      "use": "X (Twitter)",
+      "file": "x.webm"
+    },
+    {
+      "n": 56,
+      "id": "globe",
+      "group": "icon",
+      "label": "Website",
+      "emoji": "🌐",
+      "use": "website",
+      "file": "globe.webm"
+    },
+    {
+      "n": 57,
+      "id": "thumbsup",
+      "group": "icon",
+      "label": "Nice",
+      "emoji": "👍",
+      "use": "nice, approved",
+      "file": "thumbsup.webm"
+    },
+    {
+      "n": 58,
+      "id": "x2",
+      "group": "icon",
+      "label": "2×",
+      "emoji": "2️⃣",
+      "use": "a 2× pump",
+      "file": "x2.webm"
+    },
+    {
+      "n": 59,
+      "id": "x5",
+      "group": "icon",
+      "label": "5×",
+      "emoji": "5️⃣",
+      "use": "a 5× pump",
+      "file": "x5.webm"
+    },
+    {
+      "n": 60,
+      "id": "x10",
+      "group": "icon",
+      "label": "10×",
+      "emoji": "🔟",
+      "use": "a 10× pump",
+      "file": "x10.webm"
+    },
+    {
+      "n": 61,
+      "id": "x100",
+      "group": "icon",
+      "label": "100×",
+      "emoji": "💯",
+      "use": "a 100× pump",
+      "file": "x100.webm"
+    },
+    {
+      "n": 62,
+      "id": "megaphone",
+      "group": "icon",
+      "label": "Announcement",
+      "emoji": "📢",
+      "use": "an announcement",
+      "file": "megaphone.webm"
+    },
+    {
+      "n": 63,
+      "id": "lock",
+      "group": "icon",
+      "label": "Locked",
+      "emoji": "🔒",
+      "use": "locked liquidity",
+      "file": "lock.webm"
+    },
+    {
+      "n": 64,
+      "id": "crown",
+      "group": "icon",
+      "label": "Top",
+      "emoji": "👑",
+      "use": "number one",
+      "file": "crown.webm"
+    },
+    {
+      "n": 65,
+      "id": "trophy",
+      "group": "icon",
+      "label": "Winner",
+      "emoji": "🏆",
+      "use": "a win, top gainer",
+      "file": "trophy.webm"
+    },
+    {
+      "n": 66,
+      "id": "target",
+      "group": "icon",
+      "label": "Snipe",
+      "emoji": "🎯",
+      "use": "a snipe, a target",
+      "file": "target.webm"
+    },
+    {
+      "n": 67,
+      "id": "swap",
+      "group": "icon",
+      "label": "Swap",
+      "emoji": "🔄",
+      "use": "a swap",
+      "file": "swap.webm"
+    },
+    {
+      "n": 68,
+      "id": "star",
+      "group": "icon",
+      "label": "Star",
+      "emoji": "⭐",
+      "use": "a favourite, featured",
+      "file": "star.webm"
+    },
+    {
+      "n": 69,
+      "id": "bell",
+      "group": "icon",
+      "label": "Alert",
+      "emoji": "🔔",
+      "use": "an alert",
+      "file": "bell.webm"
+    },
+    {
+      "n": 70,
+      "id": "moon",
+      "group": "icon",
+      "label": "Moon",
+      "emoji": "🌕",
+      "use": "to the moon",
+      "file": "moon.webm"
+    },
+    {
+      "n": 71,
+      "id": "siren",
+      "group": "icon",
+      "label": "Alert",
+      "emoji": "🚨",
+      "use": "scam alert, urgent",
+      "file": "siren.webm"
+    },
+    {
+      "n": 72,
+      "id": "hourglass",
+      "group": "icon",
+      "label": "Pending",
+      "emoji": "⏳",
+      "use": "pending, waiting",
+      "file": "hourglass.webm"
+    },
+    {
+      "n": 73,
+      "id": "sparkle",
+      "group": "icon",
+      "label": "Sparkle",
+      "emoji": "✨",
+      "use": "new, shiny",
+      "file": "sparkle.webm"
+    },
+    {
+      "n": 74,
+      "id": "chain-solana",
+      "group": "chain",
+      "label": "Solana",
+      "emoji": "🟣",
+      "use": "Solana (the chain)",
+      "file": "chain-solana.webm"
+    },
+    {
+      "n": 75,
+      "id": "chain-ethereum",
+      "group": "chain",
+      "label": "Ethereum",
+      "emoji": "🔷",
+      "use": "Ethereum (the chain)",
+      "file": "chain-ethereum.webm"
+    },
+    {
+      "n": 76,
+      "id": "chain-bsc",
+      "group": "chain",
+      "label": "BNB Chain",
+      "emoji": "🔶",
+      "use": "BNB Chain (the chain)",
+      "file": "chain-bsc.webm"
+    },
+    {
+      "n": 77,
+      "id": "chain-base",
+      "group": "chain",
+      "label": "Base",
+      "emoji": "🔵",
+      "use": "Base (the chain)",
+      "file": "chain-base.webm"
+    },
+    {
+      "n": 78,
+      "id": "chain-robinhood",
+      "group": "chain",
+      "label": "Robinhood",
+      "emoji": "🪶",
+      "use": "Robinhood (the chain)",
+      "file": "chain-robinhood.webm"
+    },
+    {
+      "n": 79,
+      "id": "chain-tron",
+      "group": "chain",
+      "label": "Tron",
+      "emoji": "🔺",
+      "use": "Tron (the chain)",
+      "file": "chain-tron.webm"
+    },
+    {
+      "n": 80,
+      "id": "chain-sui",
+      "group": "chain",
+      "label": "Sui",
+      "emoji": "💧",
+      "use": "Sui (the chain)",
+      "file": "chain-sui.webm"
+    },
+    {
+      "n": 81,
+      "id": "chain-ton",
+      "group": "chain",
+      "label": "TON",
+      "emoji": "💎",
+      "use": "TON (the chain)",
+      "file": "chain-ton.webm"
+    },
+    {
+      "n": 82,
+      "id": "chain-polygon",
+      "group": "chain",
+      "label": "Polygon",
+      "emoji": "🟪",
+      "use": "Polygon (the chain)",
+      "file": "chain-polygon.webm"
+    },
+    {
+      "n": 83,
+      "id": "chain-arbitrum",
+      "group": "chain",
+      "label": "Arbitrum",
+      "emoji": "🔵",
+      "use": "Arbitrum (the chain)",
+      "file": "chain-arbitrum.webm"
+    },
+    {
+      "n": 84,
+      "id": "chain-optimism",
+      "group": "chain",
+      "label": "Optimism",
+      "emoji": "🔴",
+      "use": "Optimism (the chain)",
+      "file": "chain-optimism.webm"
+    },
+    {
+      "n": 85,
+      "id": "chain-avalanche",
+      "group": "chain",
+      "label": "Avalanche",
+      "emoji": "🔺",
+      "use": "Avalanche (the chain)",
+      "file": "chain-avalanche.webm"
+    },
+    {
+      "n": 86,
+      "id": "chain-blast",
+      "group": "chain",
+      "label": "Blast",
+      "emoji": "🟨",
+      "use": "Blast (the chain)",
+      "file": "chain-blast.webm"
+    },
+    {
+      "n": 87,
+      "id": "chain-sonic",
+      "group": "chain",
+      "label": "Sonic",
+      "emoji": "⚪",
+      "use": "Sonic (the chain)",
+      "file": "chain-sonic.webm"
+    },
+    {
+      "n": 88,
+      "id": "chain-unichain",
+      "group": "chain",
+      "label": "Unichain",
+      "emoji": "🦄",
+      "use": "Unichain (the chain)",
+      "file": "chain-unichain.webm"
+    },
+    {
+      "n": 89,
+      "id": "chain-abstract",
+      "group": "chain",
+      "label": "Abstract",
+      "emoji": "🟩",
+      "use": "Abstract (the chain)",
+      "file": "chain-abstract.webm"
+    },
+    {
+      "n": 90,
+      "id": "chain-apechain",
+      "group": "chain",
+      "label": "ApeChain",
+      "emoji": "🦍",
+      "use": "ApeChain (the chain)",
+      "file": "chain-apechain.webm"
+    },
+    {
+      "n": 91,
+      "id": "chain-aptos",
+      "group": "chain",
+      "label": "Aptos",
+      "emoji": "⚫",
+      "use": "Aptos (the chain)",
+      "file": "chain-aptos.webm"
+    },
+    {
+      "n": 92,
+      "id": "chain-berachain",
+      "group": "chain",
+      "label": "Berachain",
+      "emoji": "🐻",
+      "use": "Berachain (the chain)",
+      "file": "chain-berachain.webm"
+    },
+    {
+      "n": 93,
+      "id": "chain-hyperevm",
+      "group": "chain",
+      "label": "HyperEVM",
+      "emoji": "🟢",
+      "use": "HyperEVM (the chain)",
+      "file": "chain-hyperevm.webm"
+    },
+    {
+      "n": 94,
+      "id": "chain-plasma",
+      "group": "chain",
+      "label": "Plasma",
+      "emoji": "⚡",
+      "use": "Plasma (the chain)",
+      "file": "chain-plasma.webm"
+    },
+    {
+      "n": 95,
+      "id": "chain-sei",
+      "group": "chain",
+      "label": "Sei",
+      "emoji": "🔴",
+      "use": "Sei (the chain)",
+      "file": "chain-sei.webm"
+    },
+    {
+      "n": 96,
+      "id": "chain-elysium",
+      "group": "chain",
+      "label": "Elysium",
+      "emoji": "🌀",
+      "use": "Elysium (the chain)",
+      "file": "chain-elysium.webm"
+    }
+  ]
+}
