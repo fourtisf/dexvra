@@ -17,7 +17,7 @@ const DIR = join(ROOT, "public", "brand", "mascot");
 const require = createRequire(import.meta.url);
 // Loading the table must not need a browser: this suite runs where none is installed.
 const { POSES, BASE, CAMS, KIT, kitUniforms, stickerPoses } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
-const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik } = require(join(ROOT, "scripts", "mascot", "motion.js"));
+const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, MUG_HANDLE } = require(join(ROOT, "scripts", "mascot", "motion.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
 const png = (file: string) => {
@@ -324,6 +324,41 @@ test("an arm posed by its wrist keeps its bones, and never reaches past them", (
     else assert.ok(d(S, w) <= 1.2, "the wrist went past the arm's reach");
     assert.ok(Math.abs(Math.hypot(...v) - 1) < 1e-9);
   }
+});
+
+// The scenes were sent back too: "animasi robotnya kurang dan membosankan".
+// Measured, the robot STOOD between its one big action: the sleeping one was
+// still for 55 frames of 84, the sad one for 30, and the rocket rider moved at
+// a twelfth of the speed of the busiest sticker. A sticker plays for ever in a
+// chat; a body that waits for its moment reads as a picture. So the body is
+// never still — every sticker moves to a groove all the way round — and none
+// is slow on average.
+test("the robot is never still: no sticker stands for more than a moment, and none is slow", () => {
+  for (const id of stickerPoses()) {
+    const F = frames(id);
+    const N = F.length;
+    const body = (P: Record<string, unknown>): number[] => ["arms", "head", "bodyYaw", "lean", "offset", "squash"].flatMap((k) => [P[k]].flat(3) as number[]);
+    const speed = F.map((P, i) => { const a = body(P), b = body(F[(i + 1) % N]); return Math.hypot(...a.map((v, c) => { const d = Math.abs(v - b[c]); return d > 3 ? 0 : d; })); });
+    const still = speed.filter((s) => s < 0.004).length;
+    const mean = speed.reduce((x, y) => x + y, 0) / N;
+    assert.ok(still <= 3, `${id}: the robot stands still for ${still} frames of ${N}`);
+    assert.ok(mean >= 0.025, `${id}: the robot moves at ${mean.toFixed(4)} a frame on average — it is posing, not moving`);
+  }
+});
+
+// The groove moves every arm a little behind the body — except an arm that
+// holds something, or the mug would leave the fist on every beat.
+test("a prop in a hand stays in the hand through the groove", () => {
+  let looked = 0;
+  for (const P of frames("hello")) {
+    const mug = P.kit.find((k: { id: string }) => k.id === "mug");
+    if (!mug) continue;
+    looked++;
+    const a = kitPoint(mug, MUG_HANDLE), h = handOf(P.arms[1], 0.17);
+    const d = Math.hypot(a[0] - h[0], a[1] - h[1], a[2] - h[2]);
+    assert.ok(d < 1e-6, `the mug's handle is ${d.toFixed(3)} from the fist that holds it`);
+  }
+  assert.ok(looked > 50, "the mug is never held — this test is looking at nothing");
 });
 
 // A sticker panel shows the FIRST frame before it plays anything, and a chat

@@ -18023,7 +18023,7 @@ corner.
 ```bash
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate                  # all ten, a browser per core
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:animate -- --draft                                   # small and fast, to LOOK at a scene
-node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 24 tests, no browser, no network
+node --test --experimental-strip-types src/lib/mascotPack.test.ts                                           # 26 tests, no browser, no network
 ```
 
 `mascotPack.test.ts` holds the brief, as far as a test can: every sticker has
@@ -18066,6 +18066,57 @@ to @Stickers is the measurement.
 
 **Config a fix depends on:** nothing. `public/` and `scripts/` only, so the
 deploy rebuilds the web app once; no bot is restarted.
+
+##### "animasi robotnya kurang dan membosankan" — the body is never still
+
+The scenes landed and the next answer was about the ROBOT, not the scenes. It
+was right, and it was measurable: between its one big action the robot STOOD.
+The sleeping one was still for 55 frames of 84, the sad one for 30, GM for 11;
+the rocket rider moved at a twelfth of the speed of the busiest sticker. A
+sticker plays for ever in a chat, and a body that waits for its moment reads as
+a picture.
+
+- **Every sticker moves to a groove all the way round** (`motion.js`
+  `groove`, `A.groove`): down and squashed on each beat, up and stretched
+  between; the hips sway over two beats and the body twists with them; the head
+  nods a moment behind the body, the free arms bounce behind that, the antenna
+  swings last. Applied after the act and before the effects, so everything
+  pinned to the robot follows it.
+  - **A whole and EVEN number of beats a loop**: the sway is two beats long, and
+    an odd count leaves it half way at the seam.
+  - **Frame 0 is at the top of a bounce**, never mid-squash.
+  - `env` turns it down where the action needs the body (a sip, the crouch and
+    the jump, the polish, the punch); `hold` keeps it out of an arm that holds
+    something — or the mug leaves the fist on every beat (a test now says so).
+- **The moves got bigger**: a hop with a whole turn after the coffee's "ahh",
+  and another holding the gem up to the light; the rocket weaves across the
+  frame, boosts AT the lens, swerves, and the robot lets go with both arms;
+  SCAM ALERT startles, then crosses both arms over its head and hops; REKT
+  faints backwards and wobbles, then sobs (three hiccups) and heaves; GN dozes
+  over sideways until the snore jerks it upright; HMM leans right up to the
+  lens and hops for its idea.
+- ⚠️ **A full roll of the rocket rig was tried and dropped**: a rig five units
+  tall, rolled about any point of itself, sweeps a circle bigger than the
+  frame. It swerves instead.
+- Measured after: no sticker stands still for more than one frame, the mean
+  speed of the slowest busy sticker went from 0.019 to 0.17, and the sleeper's
+  from 0.008 to 0.03 (asleep, and still breathing and rocking).
+
+The 798 frames marched in 7.5 minutes on four browsers (a moved body is a new
+pose, so the march cache served only 38 of them), and the encode took about
+fifteen more. The ten files are 233 to 244 KB, at crf 37 (GN) to 53 (LFG). The
+most compressed (LFG, TO THE MOON) were decoded and compared with their
+frames, and all ten play in Chromium over magenta with a fully transparent
+corner.
+
+Two more tests: **the robot is never still** (at most three still frames a
+loop, and a floor on the mean speed — it fails on the set this replaces, on
+GM's 11 still frames first), and **a prop in a hand stays in the hand through
+the groove**. Five more mutants, all killed (30 in all): the groove switched
+off, an odd number of beats, the groove moving the mug's arm, the sad robot's
+heave removed, the sleeper's groove turned down to nothing. ⚠️ The heave mutant
+survived its first run: it removed one of four terms, and the other three kept
+the body moving.
 
 ## Conventions
 

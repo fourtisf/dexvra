@@ -342,6 +342,9 @@ const PROJECT_L = ik(SL, [-1.02, 0.12, 0.55], [-1, -0.7, -0.3], [-0.1, 0.75, 0.6
 const HUG_R = ik(SR, [0.66, -0.3, 1.05], [1, -0.6, -0.1], [-0.85, 0.25, 0.35]);
 const CHIN_R = [[0.64, 0, 0.02], [0.98, -0.46, 0.5], [0.46, 0.16, 0.9], [-0.45, 0.88, 0.1]];
 const SCREEN_R = ik(SR, [1.0, -0.15, 0.7], [1, -0.8, -0.2], [0.35, 0.55, 0.75]);
+// NO: the forearms crossed over the head, palms out
+const X_R = ik(SR, [-0.3, 1.0, 1.05], [1, 0.2, -0.4], [-0.6, 0.8, 0.1]);
+const X_L = ik(SL, [0.3, 1.12, 1.15], [-1, 0.2, -0.4], [0.6, 0.8, 0.1]);
 
 const SHADES = { id: "shades", frame: "head", pos: [0, 0.035, 0.925], size: 1, rot: [0, 0, 0] };
 const SIREN = { id: "siren", frame: "head", pos: [0, 0.78, 0], size: 1.45, rot: [0, 0, 0] };
@@ -359,13 +362,17 @@ const ANIMS = {
     cam: { tgtx: -0.3, tgty: 0.62, fov: 2.75 },
     hero: { arms: [HI_L, MUG_R], hand: [0, 1], palm: [[0.12, 0, 1], [-0.6, 0, 0.8]], eye: 1, mouth: 0, head: [0.06, 0.02, 0.05], bodyYaw: -0.12 },
     caption: { text: "GM!", mark: "holo" },
+    groove: { beats: 6, amp: 0.085, sway: 0.11, twist: 0.2, hold: [false, true], env: (t) => 1 - 0.7 * key(t, [[0.42, 0], [0.66, 1], [1.12, 1], [1.36, 0]]) },
     act: (t, P, T, u) => {
       const lower = key(t, [[0.3, 0], [0.56, 1, "io"], [1.42, 1], [1.74, 0, "back"]]);
       const sip = key(t, [[0.42, 0], [0.84, 1, "io"], [1.1, 1], [1.38, 0, "io"]]);
       const tilt = key(t, [[0.66, 0], [0.86, 1, "io"], [1.06, 1], [1.24, 0, "io"]]);
       const ahh = pulse(t, 1.36, 0.16);
-      const waving = seg(t, 1.95, 2.05) * (1 - seg(t, 2.5, 2.68));
-      const wave = waving * 0.34 * Math.sin((TAU * (t - 1.95)) / 0.31);
+      const waving = seg(t, 2.1, 2.2) * (1 - seg(t, 2.6, 2.74));
+      const wave = waving * 0.5 * Math.sin((TAU * (t - 2.1)) / 0.26);
+      // after the "ahh": a hop with a whole turn, mug and all
+      const spin = t > 1.5 && t < 2.08 ? TAU * EASE.io(seg(t, 1.5, 2.08)) : 0;
+      const hop = key(t, [[1.46, 0], [1.74, 1, "out"], [2.06, 0, "in"]]);
       const toast = pulse(t, 2.3, 0.3);
       const armR = nudge(mixArm(MUG_R, SIP_R, sip), [0, 0.04 * toast, 0], [0, 0.12 * toast, 0.04 * toast]);
       const armL = swing(mixArm(HI_L, mirror(REST_R), lower), wave);
@@ -376,9 +383,9 @@ const ANIMS = {
         kit: [mug],
         head: [P.head[0] - 0.06 * sip, P.head[1] - 0.16 * tilt + 0.06 * ahh, P.head[2] - 0.04 * sip - 0.05 * wave],
         lean: [P.lean[0] - 0.05 * tilt + 0.04 * ahh, P.lean[1] + 0.04 * wave],
-        bodyYaw: P.bodyYaw + 0.1 * sip,
-        offset: [0, P.offset[1] + 0.06 * ahh, 0],
-        squash: squashTo(1 + 0.07 * ahh - 0.04 * pulse(t, 1.2, 0.1)),
+        bodyYaw: P.bodyYaw + 0.1 * sip + spin,
+        offset: [0, P.offset[1] + 0.1 * ahh + 0.42 * hop, 0],
+        squash: squashTo(1 + 0.1 * ahh - 0.04 * pulse(t, 1.2, 0.1) + 0.08 * pulse(t, 1.56, 0.1) - 0.12 * pulse(t, 2.1, 0.09)),
         eye: blissful ? 7 : 1,
         // the eyes shrink to nothing where they change, so the change is never seen
         eyeScale: (1 - 0.6 * Math.max(pulse(t, 0.62, 0.06), pulse(t, 1.22, 0.06))) * (1 + 0.25 * pulse(t, 1.32, 0.12)),
@@ -408,6 +415,7 @@ const ANIMS = {
     seconds: 2.4,
     hero: { kit: [{ ...SHADES, x: [-0.8] }], handS: [1, 2.7], arms: [mirror(REST_R), LENS_THUMB_R], palm: [[0.12, 0, 1], [0, 0, 1]], hand: [0, 2], eye: 1, mouth: 1, screen: 4, head: [0.04, 0, -0.08], bodyYaw: 0.1 },
     caption: { text: "NICE!", mark: "pow" },
+    groove: { beats: 6, amp: 0.065, sway: 0.13, twist: 0.24, head: 0.14, hold: [true, false], env: (t) => 1 - 0.6 * key(t, [[1.36, 0], [1.5, 1], [1.8, 1], [1.95, 0]]) },
     act: (t, P, T, u) => {
       const hit = key(t, [[0.22, 1], [0.5, 0, "io"], [1.36, 0], [1.54, -0.35, "io"], [1.7, 1.12, "back"], [1.93, 1, "io"]]);
       const pull = Math.max(0, -hit) / 0.35;
@@ -461,6 +469,7 @@ const ANIMS = {
     cam: { tgty: 0.3, fov: 3.05 },
     hero: { eye: 10, screen: 9 },
     caption: { text: "LFG!", ink: INK.gold, punch: [0.6, 1.38], hops: [1.62, 1.94, 2.26], shine: 1.45, size: 0.14, y: 0.878 },
+    groove: { beats: 8, amp: 0.1, sway: 0.12, twist: 0.22, head: 0.14, arm: 0.1, env: (t) => key(t, [[0, 1], [0.14, 0], [1.42, 0], [1.6, 1]]) },
     act: (t, P) => {
       const crouch = key(t, [[0.12, 0], [0.42, 1, "io"], [0.53, 0, "in"]]);
       const air = key(t, [[0.47, 0], [0.9, 1, "out"], [1.32, 0, "in"]]);
@@ -509,6 +518,7 @@ const ANIMS = {
     cam: { ...CAPTION_CAM },
     hero: { arms: [mirror(REST_R), GEMUP_R], palm: [[0.12, 0, 1], [0, 1, 0.1]], hand: [0, 0], eye: 13, mouth: 1, head: [0.3, -0.22, -0.05], gaze: [0.05, 0.06], bodyYaw: 0.08 },
     caption: { text: "GEM!", ink: INK.ice, punch: [1.55], hops: [1.9, 2.25], shine: 1.62 },
+    groove: { beats: 6, amp: 0.075, sway: 0.11, twist: 0.16, hold: [false, true], env: (t) => 1 - 0.7 * key(t, [[0.58, 0], [0.75, 1], [1.24, 1], [1.4, 0]]) },
     act: (t, P, T, u) => {
       const look = key(t, [[0.22, 0], [0.62, 1, "io"], [1.32, 1], [1.62, 0, "back"]]);
       const polish = key(t, [[0.62, 0], [0.8, 1, "io"], [1.24, 1], [1.4, 0, "io"]]);
@@ -521,6 +531,8 @@ const ANIMS = {
       const lift = 0.6 + 0.04 * turn(u, 4) * high;
       const pop = pulse(t, 1.6, 0.13);
       const wide = t > 0.42 && t < 1.55;
+      const twirl = t > 1.66 && t < 2.3 ? TAU * EASE.io(seg(t, 1.66, 2.3)) : 0;
+      const hop = key(t, [[1.62, 0], [1.94, 1, "out"], [2.28, 0, "in"]]);
       return {
         arms: [armL, armR],
         hand: [0, 0],
@@ -531,7 +543,8 @@ const ANIMS = {
         head: [mix(P.head[0], 0.12, look), mix(P.head[1], 0.12, look) - 0.05 * pop, P.head[2] + 0.04 * polish * Math.sin(ca)],
         gaze: [mix(P.gaze[0], 0.03, look), mix(P.gaze[1], -0.02, look)],
         lean: [P.lean[0] + 0.05 * look - 0.04 * pop, P.lean[1] + 0.05 * high],
-        offset: [0, P.offset[1] + 0.08 * pop, 0.12 * look],
+        bodyYaw: P.bodyYaw + twirl,
+        offset: [0, P.offset[1] + 0.08 * pop + 0.36 * hop, 0.12 * look],
         squash: squashTo(1 + 0.07 * pop - 0.04 * pulse(t, 1.4, 0.1)),
         eye: wide ? 8 : 13,
         eyeScale: (1 - 0.6 * Math.max(pulse(t, 0.42, 0.06), pulse(t, 1.55, 0.06))) * (1 + 0.35 * pulse(t, 1.65, 0.13) + 0.06 * high * turn(u, 6)),
@@ -565,24 +578,32 @@ const ANIMS = {
   moon: {
     seconds: 2.4,
     life: { bob: 0.03, bobs: 3, beam: 0.15 },
-    cam: { tgtx: -1.25, tgty: -0.1, fov: 3.45 },
+    cam: { tgtx: -1.32, tgty: -0.1, fov: 3.5 },
     hero: { kit: [ROCKET], flame: [1, 1.9, 0], arms: [GRIP_L, PILOT_R], hand: [0, 1], palm: [[0.3, -0.2, 0.9], [-0.12, 0, 1]], lean: [0.04, -0.2], bodyYaw: -0.1, head: [0.12, -0.04, 0.08], eye: 1, mouth: 1, screen: 2, beam: [0.3, 0.3] },
     caption: { text: "TO THE MOON", mark: "banner" },
+    groove: { beats: 6, amp: 0.06, sway: 0.07, twist: 0.1, head: 0.12, hold: [true, false], env: (t) => 1 - key(t, [[1.42, 0], [1.56, 1], [1.98, 1], [2.12, 0]]) },
     act: (t, P, T, u) => {
       const boost = key(t, [[0.62, 0], [0.78, 1, "back"], [1.1, 0.25, "io"], [1.5, 0, "io"]]);
       const pump = pulse(t, 1.6, 0.2) + 0.8 * pulse(t, 1.92, 0.16);
+      // out of the boost the rig swerves hard one way and back. (A full roll was
+      // tried: a rig five units tall rolled about any point of itself sweeps a
+      // circle bigger than the frame.)
+      const swerve = seg(t, 0.98, 1.06) * (1 - seg(t, 1.38, 1.5)) * Math.sin((TAU * (t - 0.98)) / 0.52);
+      // "wheee": both arms up, off the rocket, for a moment
+      const wheee = key(t, [[1.42, 0], [1.58, 1, "back"], [1.96, 1], [2.14, 0, "io"]]);
       const winking = t > 1.5 && t < 2.08;
       const sh = shake(t, 0.82, 0.3, 0.06, 41);
       return {
         // the whole rig weaves as it climbs, and shakes the way anything under thrust does
-        offset: [0.06 * turn(u, 1) + 0.01 * turn(u, 12) + 0.12 * boost, P.offset[1] + 0.05 * turn(u, 1, 0.25) + 0.06 * boost, 0],
-        lean: [P.lean[0] + 0.08 * boost, P.lean[1] + 0.03 * turn(u, 1, 0.3) - 0.05 * boost],
-        arms: [P.arms[0], nudge(P.arms[1], [0, 0.03 * pump, 0], [0.03 * pump, 0.12 * pump, 0])],
+        offset: [0.22 * turn(u, 1) + 0.01 * turn(u, 12) + 0.12 * boost + 0.12 * swerve, P.offset[1] + 0.2 * turn(u, 2, 0.25) + 0.1 * boost + 0.08 * Math.abs(swerve), 0.9 * boost],
+        lean: [P.lean[0] + 0.1 * boost, P.lean[1] + 0.14 * turn(u, 1, 0.25) - 0.08 * boost - 0.38 * swerve],
+        arms: [mixArm(P.arms[0], HI_L, wheee), mixArm(nudge(P.arms[1], [0, 0.03 * pump, 0], [0.03 * pump, 0.12 * pump, 0]), UP_R, wheee)],
+        hand: [0, wheee > 0.5 ? 0 : 1],
         flame: [1 + 0.15 * turn(u, 9) + 0.8 * boost, 1.9 + 0.12 * turn(u, 6) + 1.1 * boost, turn(u, 8)],
         head: [P.head[0], P.head[1] + 0.06 * boost, P.head[2] + 0.04 * turn(u, 2)],
         // the wind lays the antenna back
         ant: [0.32 + 0.06 * turn(u, 6) + 0.2 * boost, 0.08 * turn(u, 4)],
-        eye: boost > 0.4 ? 11 : winking ? 2 : 1,
+        eye: boost > 0.4 ? 11 : wheee > 0.5 ? 1 : winking ? 2 : 1,
         eyeScale: 1 - 0.55 * Math.max(pulse(t, 0.66, 0.05), pulse(t, 1.0, 0.05), pulse(t, 1.5, 0.05), pulse(t, 2.08, 0.05)),
         mouth: boost > 0.4 ? 2 : 1,
         cam: { ...P.cam, tgtx: P.cam.tgtx + sh[0], tgty: P.cam.tgty + sh[1], fov: P.cam.fov * (1 - 0.04 * boost) },
@@ -596,7 +617,9 @@ const ANIMS = {
       const back = at(kitPoint(r, [0, -2.2, 0]));
       const nozzle = at(kitPoint(r, [0, -1.5, 0]));
       const dir = Math.atan2(back[1] - tail[1], back[0] - tail[0]);
-      const tow = Math.PI + 0.1 + 0.04 * turn(u, 1);
+      // the banner swings with the swerve, a moment behind it
+      const swerve = seg(t, 1.02, 1.1) * (1 - seg(t, 1.42, 1.54)) * Math.sin((TAU * (t - 1.02)) / 0.52);
+      const tow = Math.PI + 0.1 + 0.04 * turn(u, 1) + 0.3 * swerve;
       const slope = Math.tan(dir);
       return [
         ["moon", 0.9, 0.09, 0.064 * (1 + 0.05 * turn(u, 2)), -0.5],
@@ -616,7 +639,7 @@ const ANIMS = {
           const d = drift(u * 2, ph, nozzle, [nozzle[0] + 0.3 * Math.cos(dir), nozzle[1] + 0.3 * Math.sin(dir) + 0.03]);
           return ["dot", d.x, d.y, 0.025 + 0.05 * d.k, C.smoke, 0.5 * (1 - d.k) * seg(d.k, 0, 0.12), "back"];
         }),
-        ["banner", tail[0], tail[1], 0.42, "TO THE MOON", (2 * u) % 1, INK.brand, tow],
+        ["banner", tail[0], tail[1], 0.4, "TO THE MOON", (2 * u) % 1, INK.brand, tow],
       ];
     },
   },
@@ -626,20 +649,25 @@ const ANIMS = {
     seconds: 2.4,
     life: { bob: 0.03 },
     hero: { kit: [{ ...SIREN, x: [0, 0, 0, 1.6] }], handS: [1, 1.3], arms: [PROJECT_L, STOP_R], palm: [[0.1, 1, 0.3], [0, 0, 1]], hand: [0, 0], spread: 0.22, eye: 6, mouth: 2, screen: 1, alert: 1, head: [0, 0.04, 0], bodyYaw: -0.06 },
-    cam: { tgtx: -0.42, tgty: 0.72, fov: 2.7 },
+    cam: { tgtx: -0.42, tgty: 0.8, fov: 2.8 },
     caption: { text: "SCAM ALERT", mark: "holo" },
+    groove: { beats: 10, amp: 0.04, sway: 0.06, twist: 0.08, head: 0.08, arm: 0.05, hold: [true, false] },
     act: (t, P, T, u) => {
       const flash = 0.5 + 0.5 * Math.tanh(2.6 * turn(u, 5)); // five flashes a loop
       const push = EASE.back(seg(t, 0.24, 0.38)) * (1 - seg(t, 0.5, 0.66)) + EASE.back(seg(t, 0.72, 0.86)) * (1 - seg(t, 0.98, 1.16));
       const no = seg(t, 1.24, 1.32) * (1 - seg(t, 1.78, 2.06)) * Math.sin((TAU * (t - 1.24)) / 0.28);
+      // NO: both arms crossed over its head, hopping
+      const cross = key(t, [[1.18, 0], [1.32, 1, "back"], [1.86, 1], [2.04, 0, "io"]]);
+      const hops = cross * Math.abs(Math.sin((TAU * (t - 1.32)) / 0.54));
       return {
         kit: [{ ...SIREN, x: [TAU * ((4 * u) % 1), 0, 0, 1.0 + 1.4 * flash] }],
         glow: 0.5 + 0.75 * flash,
-        handS: [1, 1.3 + 0.5 * push],
-        arms: [nudge(PROJECT_L, [0, 0.02 * turn(u, 2), 0], [0, 0.03 * turn(u, 2), 0]), mixArm(STOP_R, STOP_PUSH_R, push)],
+        arms: [mixArm(nudge(PROJECT_L, [0, 0.02 * turn(u, 2), 0], [0, 0.03 * turn(u, 2), 0]), X_L, cross), mixArm(mixArm(STOP_R, STOP_PUSH_R, push), X_R, cross)],
+        handS: [1, mix(1.3 + 0.5 * push, 1, cross)],
         head: [0.26 * no, P.head[1] - 0.04 * push, P.head[2] - 0.03 * no],
         bodyYaw: P.bodyYaw + 0.06 * no - 0.08 * push,
-        offset: [0.012 * turn(u, 10) * (0.4 + 0.6 * flash), P.offset[1], 0.16 * push],
+        offset: [0.012 * turn(u, 10) * (0.4 + 0.6 * flash), P.offset[1] + 0.22 * hops + 0.1 * pulse(t, 0.12, 0.1), 0.16 * push],
+        squash: squashTo(1 + 0.08 * pulse(t, 0.12, 0.08) - 0.05 * cross * (1 - Math.abs(Math.sin((TAU * (t - 1.32)) / 0.54)))),
         lean: [P.lean[0] + 0.08 * push, P.lean[1]],
         eye: t > 0.2 && t < 0.5 ? 8 : 6,
         eyeScale: (1 - 0.5 * Math.max(pulse(t, 0.2, 0.05), pulse(t, 0.5, 0.05))) * (1 + 0.15 * pulse(t, 0.32, 0.12)),
@@ -650,6 +678,7 @@ const ANIMS = {
       const a = TAU * ((4 * u) % 1);
       const s = at([0, 1.05, 0], "head");
       const palm = at(handOf(P.arms[0], 0.3));
+      const crossed = key(t, [[1.18, 0], [1.32, 1, "back"], [1.86, 1], [2.04, 0, "io"]]) > 0.25;
       const glitch = seg(t, 1.24, 1.3) * (1 - seg(t, 1.6, 1.66));
       const jit = glitch * 0.012 * Math.sign(Math.sin(t * 90));
       const push = pulse(t, 0.36, 0.16) + pulse(t, 0.84, 0.16);
@@ -658,7 +687,7 @@ const ANIMS = {
         // the light's two beams, swinging round behind it
         ["sweep", s[0], s[1], 0.7, a, "#FF2B2B", 0.55, 0.32, "back"],
         ["sweep", s[0], s[1], 0.7, a + Math.PI, "#FF2B2B", 0.55, 0.32, "back"],
-        ["holo", 0.235 + jit, 0.64, 0.41, 0.17, 1, { text: "SCAM ALERT", theme: "red", from: [palm[0], palm[1] - 0.03], flicker: 0.45 * glitch * (Math.sin(t * 70) > 0 ? 1 : 0), stripes: (3 * u) % 1, textSize: 0.42 }],
+        ["holo", 0.235 + jit, 0.64, 0.41, 0.17, 1, { text: "SCAM ALERT", theme: "red", from: crossed ? undefined : [palm[0], palm[1] - 0.03], flicker: 0.45 * glitch * (Math.sin(t * 70) > 0 ? 1 : 0), stripes: (3 * u) % 1, textSize: 0.42 }],
         ring(t, 0.3, hand, 0.16, 0.4, C.red, 1, false),
         ring(t, 0.78, hand, 0.16, 0.4, C.gold, 1, false),
         ["spark", hand[0] + 0.03, hand[1] - 0.06, 0.05 * push, t],
@@ -676,6 +705,7 @@ const ANIMS = {
       text: "REKT", ink: INK.rekt, y: 0.872,
       letter: (i, t) => { const fall = key(t, [[1.02 + i * 0.12, 0], [1.3 + i * 0.12, 1, "bounce"], [2.3 + i * 0.05, 1], [2.65 + i * 0.05, 0, "back"]]); return [0, 0.02 * fall, 1, (i % 2 ? 1 : -1) * 0.2 * fall]; },
     },
+    groove: { beats: 6, amp: 0.09, sway: 0.12, twist: 0.18, head: 0.14, hold: [false, true], env: (t) => key(t, [[0.3, 0], [0.44, 1], [0.88, 1], [0.98, 0]]) },
     act: (t, P, T, u) => {
       const hope = key(t, [[0.3, 0], [0.86, 1, "io"], [0.96, 1], [1.06, 0, "in"]]);
       const shock = pulse(t, 1.0, 0.1);
@@ -683,13 +713,20 @@ const ANIMS = {
       const dizzy = t > 1.06 && t < 1.66;
       const sadTear = t >= 1.66 || t < 0.3;
       const dead = spring(t, 1.04, 1, 1.6, 1.4);
+      const faint = key(t, [[1.0, 0], [1.2, 1, "out"], [1.62, 1], [1.95, 0, "io"]]);
+      // and then it sobs: three hiccups that jerk it up, and a slow rock
+      const sob = pulse(t, 2.02, 0.07) + 0.8 * pulse(t, 2.26, 0.07) + 0.6 * pulse(t, 2.46, 0.07);
+      const rock = seg(t, 1.9, 2.05) * (1 - seg(t, 2.6, 2.78)) * Math.sin((TAU * (t - 1.9)) / 0.88);
+      const wob = faint * Math.sin((TAU * (t - 1.1)) / 0.36);
       const arm = (a, sx) => nudge(a, [0, -0.03 * sink + 0.08 * hope, 0], [0.08 * sx * dead, -0.04 * sink + 0.2 * hope, 0.06 * dead]);
       return {
         arms: [arm(sway(mirror(LIMP_R), u, 1, 1.2), 1), arm(SCREEN_R, 1)],
-        offset: [0.025 * shock * Math.sin(t * 95), P.offset[1] - 0.22 * sink + 0.1 * hope + 0.06 * shock, 0],
-        head: [P.head[0] - 0.1 * hope, P.head[1] + 0.12 * sink - 0.28 * hope, P.head[2] + 0.04 * sink],
-        lean: [P.lean[0] + 0.1 * sink - 0.05 * hope, P.lean[1] - 0.04 * hope],
-        squash: squashTo(1 - 0.06 * sink + 0.05 * hope + 0.04 * shock),
+        // a sad body is not a still one: it heaves, slowly, all the way round
+        offset: [0.025 * shock * Math.sin(t * 95) + 0.05 * rock + 0.03 * turn(u, 1), P.offset[1] - 0.3 * sink + 0.1 * hope + 0.16 * shock + 0.07 * sob + 0.035 * turn(u, 2, 0.1), 0],
+        head: [P.head[0] - 0.1 * hope, P.head[1] + 0.12 * sink - 0.28 * hope, P.head[2] + 0.04 * sink + 0.12 * wob],
+        // it faints backwards, and sways there while the stars go round
+        lean: [P.lean[0] - 0.3 * faint + 0.1 * sink - 0.05 * hope - 0.05 * sob + 0.03 * turn(u, 2, 0.35), P.lean[1] - 0.04 * hope + 0.16 * wob + 0.1 * rock + 0.06 * turn(u, 1, 0.1)],
+        squash: squashTo(1 - 0.06 * sink + 0.05 * hope + 0.04 * shock + 0.06 * sob),
         glow: P.glow * (1 + 0.6 * hope) * (1 - 0.4 * sink) * (1 - 0.6 * pulse(t, 1.1, 0.05) - 0.5 * pulse(t, 1.22, 0.04)),
         beam: [P.beam[0] * (1 - 0.6 * sink), P.beam[1] * (1 - 0.3 * sink)],
         eye: dizzy ? 12 : t > 0.3 && t < 0.97 ? 1 : t >= 0.97 && t <= 1.06 ? 8 : 5,
@@ -736,6 +773,7 @@ const ANIMS = {
     cam: { ...CAPTION_CAM },
     hero: { kit: [{ ...HEART, x: [0, 0, 0, 0.7] }], arms: [mirror(HUG_R), HUG_R], palm: [[0.4, 0, 0.9], [-0.4, 0, 0.9]], hand: [0, 0], eye: 3, mouth: 0, screen: 3, head: [0, 0.04, 0.07], bodyYaw: 0 },
     caption: { text: "LOVE IT!", ink: INK.pink, punch: [1.3], wave: 0.007, size: 0.118, shine: 1.42 },
+    groove: { beats: 6, amp: 0.1, sway: 0.18, twist: 0.2, head: 0.14, hold: [true, true], env: (t) => 1 - 0.8 * key(t, [[0.9, 0], [1.0, 1], [1.5, 1], [1.7, 0]]) },
     act: (t, P, T, u) => {
       // lub-dub, twice a loop
       const beat = bump(u, 0.08, 0.06) + 0.7 * bump(u, 0.19, 0.06) + bump(u, 0.62, 0.06) + 0.7 * bump(u, 0.73, 0.06);
@@ -795,16 +833,20 @@ const ANIMS = {
     cam: { tgty: 0.7, fov: 2.7 },
     hero: { kit: [{ ...CAP, x: [0] }], screen: 7 },
     caption: { text: "GN", mark: "neon" },
+    groove: { beats: 2, amp: 0.1, sq: 0.06, sway: 0.12, twist: 0.08, head: 0.12, arm: 0.09, ant: 0.18 },
     act: (t, P, T, u) => {
       const breath = 0.5 - 0.5 * Math.cos(TAU * u);
       const nod = key(t, [[0, 0], [1.5, 1, "in"], [1.66, -0.5, "out"], [2.1, 0.25, "io"], [2.8, 0, "io"]]);
       const start = pulse(t, 1.66, 0.14);
       const peek = t > 1.62 && t < 2.05; // one moment awake
+      // it tips over sideways as it sinks deeper, and the snore jerks it upright
+      const doze = key(t, [[0.1, 0], [1.6, 1, "in"], [1.72, -0.25, "out"], [2.2, 0.1, "io"], [2.8, 0, "io"]]);
       const arm = (a, sx) => nudge(sway(a, u, 1, 1.2), [0, 0.02 * start, 0], [0.05 * sx * start, 0.06 * start, 0]);
       return {
         kit: [{ ...CAP, x: [0.25 * turn(u, 1) + spring(t, 1.66, 0.9, 2.6, 1.0)] }],
         arms: [arm(P.arms[0], -1), arm(P.arms[1], 1)],
-        head: [P.head[0], P.head[1] + 0.1 * nod, P.head[2] + 0.03 * nod],
+        head: [P.head[0], P.head[1] + 0.22 * nod, P.head[2] + 0.08 * nod + 0.2 * doze],
+        lean: [P.lean[0] + 0.08 * nod, P.lean[1] + 0.28 * doze],
         squash: squashTo(1 + 0.03 * breath),
         offset: [0, P.offset[1] + 0.03 * breath + 0.05 * start, 0],
         glow: P.glow * (1 + 0.2 * turn(u, 1)) + 0.25 * start,
@@ -842,6 +884,7 @@ const ANIMS = {
     seconds: 2.8,
     hero: { arms: [mirror(REST_R), CHIN_R], palm: [[0.12, 0, 1], [0, 0, 1]], hand: [1, 1], head: [-0.06, -0.02, -0.06], bodyYaw: 0.05, eye: 0, mouth: 5, gaze: [-0.02, 0.02], screen: 5 },
     caption: { text: "HMM...", mark: "thought" },
+    groove: { beats: 4, amp: 0.085, sway: 0.13, twist: 0.17, head: 0.12, hold: [true, true], env: (t) => 1 - 0.7 * key(t, [[1.4, 0], [1.55, 1], [1.9, 1], [2.0, 0]]) },
     act: (t, P, T, u) => {
       // where the glass is over the face: x across it, and how near the lens it comes
       const sx = key(t, [[0.28, 0], [0.75, 1, "io"], [1.05, 1], [1.45, 0, "io"]]);
@@ -860,8 +903,8 @@ const ANIMS = {
         hand: [1, got > 0.5 ? 0 : 1],
         head: [P.head[0] + 0.1 * (sx - 0.5) + 0.04 * idea, P.head[1] - 0.06 * near - 0.08 * idea, P.head[2] + 0.04 * turn(u, 1) * (1 - idea)],
         gaze: [mix(-0.06, 0.06, sx) * (1 - near), 0.03 * (1 - near)],
-        offset: [0, P.offset[1] + 0.12 * pulse(t, 2.1, 0.16), 0.3 * near],
-        lean: [P.lean[0] + 0.1 * near, P.lean[1]],
+        offset: [0, P.offset[1] + 0.3 * pulse(t, 2.12, 0.18), 0.65 * near],
+        lean: [P.lean[0] + 0.16 * near, P.lean[1] + 0.06 * near],
         squash: squashTo(1 - 0.05 * pulse(t, 1.98, 0.08) + 0.06 * pulse(t, 2.08, 0.1)),
         eye: idea > 0.5 ? 8 : near > 0.5 ? 6 : 0,
         eyeScale: (1 - 0.55 * Math.max(pulse(t, 1.6, 0.05), pulse(t, 1.95, 0.05))) * (1 + 0.3 * pulse(t, 2.1, 0.12)),
@@ -895,6 +938,43 @@ const ANIMS = {
 /** How long one loop of `name` lasts, in seconds. */
 const loopSeconds = (name) => (ANIMS[name] || {}).seconds;
 
+// ── the groove ─────────────────────────────────────────────────────────────
+// The scenes were sent back too: "animasi robotnya kurang dan membosankan".
+// Measured, it was right: between its one big action the robot STOOD — in half
+// the loops it moved at under a tenth of the speed of the busiest ones, and the
+// sleeping one was still for 55 frames of 84. A sticker plays for ever in a
+// chat, and a body that waits for its moment reads as a picture.
+//
+// So every sticker moves to a rhythm all the way through: down and squashed on
+// each beat, up and stretched between; the hips sway one way and back over two
+// beats and the body twists with them; the head nods a moment behind the body,
+// the free arms bounce behind that, and the antenna swings last. A whole (and
+// even) number of beats a loop, so the end is the start, and frame 0 at the top
+// of a bounce. `env` turns it down where the action needs the body (a sip, a
+// crouch); `hold` keeps it out of an arm that holds something, or a mug would
+// leave the fist.
+const GROOVE = { amp: 0.07, sq: 0.06, sway: 0.08, twist: 0.14, head: 0.1, arm: 0.07, ant: 0.22, hold: [false, false] };
+function groove(P, t, u, spec) {
+  const g = { ...GROOVE, ...spec };
+  const k = g.env ? clamp01(g.env(t, u)) : 1;
+  if (!(k > 0)) return {};
+  const ph = u * g.beats + 0.5;
+  const down = (x) => (0.5 + 0.5 * Math.cos(TAU * x)) ** 2; // 1 on the beat, 0 between
+  const d = down(ph), dh = down(ph - 0.12), da = down(ph - 0.22);
+  const sway = Math.sin(Math.PI * ph); // a full sway is two beats
+  const sq = 1 - g.sq * k * d + g.sq * 0.6 * k * (1 - d);
+  const sqv = squashTo(sq);
+  return {
+    offset: [P.offset[0] + 0.02 * k * sway, P.offset[1] + g.amp * k * (0.55 - d), P.offset[2]],
+    squash: P.squash.map((v, i) => v * sqv[i]),
+    lean: [P.lean[0] + 0.035 * k * d, P.lean[1] + g.sway * k * sway],
+    bodyYaw: P.bodyYaw + g.twist * k * Math.sin(Math.PI * ph + 0.6),
+    head: [P.head[0] - 0.4 * g.twist * k * Math.sin(Math.PI * (ph - 0.12) + 0.6), P.head[1] + g.head * k * (dh - 0.45), P.head[2] - 0.7 * g.sway * k * Math.sin(Math.PI * (ph - 0.12))],
+    arms: P.arms.map((a, i) => (g.hold[i] ? a : nudge(a, [0, 0.35 * g.arm * k * (da - 0.5), 0], [(i ? 1 : -1) * 0.25 * g.arm * k * sway, g.arm * k * (da - 0.5), 0]))),
+    ant: [P.ant[0] + g.ant * k * Math.sin(TAU * (ph - 0.3)), P.ant[1] + 0.5 * g.ant * k * Math.cos(Math.PI * (ph - 0.3))],
+  };
+}
+
 /** The pose `name` at phase u (0 ≤ u < 1) of its loop. */
 function frameAt(name, u) {
   const A = ANIMS[name];
@@ -910,7 +990,8 @@ function frameAt(name, u) {
     lean: [H.lean[0] + 0.012 * turn(u, L.bobs, 0.2), H.lean[1] + 0.012 * turn(u, 1)],
     spin: (FACET * 2 * u) % FACET,
   };
-  const P = { ...alive, ...A.act(t, alive, T, u) };
+  const acted = { ...alive, ...A.act(t, alive, T, u) };
+  const P = A.groove ? { ...acted, ...groove(acted, t, u, A.groove) } : acted;
   // a mark with no size is not there, wherever its other numbers say it is
   // the words are the caption under the robot, unless the scene says them itself
   const words = A.caption.mark ? [] : [captionMark(A, t, T, u)];
@@ -918,4 +999,4 @@ function frameAt(name, u) {
   return P;
 }
 
-module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint };
+module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, MUG_HANDLE };
