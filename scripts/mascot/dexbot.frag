@@ -52,6 +52,7 @@ uniform float uScreenT;   // what the chest screen's picture is doing: how far t
 // it. A still carries none (uKit = 0) and renders exactly as it did.
 uniform ivec4 uKit;       // the object in each slot: 0 none · 1 mug · 2 rocket · 3 shades · 4 siren · 5 heart · 6 nightcap · 7 magnifier
                           // · 8 coin · 9 trophy · 10 top hat · 11 megaphone · 12 phone · 13 button · 14 rug
+                          // · 15 the Dexvra token · 16 a portal
 uniform ivec4 uKitF;      // the frame each one lives in: 0 the body · 1 the head (it turns with the head) · 2 the world (a rug stays put)
 uniform vec4  uKitP[4];   // where it is in that frame (xyz), and its size (w)
 uniform vec3  uKitR[4];   // its turn: yaw, pitch, roll
@@ -69,6 +70,7 @@ const float M_CORE = 6.0, M_GEM = 7.0, M_SCREEN = 8.0, M_FLOOR = 9.0, M_BODY = 1
 const float M_KIT = 20.0;
 const int K_MUG = 1, K_ROCKET = 2, K_SHADES = 3, K_SIREN = 4, K_HEART = 5, K_CAP = 6, K_LENS = 7;
 const int K_COIN = 8, K_TROPHY = 9, K_HAT = 10, K_MEGA = 11, K_PHONE = 12, K_BUTTON = 13, K_RUG = 14;
+const int K_TOKEN = 15, K_PORTAL = 16;
 
 const vec3  HC = vec3(0.0, 1.27, 0.0);       // head centre, robot frame
 const float FLOOR_Y = -1.70;
@@ -325,6 +327,8 @@ float kitReach(int id) {
   if (id == K_PHONE) return 0.52;
   if (id == K_BUTTON) return 0.85;
   if (id == K_RUG) return 1.40;
+  if (id == K_TOKEN) return 0.50;
+  if (id == K_PORTAL) return 0.62;
   return 1.05;
 }
 // the cap's drooping tip: where each bend of it is, for a droop of `sway`
@@ -466,6 +470,25 @@ vec2 sdKit(int id, vec3 l, vec4 x) {
   if (id == K_RUG) {
     // a rug, flat on the floor
     return vec2(sdRoundBox(l, vec3(1.15, 0.022, 0.62), 0.02), 6.0);
+  }
+  if (id == K_TOKEN) {
+    // the Dexvra token, its face to +z: a thick dark disc and a lit rim in the
+    // brand's colours (the mark itself is drawn on the faces in the shading)
+    vec2 r = vec2(sdCylZ(l, 0.39, 0.05) - 0.014, 6.0);
+    r = opU(r, vec2(length(vec2(length(l.xy) - 0.385, l.z)) - 0.028, 1.0));
+    return r;
+  }
+  if (id == K_PORTAL) {
+    // a portal lying flat: a chrome ring, a lit lip inside it, the light itself,
+    // and eight small marks round it
+    vec2 r = vec2(sdTorusY(l, 0.5, 0.042), 2.0);
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, 0.012, 0.0), 0.455, 0.016), 4.0));
+    r = opU(r, vec2(sdCylY(l, 0.45, 0.006), 4.0));
+    float a = atan(l.z, l.x);
+    float sec = floor(a / 0.7853981634 + 0.5) * 0.7853981634;
+    vec3 tk = vec3(cos(sec) * l.x + sin(sec) * l.z - 0.565, l.y, -sin(sec) * l.x + cos(sec) * l.z);
+    r = opU(r, vec2(sdRoundBox(tk, vec3(0.028, 0.012, 0.04), 0.008), 1.0));
+    return r;
   }
   // a magnifying glass, the lens facing +z: the ring, the glass, the handle
   vec2 r = vec2(length(vec2(length(l.xy) - 0.36, l.z)) - 0.044, 6.0);
@@ -657,6 +680,13 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
         vec3 red = vec3(1.0, 0.05, 0.06);
         albedo = vec3(0.30, 0.01, 0.02); F0 = vec3(0.08); rough = 0.03;
         emis += red * (0.55 + 4.2 * hot) + vec3(1.0, 0.55, 0.45) * 1.6 * pow(hot, 10.0);
+      } else if (id == K_PORTAL) {
+        // the light: a swirl turning with x.x, as bright as x.y, hottest at the middle
+        float rr = length(l.xz) / 0.45, aa = atan(l.z, l.x);
+        float sw = 0.5 + 0.5 * sin(5.0 * aa + 14.0 * rr - kx.x * 6.2831853);
+        float core = pow(clamp(1.0 - rr, 0.0, 1.0), 1.4);
+        albedo = vec3(0.002); F0 = vec3(0.06); rough = 0.3;
+        emis += mix(CYAN, MINT, sw) * kx.y * (0.35 + 1.4 * core + 0.6 * sw * (1.0 - rr)) + vec3(0.8, 1.0, 1.0) * kx.y * 0.9 * pow(core, 3.0);
       } else if (id == K_BUTTON) {
         // the button: green, lit from inside, brighter the harder it is hit
         albedo = vec3(0.02, 0.25, 0.10); F0 = vec3(0.10); rough = 0.04;
@@ -709,6 +739,29 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
           float edge = smoothstep(1.2, 0.2, abs(dg));
           F0 = mix(F0, vec3(1.0, 0.88, 0.55), inside); rough = mix(rough, 0.05, inside);
           emis += mix(MINT, CYAN, 0.5) * 0.45 * inside * (id == K_TROPHY ? 1.0 : 0.6) + vec3(1.0, 0.85, 0.5) * 0.25 * edge;
+        }
+      } else if (id == K_TOKEN) {
+        // the token: deep dark glass, and the Dexvra mark lit on both faces (read
+        // the right way round from either side), the way the chest screen draws it
+        albedo = vec3(0.006, 0.008, 0.016); F0 = vec3(0.09); rough = 0.04;
+        if (abs(l.z) > 0.03 && length(l.xy) < 0.36) {
+          vec2 L = vec2(24.0 + 58.0 * l.x * sign(l.z), 24.5 - 58.0 * l.y);
+          float dg = sdLogoGem(L);
+          float inside = smoothstep(0.5, -0.5, dg);
+          float tt = clamp(dot(L - vec2(9.0, 12.0), vec2(30.0, 25.0)) / 1525.0, 0.0, 1.0);
+          vec3 gcol = tt < 0.55 ? mix(MINT, CYAN, tt / 0.55) : mix(CYAN, DEEP, (tt - 0.55) / 0.45);
+          float ln = min(min(segD(L, vec2(9.0, 19.0), vec2(39.0, 19.0)), segD(L, vec2(15.0, 12.0), vec2(20.0, 19.0))),
+                     min(segD(L, vec2(33.0, 12.0), vec2(28.0, 19.0)),
+                     min(segD(L, vec2(20.0, 19.0), vec2(24.0, 37.0)), segD(L, vec2(28.0, 19.0), vec2(24.0, 37.0)))));
+          gcol *= mix(0.32, 1.0, smoothstep(0.35, 0.95, ln));
+          float hl = step(12.5, L.y) * step(L.y, 18.5) * step(L.x, 22.0 - (L.y - 12.5) * 0.5) * step(15.6 - (L.y - 12.5) * 0.85, L.x);
+          gcol += vec3(0.35) * hl;
+          emis += gcol * 1.7 * inside + CYAN * 0.14 * exp(-max(dg, 0.0) * 0.3) * (1.0 - inside);
+          // a shine crossing the face, where x.x says
+          float sh = l.x * sign(l.z) + 0.6 * l.y - kx.x;
+          emis += vec3(0.9, 1.0, 1.0) * 0.55 * exp(-sh * sh * 70.0);
+          // a thin lit ring just inside the rim
+          emis += mix(MINT, CYAN, 0.5) * 0.9 * smoothstep(0.012, 0.0, abs(length(l.xy) - 0.33));
         }
       } else if (id == K_RUG) {
         // the rug: bands of the brand's colours and gold, with a dark border

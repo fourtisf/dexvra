@@ -18228,46 +18228,62 @@ backwards, and no test reads a prop's turn mid-loop).
 
 ##### "buatkan stiker animasi tambahkan new listing" — the twenty-first
 
-The one the platform is about: **NEW LISTING**. The robot drops a Dexvra coin
-into a portal floating beside it; the portal glows and its rings turn faster
-through a drumroll (fists in, a tremble that builds, "> <" eyes); then a new
-coin bursts out of it in a flash of light with confetti, three flips up, and
-lands face first in the hand; the robot hops, star eyes, and holds the coin out
-to the lens. The words are on a **gold ribbon** across the foot, its tails
-folded back behind it, a shine running across it after the burst.
+The one the platform is about: **NEW LISTING**. The robot drops the Dexvra
+token into a portal floating beside it; the portal's light swirls faster
+through a drumroll (fists in, a tremble that builds, "> <" eyes); a flash, and
+a new token rises out of it into the light, turning slowly, hangs there, and
+goes to the hand with the mark to the lens; the robot hops with gem eyes and
+holds it out beside its face. 3.0 s, the longest loop Telegram takes.
 
-- **`ribbon` is a new mark kind** (`dexbot.js` `drawMarks`): the band arched,
-  two notched tails lower and behind it, a dark fold where each turns under,
-  the words fitted to the band. Its width is given by the caller, so the test
-  can say how far it reaches (`the words a scene says are never off the frame`
-  knows its band, tails, arch and drop).
-- **The portal is drawn in 2D** (a glow, three flat rings, a cone of light up
-  out of it, rays at the burst). The coin is the 3D prop going into it: it
-  flattens and shrinks as it falls in, and is gone from the scene until it
-  comes out, the way LOVE IT!'s heart is gone between bursting and growing.
-- **The right fist closes on the coin exactly when it lands** (`NL_RISE[1]`),
-  and the held-prop test checks the coin wherever that fist is closed.
-- ⚠️ **A scene that draws its words and forgets to say so said them twice.**
-  Taking `mark: "ribbon"` out of the caption kept the ribbon AND put NEW
-  LISTING under the robot as well, and every test passed (frame 0 had its
-  words; nothing counted them). **`a sticker says its words once`** counts
-  them now: exactly once at frame 0, never twice in any frame. (Not "once in
-  every frame": GM's hologram closes and NICE!'s burst ducks, on purpose.)
+###### "buat lebih premium … tokennya pakai logo dexvra … pakai font aja, ga usah ada gambar kuningnya"
+
+The first version had a gold coin, a gold ribbon behind the words, gold
+confetti and gold star eyes, and was sent back. So:
+
+- **The token is the Dexvra token** (`token` in `KIT`, `dexbot.frag` `sdKit`):
+  a thick disc of dark glass with a lit rim in the brand's colours, and the
+  Dexvra mark lit on both faces exactly as the chest screen draws it (the
+  gradient, the facet lines, the highlight facet), read the right way round
+  from either side. A shine crosses the face when it is shown (`x.x`).
+- **The portal is modelled** (`portal`): a chrome ring, a lit lip, the light
+  itself (a swirl turning with `x.x`, as bright as `x.y`, hottest in the
+  middle) and eight marks round it, tipped to the lens. The token goes down
+  THROUGH its light and comes up through it.
+- **The words are the font**: the caption, in the brand's ink. The gold ribbon
+  was removed, and its renderer with it (a mark kind nothing draws is the row
+  the engine ignores).
+- **Nothing gold**: the glints, the motes rising up the light, the rings and the
+  rays are mint, cyan and white; the eyes are the gem, not stars; the still
+  has gem eyes too. ⚠️ A test holds it, because it is what was asked:
+  `NEW LISTING is in the brand's colours` reads every colour every mark draws
+  and fails on a yellow hue, on star eyes, on a gold coin or trophy, and on
+  gold ink.
+- **More premium in the motion**: the token rises into the light and hangs in
+  it before it goes to the hand, a soft light behind it; two cones of light
+  climb out of the portal, motes rise up them, a flash and two flat shock rings
+  go out at the reveal; the camera drifts round a little all the time and
+  leans in for the reveal.
+- Looked at, not tested: the portal first sat behind the words (too low, too
+  small) and was raised and enlarged; the token held out to the lens covered
+  the face and is held beside it now.
+- ⚠️ **A scene that draws its words and forgets to say so said them twice**
+  (found on the first version, with its ribbon): `a sticker says its words
+  once` counts them, exactly once at frame 0 and never twice in any frame.
+- **The right fist closes on the token exactly when it lands** (`NL_CATCH`),
+  and the held-prop test checks the token wherever that fist is closed.
 - The camera stands a little further back than the other caption stickers
-  (`tgty 0.34`, `fov 3.05`): at the first render the hop at the burst took the
-  antenna off the top of the frame. Over the whole loop the highest opaque
-  pixel is now row 12 of 512.
+  (`tgty 0.34`, `fov 3.05`) so the hop at the reveal keeps the head in frame.
 
-233 KB at crf 45, 2.8 s, 84 frames; plays in Chromium over magenta with a
-fully transparent corner. The still poses with star eyes and both hands up.
-Five guarantees are MUTATION-TESTED: the ribbon renderer removed, the ribbon's
-words falling back to a caption (the one that survived first, and made the
-"once" test), the ribbon wider than the frame, its shine left as a number past
-the seam, and the coin out of the portal held off the fist. Each fails a test.
+232 KB at crf 45, 3.0 s, 90 frames; plays in Chromium with a fully transparent
+corner. Eight guarantees of the redesign are MUTATION-TESTED: the gold coin
+back in the hand, the portal removed, a gold glint, gold star eyes, gold ink on
+the words, the token held off the fist, its shine left as a number past the
+seam, and star eyes on the still. Each fails a test.
 
 ```bash
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose newlisting
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose newlisting
+node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 31 tests, no browser, no network
 ```
 
 ## Conventions

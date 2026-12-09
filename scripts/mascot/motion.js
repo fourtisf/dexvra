@@ -439,18 +439,25 @@ const RUG_V = (0.9 * 3) / 0.38;
 const rugX = (t) => (t < 0.3 ? -0.9 - RUG_V * t - 22 * t * t : t < 1.4 ? null : t < 1.78 ? 4.2 * (1 - EASE.out(seg(t, 1.4, 1.78))) : t < 2.42 ? 0 : -0.9 * EASE.in(seg(t, 2.42, 2.8)));
 const rugSpeed = (t) => (t < 0.3 ? RUG_V + 44 * t : t > 2.42 ? RUG_V * seg(t, 2.42, 2.8) ** 2 : 0);
 const rugAt = (t, oy, sq) => { const x = rugX(t); return x === null ? [] : [{ ...RUG, pos: [x, oy - 1.3 * sq[1] - 0.03, 0.12] }]; };
-// NEW LISTING: a coin dropped into a portal, and a new one out of it
-const NL_COIN = { ...COIN, size: 0.95 };
+// NEW LISTING: the Dexvra token dropped into a portal, and a new one out of it.
+// "buat lebih premium … tokennya pakai logo dexvra … pakai font aja, ga usah ada
+// gambar kuningnya": the token is the brand's own (dark glass, the mark lit on
+// it), the portal is modelled, and nothing in the scene is gold.
+const NL_TOKEN = { id: "token", frame: "body", size: 0.95, rot: [0, 0, 0] };
 const TADA_L = ik(SL, [-1.12, 0.25, 0.55], [-1, -0.6, -0.4], [-0.45, 0.85, 0.3]);
 const DROP_R = ik(SR, [1.12, -0.3, 0.72], [1, -0.4, -0.4], [0.05, 0.98, 0.18]);
 const ANTIC_L = ik(SL, [-0.36, -0.45, 0.86], [-1, -0.6, 0], [0.6, 0.5, 0.4]);
 const ANTIC_R = ik(SR, [0.36, -0.45, 0.86], [1, -0.6, 0], [-0.6, 0.5, 0.4]);
-const OFFERCOIN_R = ik(SR, [0.62, 0.42, 1.22], [1, -0.6, -0.3], [-0.2, 0.96, 0.2]);
-// the portal floats under the hand that drops the coin into it
-const PORTAL = add(handOf(DROP_R, 0.2), [0, -1.05, 0]);
-const NL_DROP = [0.55, 0.82], NL_RISE = [1.25, 1.8];
-const nlOpen = (t) => key(t, [[0.28, 0], [0.5, 1, "back"], [1.55, 1], [1.95, 0, "io"]]);
-const nlBuild = (t) => key(t, [[0.84, 0], [1.22, 1, "in"], [1.26, 0, "out"]]);
+// held out to the lens beside the face, not over it
+const OFFERCOIN_R = ik(SR, [0.88, 0.02, 1.12], [1, -0.6, -0.3], [-0.2, 0.96, 0.2]);
+// the portal floats under the hand that drops the token into it, tipped to the lens
+const PORTAL = add(handOf(DROP_R, 0.2), [0.04, -0.72, 0]);
+const PORTAL_KIT = { id: "portal", frame: "body", size: 0.88, rot: [0, 0.42, 0] };
+// where the new token hangs in the light before it goes to the hand
+const HOVER = add(PORTAL, [0, 0.82, 0.1]);
+const NL_DROP = [0.6, 0.88], NL_RISE = [1.36, 1.72], NL_CATCH = 2.05;
+const nlOpen = (t) => key(t, [[0.3, 0], [0.56, 1, "back"], [1.9, 1], [2.3, 0, "io"]]);
+const nlBuild = (t) => key(t, [[0.9, 0], [1.33, 1, "in"], [1.37, 0, "out"]]);
 // THANK YOU: the heart held out
 const OFFER_R = ik(SR, [0.36, 0.06, 1.18], [1, -0.7, -0.1], [-0.75, 0.35, 0.55]);
 const HEART_OUT = { ...HEART, pos: [0, 0.12, 1.38], size: 0.82 };
@@ -1600,86 +1607,102 @@ const ANIMS = {
       ];
     },
   },
-  // ── NEW LISTING — a coin dropped into a portal; a drumroll; a new one out of it
+  // ── NEW LISTING — the token into a portal; a drumroll; a new one rises in the light
   newlisting: {
-    seconds: 2.8,
+    seconds: 3.0,
     // a little further back than the other caption stickers: the hop at the burst must not take the head off the top
     cam: { ...CAPTION_CAM, tgtx: 0.25, tgty: 0.34, fov: 3.05 },
-    hero: { arms: [TADA_L, SHOW_R], palm: [[0.3, 0.5, 0.8], [-0.6, 0, 0.8]], hand: [0, 1], eye: 4, mouth: 1, screen: 0, head: [0.12, -0.04, 0.05], bodyYaw: -0.08 },
-    caption: { text: "NEW LISTING", mark: "ribbon" },
-    groove: { beats: 6, amp: 0.08, sway: 0.12, twist: 0.16, hold: [false, true], env: (t) => 1 - 0.85 * key(t, [[0.3, 0], [0.42, 1], [1.8, 1], [1.95, 0]]) },
+    hero: { arms: [TADA_L, SHOW_R], palm: [[0.3, 0.5, 0.8], [-0.6, 0, 0.8]], hand: [0, 1], eye: 13, mouth: 1, screen: 0, head: [0.12, -0.04, 0.05], bodyYaw: -0.08 },
+    caption: { text: "NEW LISTING", ink: INK.brand, size: 0.098, y: 0.9, hops: [1.4], punch: [1.38], shine: 1.52 },
+    groove: { beats: 6, amp: 0.08, sway: 0.12, twist: 0.16, hold: [false, true], env: (t) => 1 - 0.85 * key(t, [[0.32, 0], [0.45, 1], [2.05, 1], [2.2, 0]]) },
     act: (t, P, T, u) => {
-      // the right arm: shown → over the portal → in for the drumroll → thrown up → caught → held out to the lens → shown
-      const toDrop = key(t, [[0.3, 0], [0.52, 1, "io"]]);
-      const antic = key(t, [[0.84, 0], [1.08, 1, "io"], [1.22, 1], [1.27, 0, "out"]]);
-      const up = key(t, [[1.22, 0], [1.32, 1, "out"], [1.42, 1], [1.72, 0, "io"]]);
-      const offer = key(t, [[1.88, 0], [2.12, 1, "back"], [2.32, 1], [2.62, 0, "io"]]);
+      // the right arm: shown → over the portal → in for the drumroll → thrown up → open for the catch → held out to the lens → shown
+      const toDrop = key(t, [[0.32, 0], [0.56, 1, "io"]]);
+      const antic = key(t, [[0.9, 0], [1.16, 1, "io"], [1.33, 1], [1.38, 0, "out"]]);
+      const up = key(t, [[1.33, 0], [1.44, 1, "out"], [1.58, 1], [1.9, 0, "io"]]);
+      const offer = key(t, [[2.1, 0], [2.36, 1, "back"], [2.56, 1], [2.86, 0, "io"]]);
       let armR;
-      if (t < 0.84) armR = mixArm(SHOW_R, DROP_R, toDrop);
-      else if (t < 1.22) armR = mixArm(DROP_R, ANTIC_R, antic);
-      else if (t < 1.88) armR = mixArm(SHOW_R, UP_R, up);
+      if (t < 0.9) armR = mixArm(SHOW_R, DROP_R, toDrop);
+      else if (t < 1.33) armR = mixArm(DROP_R, ANTIC_R, antic);
+      else if (t < 2.1) armR = mixArm(SHOW_R, UP_R, up);
       else armR = mixArm(SHOW_R, OFFERCOIN_R, offer);
       const armL = mixArm(mixArm(TADA_L, ANTIC_L, antic), mirror(UP_R), up);
       // the drumroll: a tremble that builds
       const roll = nlBuild(t);
       const jit = 0.03 * roll * Math.sin(TAU * 30 * u);
       armR = nudge(armR, [0, 0, 0], [0, jit, 0]);
-      let coin = null;
-      if (t < NL_DROP[0] || t >= NL_RISE[1]) coin = kitWith(NL_COIN, COIN_GRIP, handOf(armR, 0.2));
+      let token = null;
+      if (t < NL_DROP[0] || t >= NL_CATCH) token = kitWith({ ...NL_TOKEN, x: [t > 2.3 && t < 2.62 ? mix(-0.7, 0.7, EASE.io(seg(t, 2.3, 2.62))) : -0.7] }, COIN_GRIP, handOf(armR, 0.2));
       else if (t < NL_DROP[1]) {
-        // falls into the portal, flattening and shrinking as it goes in
+        // falls through the light, flattening and shrinking as it goes in
         const s = EASE.in(seg(t, NL_DROP[0], NL_DROP[1]));
-        const from = kitWith(NL_COIN, COIN_GRIP, handOf(DROP_R, 0.2));
-        const size = NL_COIN.size * (1 - s);
-        if (size > 0.03) coin = { ...NL_COIN, pos: mix3(from.pos, PORTAL, s), size, rot: [0, -0.5 * Math.PI * s, 0] };
+        const from = kitWith(NL_TOKEN, COIN_GRIP, handOf(DROP_R, 0.2));
+        const size = NL_TOKEN.size * (1 - 0.7 * s);
+        token = { ...NL_TOKEN, pos: mix3(from.pos, add(PORTAL, [0, -0.25, 0]), s), size, rot: [0, -0.5 * Math.PI * s, 0] };
       } else if (t >= NL_RISE[0]) {
-        // out of the portal, three flips on the way up, and into the hand face first
-        const s = seg(t, NL_RISE[0], NL_RISE[1]);
-        const pc = add(handOf(SHOW_R, 0.2), [0, -COIN_GRIP[1] * NL_COIN.size, 0]);
-        coin = { ...NL_COIN, pos: add(mix3(PORTAL, pc, s), [0, 4 * 1.7 * s * (1 - s), 0]), size: NL_COIN.size * Math.min(1, EASE.back(Math.min(1, s * 3.5))), rot: [0.2 * Math.sin(Math.PI * s), TAU * 3 * s, 0] };
+        // up out of the portal into the light, turning slowly, hanging there; then
+        // to the hand, three whole turns in all, so it arrives with the mark to the lens
+        const pc = add(handOf(SHOW_R, 0.2), [0, -COIN_GRIP[1] * NL_TOKEN.size, 0]);
+        const rise = EASE.out(seg(t, NL_RISE[0], NL_RISE[1]));
+        const go = EASE.io(seg(t, 1.86, NL_CATCH));
+        const hang = 0.04 * Math.sin(Math.PI * seg(t, NL_RISE[1], 1.86));
+        const at = mix3(mix3(add(PORTAL, [0, -0.2, 0]), HOVER, rise), pc, go);
+        token = { ...NL_TOKEN, pos: add(at, [0, hang + 0.25 * Math.sin(Math.PI * go), 0]), size: NL_TOKEN.size * (0.3 + 0.7 * EASE.back(Math.min(1, seg(t, NL_RISE[0], NL_RISE[1]) * 1.6))), rot: [TAU * 3 * EASE.io(seg(t, NL_RISE[0], NL_CATCH)), 0.12 * Math.sin(Math.PI * rise) * (1 - go), 0], x: [-0.7 + 1.4 * seg(t, 1.6, 1.86)] };
       }
-      const watch = key(t, [[0.5, 0], [0.7, 1, "io"], [1.22, 1], [1.3, 0, "out"]]);
-      const look = coin && t > NL_RISE[0] && t < NL_RISE[1] ? clamp01((coin.pos[1] - 0.4) / 1.6) : 0;
-      const hop = key(t, [[1.24, 0], [1.42, 1, "out"], [1.66, 0, "in"]]);
-      const stars = t < 0.3 || t >= 1.25, wide = t >= 0.6 && t < 0.9, giddy = t >= 0.9 && t < 1.25;
+      const open = nlOpen(t);
+      const portal = open > 0.04 ? { ...PORTAL_KIT, pos: PORTAL, size: PORTAL_KIT.size * open, x: [(3 * u) % 1, (0.8 + 1.2 * roll + 1.5 * pulse(t, 1.38, 0.18)) * Math.min(1, open)] } : null;
+      const watch = key(t, [[0.56, 0], [0.76, 1, "io"], [1.33, 1], [1.41, 0, "out"]]);
+      const look = token && t > NL_RISE[0] && t < NL_CATCH ? clamp01((token.pos[1] + 0.4) / 1.4) : 0;
+      const hop = key(t, [[1.35, 0], [1.53, 1, "out"], [1.77, 0, "in"]]);
+      const gem = t < 0.32 || t >= 1.36, wide = t >= 0.66 && t < 0.96, giddy = t >= 0.96 && t < 1.36;
       return {
-        kit: coin ? [coin] : [],
+        kit: [token, portal].filter(Boolean),
         arms: [armL, armR],
-        // the right fist closes on the coin exactly when it lands in it
-        hand: [antic > 0.5 ? 1 : 0, t < NL_DROP[0] ? 1 : t < NL_RISE[1] ? (antic > 0.5 ? 1 : 0) : 1],
-        head: [P.head[0] + 0.22 * watch + 0.1 * look, P.head[1] + 0.2 * watch - 0.32 * look + 0.05 * roll, P.head[2] + 0.04 * watch],
-        gaze: [0.04 * watch, -0.05 * watch + 0.06 * look],
+        // the right fist closes on the token exactly when it lands in it
+        hand: [antic > 0.5 ? 1 : 0, t < NL_DROP[0] ? 1 : t < NL_CATCH ? (antic > 0.5 ? 1 : 0) : 1],
+        head: [P.head[0] + 0.22 * watch + 0.12 * look, P.head[1] + 0.2 * watch - 0.2 * look + 0.05 * roll, P.head[2] + 0.04 * watch],
+        gaze: [0.04 * watch + 0.03 * look, -0.05 * watch + 0.04 * look],
         bodyYaw: P.bodyYaw + 0.12 * watch,
         lean: [P.lean[0] + 0.08 * watch - 0.06 * hop + 0.1 * offer, P.lean[1] - 0.06 * watch],
         offset: [jit * 0.5, P.offset[1] - 0.08 * antic + 0.28 * hop, 0.2 * offer],
-        squash: squashTo(1 - 0.08 * antic + 0.1 * pulse(t, 1.3, 0.1) - 0.1 * pulse(t, 1.7, 0.08) - 0.05 * pulse(t, 1.82, 0.06)),
-        eye: stars ? 4 : wide ? 8 : giddy ? 11 : 1,
-        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.3, 0.05), pulse(t, 0.6, 0.05), pulse(t, 0.9, 0.05), pulse(t, 1.25, 0.05))) * (1 + 0.3 * pulse(t, 1.32, 0.12) + 0.08 * roll),
-        mouth: stars || giddy ? 1 : wide ? 4 : 0,
-        ant: [spring(t, 1.27, 0.55, 3.4, 0.8) + spring(t, 1.8, 0.3, 3.2, 0.6), 0.25 * roll * Math.sin(TAU * 30 * u) + spring(t, 1.27, -0.3, 3.4, 0.8)],
+        squash: squashTo(1 - 0.08 * antic + 0.1 * pulse(t, 1.41, 0.1) - 0.1 * pulse(t, 1.81, 0.08) - 0.05 * pulse(t, NL_CATCH + 0.02, 0.06)),
+        eye: gem ? 13 : wide ? 8 : giddy ? 11 : 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.32, 0.05), pulse(t, 0.66, 0.05), pulse(t, 0.96, 0.05), pulse(t, 1.36, 0.05))) * (1 + 0.3 * pulse(t, 1.43, 0.12) + 0.08 * roll),
+        mouth: gem || giddy ? 1 : wide ? 4 : 0,
+        glow: P.glow * (1 + 0.35 * pulse(t, 1.4, 0.25)),
+        ant: [spring(t, 1.38, 0.55, 3.4, 0.8) + spring(t, NL_CATCH, 0.3, 3.2, 0.6), 0.25 * roll * Math.sin(TAU * 30 * u) + spring(t, 1.38, -0.3, 3.4, 0.8)],
+        // the camera drifts round a little all the time, and leans in for the reveal
+        cam: { ...P.cam, camx: 0.12 + 0.03 * Math.sin(TAU * u), fov: P.cam.fov * (1 - 0.05 * Math.sin(Math.PI * seg(t, 1.3, 2.2))) },
       };
     },
     fx: (t, P, at, T, u) => {
       const open = nlOpen(t), roll = nlBuild(t);
-      const p = at(PORTAL);
-      const flash = pulse(t, 1.27, 0.16);
-      const k = seg(t, 1.25, 1.65);
-      const portal = open > 0.001;
-      const coin = P.kit[0] ? at(P.kit[0].pos) : p;
+      const p = at(add(PORTAL, [0, 0.04, 0]));
+      const flash = pulse(t, 1.38, 0.18);
+      const k = seg(t, 1.36, 1.8);
+      const tok = P.kit.find((x) => x.id === "token");
+      const c = tok ? at(tok.pos) : p;
+      const beam = (0.55 + 0.45 * roll + 0.6 * flash) * open;
       return [
-        ["ribbon", 0.5, 0.865, 0.1 * (1 + 0.14 * pulse(t, 1.32, 0.16)), "NEW LISTING", -0.02 + 0.012 * Math.sin(TAU * 2 * u), 0.62, t > 1.34 && t < 1.79 ? (t - 1.34) / 0.45 : -1],
-        // the portal: a glow and three rings lying flat, turning faster as the drumroll builds
-        portal ? ["dot", p[0], p[1], (0.11 + 0.04 * roll + 0.06 * flash) * open, C.cyan, 0.55 * open] : none("dot"),
-        ...[0, 1, 2].map((i) => (portal ? ["ring", p[0], p[1], (0.06 + 0.035 * i) * open * (1 + 0.06 * Math.sin(TAU * (6 * u + i / 3)) * (1 + 2 * roll)), 0.006 + 0.004 * roll, [C.mint, C.cyan, C.white][i], 0.85 * open, 0.32] : none("ring"))),
-        // light climbing out of it, and the flash when the coin comes
-        ["sweep", p[0], p[1], (0.18 + 0.32 * roll + 0.25 * flash) * open, -Math.PI / 2, "#4BFCA6", (0.25 + 0.5 * roll + 0.5 * flash) * open, 0.2 + 0.1 * flash],
-        ["burst", p[0], p[1] - 0.04, k > 0 && k < 1 ? 0.06 + 0.16 * EASE.out(k) : 0, 14, 0.45, C.mint, 1 - k, 0.15, 0.009],
-        ...confetti(t, 1.27, [p[0], p[1] - 0.05], 20, 13, { life: 1.25, from: 0.18, fan: 0.64, speed: 0.85 }),
-        ...glints(t, 1.8, coin, 7, 33, { dist: 0.17, size: 0.022, colors: [C.gold, C.white, C.mint] }),
-        ["spark", coin[0] + 0.04, coin[1] - 0.05, 0.07 * pulse(t, 2.12, 0.18), 0.4],
-        // two glints that come and go round the coin it shows
-        ["twinkle", coin[0] - 0.08, coin[1] - 0.07, 0.024 * bump(u, 0.04, 0.09), 0.3, C.white, 1],
-        ["twinkle", coin[0] + 0.08, coin[1] + 0.02, 0.02 * bump(u, 0.92, 0.09), 0.9, C.gold, 1],
+        // the light climbing out of the portal, and the flash when the token comes
+        ["sweep", p[0], p[1], (0.26 + 0.34 * roll + 0.3 * flash) * open, -Math.PI / 2, "#4BFCA6", Math.min(1, 0.55 * beam), 0.2 + 0.08 * flash, "back"],
+        ["sweep", p[0], p[1], (0.18 + 0.26 * roll + 0.22 * flash) * open, -Math.PI / 2, "#22D3EE", Math.min(1, 0.75 * beam), 0.09 + 0.05 * flash, "back"],
+        // motes rising up the light, three times round the loop, only while the portal is open
+        ...Array.from({ length: 9 }, (_, i) => {
+          const d = drift(u * 3, i / 9, [p[0] + 0.07 * (rnd(i, 5) - 0.5), p[1] - 0.01], [p[0] + 0.1 * (rnd(i, 6) - 0.5), p[1] - 0.3 - 0.12 * rnd(i, 7)]);
+          return ["twinkle", d.x + 0.012 * Math.sin(TAU * (d.k * 2 + rnd(i, 8))), d.y, (0.012 + 0.008 * rnd(i, 9)) * d.size * open * (1 + 0.6 * roll), TAU * d.k, [C.mint, C.cyan, C.white][i % 3], 1];
+        }),
+        ["burst", p[0], p[1] - 0.05, k > 0 && k < 1 ? 0.06 + 0.17 * EASE.out(k) : 0, 16, 0.42, C.mint, 1 - k, 0.15, 0.008, "back"],
+        ring(t, 1.37, p, 0.2, 0.5, C.cyan, 0.32, false),
+        ring(t, 1.45, p, 0.28, 0.55, C.mint, 0.32, false),
+        ...glints(t, 1.38, [p[0], p[1] - 0.06], 10, 13, { dist: 0.24, size: 0.022, flat: 0.8, colors: [C.mint, C.cyan, C.white] }),
+        ...glints(t, NL_CATCH, c, 7, 33, { dist: 0.16, size: 0.02, colors: [C.white, C.mint, C.cyan] }),
+        ["spark", c[0] + 0.04, c[1] - 0.05, 0.07 * pulse(t, 2.38, 0.18), 0.4, "#EFFFFB", "#22D3EE"],
+        // a soft light behind the new token while it rises and hangs in the beam
+        ["dot", c[0], c[1], 0.1 * Math.sin(Math.PI * seg(t, NL_RISE[0], 1.98)) ** 0.5, C.cyan, 0.5, "back"],
+        // two glints that come and go round the token it shows
+        ["twinkle", c[0] - 0.08, c[1] - 0.07, 0.022 * bump(u, 0.04, 0.09), 0.3, C.white, 1],
+        ["twinkle", c[0] + 0.08, c[1] + 0.02, 0.018 * bump(u, 0.93, 0.08), 0.9, C.cyan, 1],
       ];
     },
   },
