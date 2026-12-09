@@ -53,7 +53,7 @@ const BASE = {
 // { id, frame: "body" | "head" | "world", pos, size, rot: [yaw, pitch, roll], x: [4 numbers] }.
 // A siren, a cap or a top hat ON the head takes the antenna's place. A prop in
 // the world (a rug) stays where it is when the robot moves.
-const KIT = { mug: 1, rocket: 2, shades: 3, siren: 4, heart: 5, cap: 6, magnifier: 7, coin: 8, trophy: 9, tophat: 10, megaphone: 11, phone: 12, button: 13, rug: 14, token: 15, portal: 16 };
+const KIT = { mug: 1, rocket: 2, shades: 3, siren: 4, heart: 5, cap: 6, magnifier: 7, coin: 8, trophy: 9, tophat: 10, megaphone: 11, phone: 12, button: 13, rug: 14, token: 15, portal: 16, pump: 17, pool: 18, horns: 19, candles: 20 };
 const KIT_ON_HEAD_TOP = new Set(["siren", "cap", "tophat"]);
 const FRAMES = { body: 0, head: 1, world: 2 };
 // the four slots the shader holds, as uniforms: ids, frames, places, turns, what each is doing
@@ -198,6 +198,26 @@ const POSES = {
     // gem eyes, not stars: the brand's colours and nothing gold ("ga usah ada gambar kuningnya")
     head: [0.06, -0.06, 0.04], bodyYaw: -0.06, eye: 13, mouth: 1, screen: 0,
     marks: [["spark", 0.12, 0.2, 0.045], ["spark", 0.88, 0.16, 0.05], ["spark", 0.84, 0.62, 0.03]],
+  },
+  // the third set: "pump it ape in and bullish buat animasi visual premium".
+  // Brand colours only, as NEW LISTING: no gold anywhere.
+  pumpit: {
+    label: "Pump it", note: "Pumping the price",
+    arms: [mirror(UP_R), [[0.64, 0, 0.02], [1.08, -0.38, 0.3], [1.18, -0.12, 0.62], [0.1, 0.98, 0.2]]],
+    hand: [1, 1], head: [0.08, -0.06, 0.04], bodyYaw: -0.08, eye: 11, mouth: 1, screen: 2,
+    marks: [["spark", 0.12, 0.2, 0.045], ["spark", 0.88, 0.22, 0.04]],
+  },
+  apein: {
+    label: "Ape in", note: "Buying in, all the way",
+    arms: [[[-0.64, 0.02, 0.02], [-0.5, 0.56, 0.12], [-0.12, 1.08, 0.2], [0.3, 0.95, 0.05]], [[0.64, 0.02, 0.02], [0.5, 0.56, 0.12], [0.12, 1.08, 0.2], [-0.3, 0.95, 0.05]]],
+    hand: [0, 0], head: [0, 0.12, 0], bodyYaw: 0, eye: 13, mouth: 1, screen: 0,
+    marks: [["spark", 0.14, 0.24, 0.04], ["spark", 0.86, 0.2, 0.045]],
+  },
+  bullish: {
+    label: "Bullish", note: "The market is going up",
+    arms: [mirror(UP_R), UP_R], hand: [1, 1], spread: 0.3,
+    head: [0.06, -0.04, 0.03], bodyYaw: -0.06, eye: 6, mouth: 1, screen: 2,
+    marks: [["spark", 0.12, 0.2, 0.04], ["spark", 0.88, 0.18, 0.045]],
   },
 
 };
@@ -642,6 +662,26 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
           ctx.beginPath(); ctx.roundRect(-w2 / 2 + s * 0.13, -h2 / 2 + s * 0.13, w2 - s * 0.26, h2 - s * 0.26, s * 0.08); ctx.stroke();
           ctx.fillStyle = "rgba(220,255,235,.9)"; ctx.beginPath(); ctx.arc(0, 0, h2 * 0.3, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = "#16824F"; ctx.font = `800 ${h2 * 0.46}px Sora`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("$", 0, h2 * 0.03);
+        } else if (kind === "coin" && m[6] === "token") {
+          // the Dexvra token turning in the air (APE IN's splash): dark glass, a
+          // rim lit in the brand's colours, the gem lit on its face. Nothing gold.
+          const [, , , , spin = 0, alpha = 1] = m;
+          ctx.globalAlpha = alpha;
+          const c = Math.cos(spin), wv = Math.max(Math.abs(c), 0.08);
+          ctx.fillStyle = "#0B3140";
+          ctx.beginPath(); ctx.ellipse(s * 0.14 * Math.sign(c || 1) * (1 - wv), 0, s * wv, s, 0, 0, Math.PI * 2); ctx.fill();
+          const g = ctx.createLinearGradient(-s, -s, s, s);
+          g.addColorStop(0, "#132A40"); g.addColorStop(1, "#050C18");
+          ctx.fillStyle = g; ctx.shadowColor = "#22D3EE"; ctx.shadowBlur = s * 0.7;
+          ctx.beginPath(); ctx.ellipse(0, 0, s * wv, s, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.save(); ctx.scale(wv, 1);
+          const rim = ctx.createLinearGradient(-s, -s, s, s);
+          rim.addColorStop(0, "#4BFCA6"); rim.addColorStop(1, "#22D3EE");
+          ctx.strokeStyle = rim; ctx.lineWidth = s * 0.14; ctx.beginPath(); ctx.arc(0, 0, s * 0.86, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = rim; ctx.shadowColor = "#4BFCA6"; ctx.shadowBlur = s * 0.4;
+          ctx.beginPath(); ctx.moveTo(-s * 0.4, -s * 0.16); ctx.lineTo(-s * 0.22, -s * 0.38); ctx.lineTo(s * 0.22, -s * 0.38); ctx.lineTo(s * 0.4, -s * 0.16); ctx.lineTo(0, s * 0.44); ctx.closePath(); ctx.fill();
+          ctx.restore();
         } else if (kind === "coin") {
           // a coin turning in the air, the Dexvra gem struck on its face: m[4] its turn, m[5] how solid
           const [, , , , spin = 0, alpha = 1] = m;

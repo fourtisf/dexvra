@@ -52,7 +52,7 @@ uniform float uScreenT;   // what the chest screen's picture is doing: how far t
 // it. A still carries none (uKit = 0) and renders exactly as it did.
 uniform ivec4 uKit;       // the object in each slot: 0 none · 1 mug · 2 rocket · 3 shades · 4 siren · 5 heart · 6 nightcap · 7 magnifier
                           // · 8 coin · 9 trophy · 10 top hat · 11 megaphone · 12 phone · 13 button · 14 rug
-                          // · 15 the Dexvra token · 16 a portal
+                          // · 15 the Dexvra token · 16 a portal · 17 a floor pump · 18 a pool of tokens · 19 bull horns · 20 a candle chart
 uniform ivec4 uKitF;      // the frame each one lives in: 0 the body · 1 the head (it turns with the head) · 2 the world (a rug stays put)
 uniform vec4  uKitP[4];   // where it is in that frame (xyz), and its size (w)
 uniform vec3  uKitR[4];   // its turn: yaw, pitch, roll
@@ -70,7 +70,7 @@ const float M_CORE = 6.0, M_GEM = 7.0, M_SCREEN = 8.0, M_FLOOR = 9.0, M_BODY = 1
 const float M_KIT = 20.0;
 const int K_MUG = 1, K_ROCKET = 2, K_SHADES = 3, K_SIREN = 4, K_HEART = 5, K_CAP = 6, K_LENS = 7;
 const int K_COIN = 8, K_TROPHY = 9, K_HAT = 10, K_MEGA = 11, K_PHONE = 12, K_BUTTON = 13, K_RUG = 14;
-const int K_TOKEN = 15, K_PORTAL = 16;
+const int K_TOKEN = 15, K_PORTAL = 16, K_PUMP = 17, K_POOL = 18, K_HORNS = 19, K_CANDLES = 20;
 
 const vec3  HC = vec3(0.0, 1.27, 0.0);       // head centre, robot frame
 const float FLOOR_Y = -1.70;
@@ -329,6 +329,10 @@ float kitReach(int id) {
   if (id == K_RUG) return 1.40;
   if (id == K_TOKEN) return 0.50;
   if (id == K_PORTAL) return 0.62;
+  if (id == K_PUMP) return 0.80;
+  if (id == K_POOL) return 2.80;
+  if (id == K_HORNS) return 1.95;
+  if (id == K_CANDLES) return 1.45;
   return 1.05;
 }
 // the cap's drooping tip: where each bend of it is, for a droop of `sway`
@@ -337,6 +341,50 @@ void capSpine(float sway, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
   b = vec3(0.04, 1.22, 0.0);
   c = b + rotZ(-0.55 - 0.5 * sway) * vec3(0.0, 0.36, 0.0);
   d = c + rotZ(-1.65 - 0.9 * sway) * vec3(0.0, 0.40, 0.0);
+}
+// a hash of a grid cell: three numbers in [0, 1)
+vec3 hash3(vec2 c) {
+  vec3 q = vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)));
+  return fract(sin(q) * 43758.5453);
+}
+// The pool's top layer of tokens: one to each cell of a grid across the
+// surface, each at its own height and tilt, all lifted by the splash ring (x.x
+// how far it has run, x.y how hard). A token stays inside its cell, so the
+// nearest one is in this cell or the eight round it: those nine are asked,
+// and in cl comes back the point in the nearest token's own frame, its face
+// to +y. (Clamping the distance at the cell's edge instead drew the edges.)
+float poolCoin(vec3 l, vec4 x, out vec3 cl) {
+  const float C = 0.25;
+  cl = vec3(1.0);
+  float slab = max(abs(l.y - 0.02) - 0.34, length(l.xz) - 1.16);
+  if (slab > 0.05) return slab;
+  vec2 id0 = floor(l.xz / C + 0.5);
+  float best = 1e5;
+  for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+    vec2 id = id0 + vec2(float(i), float(j));
+    vec3 h = hash3(id);
+    vec2 cc = id * C + (h.xy - 0.5) * 0.045;
+    float r = length(cc);
+    if (r > 1.08) continue;
+    float wave = x.y * sin(16.0 * r - 24.0 * x.x) * exp(-1.4 * r) * smoothstep(0.0, 0.06, x.x) * (1.0 - x.x);
+    vec3 o = vec3(cc.x, -0.03 + 0.045 * h.z + wave, cc.y);
+    vec3 q = rotZ(0.06 + 0.16 * h.y + 1.6 * wave) * rotY(6.2831853 * h.x) * (l - o);
+    float d = sdCylY(q, 0.094, 0.013) - 0.006;
+    if (d < best) { best = d; cl = q; }
+  }
+  return min(best, max(slab, 0.0) + 0.3);
+}
+// the candle chart: candle i's body, for a flip of p (0 a falling red
+// staircase, 1 a climbing green one), each candle a beat behind the last and
+// springing past its place before it settles
+float candleE(float i, float p) {
+  float s = clamp((p - 0.1 * i) / 0.6, 0.0, 1.0) - 1.0;
+  return 1.0 + 2.70158 * s * s * s + 1.70158 * s * s;
+}
+void candleAt(float i, float p, out float yc, out float hh) {
+  float e = candleE(i, p);
+  yc = mix(0.68 - 0.12 * i, 0.24 + 0.2 * i, e);
+  hh = mix(0.12, 0.13 + 0.03 * i, e);
 }
 vec2 sdKit(int id, vec3 l, vec4 x) {
   if (id == K_MUG) {
@@ -476,6 +524,62 @@ vec2 sdKit(int id, vec3 l, vec4 x) {
     // brand's colours (the mark itself is drawn on the faces in the shading)
     vec2 r = vec2(sdCylZ(l, 0.39, 0.05) - 0.014, 6.0);
     r = opU(r, vec2(length(vec2(length(l.xy) - 0.385, l.z)) - 0.028, 1.0));
+    return r;
+  }
+  if (id == K_PUMP) {
+    // a floor pump with a big gauge on its barrel: the handle at x.x (0 pushed
+    // all the way down, 1 drawn up); the dial, the needle (x.y) and the flare
+    // when it pegs (x.z) are drawn in the shading
+    float hy = 0.30 + 0.34 * x.x;
+    vec2 r = vec2(sdRoundBox(l - vec3(0.0, -0.645, 0.03), vec3(0.30, 0.035, 0.14), 0.03), 0.0);
+    r = opU(r, vec2(sdCylY(l - vec3(0.0, -0.20, 0.0), 0.10, 0.42) - 0.01, 1.0));
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, 0.225, 0.0), 0.105, 0.024), 2.0));
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.585, 0.0), 0.108, 0.024), 2.0));
+    r = opU(r, vec2(sdCapsule(l, vec3(0.0, 0.2, 0.0), vec3(0.0, hy, 0.0), 0.028), 2.0));
+    r = opU(r, vec2(sdCapsule(l, vec3(-0.21, hy, 0.0), vec3(0.21, hy, 0.0), 0.052), 3.0));
+    r = opU(r, vec2(length(vec3(abs(l.x) - 0.25, l.y - hy, l.z)) - 0.058, 1.0));
+    vec3 g = l - vec3(0.0, -0.16, 0.13);
+    r = opU(r, vec2(sdCylZ(g, 0.215, 0.03) - 0.01, 4.0));
+    r = opU(r, vec2(length(vec2(length(g.xy) - 0.228, g.z - 0.02)) - 0.03, 2.0));
+    return r;
+  }
+  if (id == K_POOL) {
+    // a pool of Dexvra tokens, its surface at y = 0: a chrome rim, a dark wall
+    // that runs down out of the frame with a lit band round it, a deep pile,
+    // and on top the layer of tokens the splash throws about
+    const float R = 1.25;
+    vec2 r = vec2(sdTorusY(l - vec3(0.0, 0.03, 0.0), R, 0.075), 2.0);
+    r = opU(r, vec2(max(abs(length(l.xz) - R) - 0.05, max(l.y, -l.y - 2.4)), 0.0));
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.17, 0.0), R + 0.05, 0.018), 4.0));
+    r = opU(r, vec2(sdCylY(l - vec3(0.0, -1.22, 0.0), R - 0.04, 1.18), 6.0));
+    vec3 cl;
+    r = opU(r, vec2(poolCoin(l, x, cl), 6.0));
+    return r;
+  }
+  if (id == K_HORNS) {
+    // bull horns on the helmet's upper corners, mirrored: a chrome collar at
+    // the root, then the brand's glaze (the hands' and the ears' colour)
+    // sweeping out, up and forward, lit at the tip
+    vec3 h = vec3(abs(l.x), l.y, l.z);
+    const vec3 A = vec3(0.64, 0.56, -0.06), B = vec3(1.30, 0.78, 0.06), Cc = vec3(1.52, 1.30, 0.34);
+    float horn = smin(sdRoundCone(h, A, B, 0.21, 0.135), sdRoundCone(h, B, Cc, 0.135, 0.045), 0.06);
+    vec2 r = vec2(horn, dot(h - B, normalize(Cc - B)) > 0.42 ? 4.0 : 1.0);
+    vec3 ax = normalize(B - A);
+    r = opU(r, vec2(sdCapsule(h, A + ax * 0.08, A + ax * 0.17, 0.215), 2.0));
+    return r;
+  }
+  if (id == K_CANDLES) {
+    // a candlestick chart: five candles along x on a plate; x.x flips it from
+    // a falling staircase to a climbing one (their colours are in the shading)
+    vec2 r = vec2(sdRoundBox(l - vec3(0.0, -0.045, 0.0), vec3(0.78, 0.03, 0.17), 0.02), 0.0);
+    r = opU(r, vec2(sdRoundBox(l - vec3(0.0, -0.045, 0.172), vec3(0.78, 0.01, 0.008), 0.006), 1.0));
+    for (int k = 0; k < 5; k++) {
+      float j = float(k), yc, hh;
+      candleAt(j, x.x, yc, hh);
+      vec3 c = l - vec3(-0.6 + 0.3 * j, yc, 0.0);
+      r = opU(r, vec2(sdRoundBox(c, vec3(0.085, hh, 0.085), 0.03), 4.0));
+      r = opU(r, vec2(sdCapsule(c, vec3(0.0, -hh - 0.09, 0.0), vec3(0.0, hh + 0.09, 0.0), 0.016), 4.0));
+    }
     return r;
   }
   if (id == K_PORTAL) {
@@ -669,6 +773,11 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
       albedo = bc * 0.62; F0 = bc * 0.30 + 0.06; rough = 0.08;
     } else if (part == 2) {
       albedo = vec3(0.0); F0 = vec3(0.92, 0.94, 0.97); rough = 0.04; metal = true;
+    }
+    if (id == K_HORNS && part == 1) {
+      // a band of light running up the horns, where x.x says
+      float g = abs(l.x) * 0.55 + l.y - kx.x;
+      emis += vec3(0.9, 1.0, 1.0) * 0.8 * exp(-g * g * 60.0);
     } else if (part == 3) {
       albedo = vec3(0.05, 0.055, 0.07); F0 = vec3(0.36, 0.39, 0.44); rough = 0.30; metal = true;
     } else if (part == 4) {
@@ -691,6 +800,40 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
         // the button: green, lit from inside, brighter the harder it is hit
         albedo = vec3(0.02, 0.25, 0.10); F0 = vec3(0.10); rough = 0.04;
         emis += vec3(0.15, 1.0, 0.45) * (0.7 + 2.2 * kx.x + 0.5 * kx.y) * (0.6 + 0.4 * max(dot(n, LK), 0.0));
+      } else if (id == K_PUMP) {
+        // the gauge: a dark dial, ticks, a track lit up to the needle (hot pink
+        // in its last fifth, the MAX zone), the needle, and a flare when it pegs
+        vec3 g = l - vec3(0.0, -0.16, 0.13);
+        albedo = vec3(0.004, 0.006, 0.012); F0 = vec3(0.10); rough = 0.03;
+        if (g.z > 0.02) {
+          vec2 d = g.xy;
+          float rr = length(d);
+          const float TH0 = 3.9269908, SPAN = 4.712389;   // the scale runs clockwise from lower left, three quarters of a turn
+          float v = mod(TH0 - atan(d.y, d.x), 6.2831853) / SPAN;
+          float on = step(v, 1.0), nv = kx.y;
+          vec3 HOT = vec3(1.0, 0.16, 0.42);
+          float tk = abs(fract(v * 10.0 + 0.5) - 0.5) * 0.1 * SPAN * rr;
+          float big = step(abs(fract(v * 2.0 + 0.5) - 0.5), 0.02);
+          float tick = on * smoothstep(0.007, 0.003, tk) * step(0.148 - 0.022 * big, rr) * step(rr, 0.188);
+          float band = on * step(0.158, rr) * step(rr, 0.2);
+          float lit = band * step(v, nv);
+          vec3 col = (vec3(0.22, 0.30, 0.40) + vec3(0.7, 0.8, 0.8) * step(v, nv)) * tick;
+          col += mix(mix(MINT, CYAN, v / 0.8), HOT, step(0.8, v)) * 1.7 * lit;
+          col += HOT * 0.22 * band * step(0.8, v) * (1.0 - lit);
+          float na = TH0 - SPAN * nv;
+          vec2 nd = vec2(cos(na), sin(na));
+          col += vec3(1.0) * 2.2 * smoothstep(0.012, 0.004, segD(d, -nd * 0.035, nd * 0.17));
+          col += vec3(0.85) * smoothstep(0.03, 0.022, rr);
+          col += mix(MINT, CYAN, 0.5) * kx.z * 0.7 * (1.0 - smoothstep(0.0, 0.21, rr));
+          emis += col;
+        }
+      } else if (id == K_CANDLES) {
+        // the candles: lit glass, red while they fall, green once they climb
+        float j = clamp(floor((l.x + 0.75) / 0.3), 0.0, 4.0);
+        float e = candleE(j, kx.x);
+        vec3 col = mix(vec3(1.0, 0.10, 0.18), vec3(0.16, 1.0, 0.48), smoothstep(0.35, 0.65, e));
+        albedo = col * 0.08; F0 = vec3(0.10); rough = 0.03;
+        emis += col * (0.32 + 0.45 * kx.y) * (0.45 + 0.55 * ndv) + col * 0.5 * pow(1.0 - ndv, 3.0);
       } else if (id == K_PHONE) {
         // the phone's screen: a laughing face on the brand's blue
         vec2 sv = l.xy / vec2(0.172, 0.35);
@@ -762,6 +905,32 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
           emis += vec3(0.9, 1.0, 1.0) * 0.55 * exp(-sh * sh * 70.0);
           // a thin lit ring just inside the rim
           emis += mix(MINT, CYAN, 0.5) * 0.9 * smoothstep(0.012, 0.0, abs(length(l.xy) - 0.33));
+        }
+      } else if (id == K_POOL) {
+        // the pool's tokens, the way the token in NEW LISTING is drawn: dark
+        // glass, a lit ring at the rim, and the mark lit on the face
+        vec3 cl;
+        float dc = poolCoin(l, kx, cl);
+        albedo = vec3(0.006, 0.008, 0.016); F0 = vec3(0.09); rough = 0.05;
+        if (dc < 0.012) {
+          float rr = length(cl.xz);
+          emis += mix(MINT, CYAN, 0.5) * 1.2 * smoothstep(0.011, 0.0, abs(rr - 0.084));
+          if (abs(cl.y) > 0.006 && rr < 0.076) {
+            vec2 L = vec2(24.0 + 250.0 * cl.x, 24.5 - 250.0 * cl.z * sign(cl.y));
+            float dg = sdLogoGem(L);
+            float inside = smoothstep(0.7, -0.7, dg);
+            emis += mix(MINT, CYAN, clamp((L.y - 12.0) / 25.0, 0.0, 1.0)) * 1.5 * inside + CYAN * 0.12 * exp(-max(dg, 0.0) * 0.3) * (1.0 - inside);
+          }
+        } else {
+          // the pile under the top layer: more tokens, half sunk, drawn on its
+          // surface (a second layer of geometry would double the march for a
+          // thing seen only between the tokens on top)
+          vec2 g2 = l.xz / 0.17 + 0.5;
+          vec3 h2 = hash3(floor(g2) + 37.0);
+          vec2 qq = (fract(g2) - 0.5 - (h2.xy - 0.5) * 0.2) * 0.17;
+          float rr = length(qq);
+          float dg = sdLogoGem(vec2(24.0 + 300.0 * qq.x, 24.5 - 300.0 * qq.y));
+          emis += mix(MINT, CYAN, h2.z) * (0.4 * smoothstep(0.009, 0.0, abs(rr - 0.062)) + 0.45 * smoothstep(0.7, -0.7, dg) * step(rr, 0.055)) * smoothstep(-0.12, -0.02, l.y);
         }
       } else if (id == K_RUG) {
         // the rug: bands of the brand's colours and gold, with a dark border

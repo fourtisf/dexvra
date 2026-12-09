@@ -223,6 +223,36 @@
       "animated": "animated/dexbot-newlisting.webm",
       "seconds": 3,
       "caption": "NEW LISTING"
+    },
+    {
+      "id": "pumpit",
+      "label": "Pump it",
+      "use": "Pumping the price",
+      "sticker": "stickers/dexbot-pumpit.png",
+      "image": "poses/dexbot-pumpit.webp",
+      "animated": "animated/dexbot-pumpit.webm",
+      "seconds": 2.8,
+      "caption": "PUMP IT!"
+    },
+    {
+      "id": "apein",
+      "label": "Ape in",
+      "use": "Buying in, all the way",
+      "sticker": "stickers/dexbot-apein.png",
+      "image": "poses/dexbot-apein.webp",
+      "animated": "animated/dexbot-apein.webm",
+      "seconds": 3,
+      "caption": "APE IN"
+    },
+    {
+      "id": "bullish",
+      "label": "Bullish",
+      "use": "The market is going up",
+      "sticker": "stickers/dexbot-bullish.png",
+      "image": "poses/dexbot-bullish.webp",
+      "animated": "animated/dexbot-bullish.webm",
+      "seconds": 2.8,
+      "caption": "BULLISH"
     }
   ]
 }

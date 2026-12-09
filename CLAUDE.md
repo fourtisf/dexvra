@@ -17723,10 +17723,10 @@ renderer; `scripts/mascot/render-pack.js` writes the pack.
 | `stickers/dexbot-<pose>.png` | 512px with a light outline: what Telegram takes as a static sticker |
 | `poses/dexbot-<pose>.webp` | 1024px transparent, no outline, for the site and banners |
 
-  Twenty-one poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep,
+  Twenty-four poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep,
   think, the second ten — wagmi, hodl, gg, ser, bignews, lol, wow, buythedip,
-  rugpulled, thankyou (see "buatkan versi lebih banyak lagi" below) — and
-  newlisting.
+  rugpulled, thankyou (see "buatkan versi lebih banyak lagi" below) —
+  newlisting, and pumpit, apein, bullish (see "pump it ape in and bullish").
 
 Rules that came out of looking at the renders:
 
@@ -18284,6 +18284,72 @@ seam, and star eyes on the still. Each fails a test.
 CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose newlisting
 CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose newlisting
 node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 31 tests, no browser, no network
+```
+
+##### "pump it ape in and bullish buat animasi visual premium" — twenty-four
+
+Three of the ten suggested next (the operator's pick). Each is a scene with a
+modelled prop, in the brand's colours only — the rule NEW LISTING was sent back
+over, held by a test for these three as well:
+
+| pose | caption | the scene | the words |
+| --- | --- | --- | --- |
+| pumpit | PUMP IT! | a floor pump with a big gauge; three strokes, each a step up the needle and up the chart its other hand projects; a big one pegs the needle into the MAX zone; it lets go and cheers; the valve hisses | the caption, letters swelling with each stroke |
+| apein | APE IN | hovering over a pool of Dexvra tokens in a diver's pose; a crouch, a leap, a half roll, head first in; stuck bottom-up, the thruster sputtering at the sky; bursts out, throws tokens up, rises back | the caption |
+| bullish | BULLISH | bull horns on the helmet; the candle chart beside it falls red and the sign dims; it snorts out of its ears, paws, charges, tosses the chart up green; fist pumps | a green neon sign that dims with the market and relights on the toss |
+
+- **Four props were modelled** (`dexbot.frag` `sdKit`): a floor pump with a
+  gauge (handle at `x.x`, needle `x.y`, flare `x.z`; the dial, ticks, the lit
+  track, the MAX zone and the needle are drawn in the shading), a pool of
+  tokens (`x.x`/`x.y` a splash ring), bull horns, and a 3D candle chart
+  (`x.x` flips it from a falling red staircase to a climbing green one, each
+  candle a beat behind the last with a spring).
+- ⚠️ **THE PUMP, THE POOL AND THE CHART STAND IN THE WORLD.** In the body's frame
+  a pump hops with the robot that cheers next to it, and a chart moves away from
+  the robot charging it. So the hand on the pump is posed EVERY FRAME from where
+  the handle is and how the body stands that frame (`toRobot`, the inverse of
+  the projector), and the groove is switched off while the hand holds it (a body
+  bounced after the hand was posed would let go). The test measures it on the
+  frame through the projector, which has its own idea of how a body stands.
+- ⚠️ **The pool's tokens are found among NINE cells.** The first cut clamped the
+  distance at the cell's edge instead, and the march drew the cell edges as a
+  wall of glass columns. A token stays inside its cell, so the nearest one is in
+  this cell or the eight round it. The pile under them is drawn on the surface,
+  not modelled: a second layer would double the march for a thing seen only
+  between the tokens on top.
+- **The handle's height is one fact in two places** (the scene grips it, the
+  shader models it), and a test reads it out of the shader.
+- **Tokens in the air are the Dexvra token** (`coin` mark, `m[6] = "token"`):
+  dark glass, a rim and the gem lit in the brand's colours. ⚠️ A coin mark's gold
+  is in the RENDERER, not in the mark, so no colour scan would see one; the test
+  asks every coin mark of the three to say "token". `confetti` takes
+  `o.colors` (its default party colours include gold).
+- **The fist opens the moment it lets go of the handle** and closes when it is
+  back on it, so "the fist is closed" is exactly "the hand is on the handle".
+- APE IN's roll is taken `% TAU` (LOL's rule): after the burst it has made two
+  half turns, and two turns standing in the numbers is a jump at the seam.
+- The bull horns sit on the helmet's corners and leave the antenna standing.
+
+PUMP IT! 238 KB at crf 43 (2.8 s), APE IN 235 KB at crf 49 (3.0 s), BULLISH
+234 KB at crf 43 (2.8 s); the 258 frames marched in 5.6 minutes on four
+browsers. The first ten and the second ten were not re-rendered: the shader only
+gained props. Fifteen guarantees are MUTATION-TESTED rather than argued, and each
+fails a test:
+
+- **the world:** the pump, the pool or the chart in the body's frame;
+- **the grip:** the grip taken as a robot point, `toRobot` forgetting the squash,
+  the groove bouncing the body under the held handle, the fist closed while the
+  arm swings away, the shader's handle moved off the scene's grip;
+- **the colours:** APE IN's tokens drawn as gold coins, `confetti` ignoring the
+  colours it is given, money eyes on the pump;
+- **the rest:** the horns taking the antenna away, APE IN's roll left as two
+  turns at the seam, the BULLISH sign unlit at frame 0, the horns' shine left
+  past the seam.
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose pumpit,apein,bullish
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose pumpit,apein,bullish
+node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 33 tests, no browser, no network
 ```
 
 ## Conventions

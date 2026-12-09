@@ -168,7 +168,7 @@ function confetti(t, t0, [ox, oy], n, seed, o = {}) {
     const drag = 1 - 0.3 * Math.min(x, 1.4);
     const size = (0.014 + 0.012 * rnd(i, seed + 2)) * seg(x, 0, 0.06);
     const m = ["confetti", ox + Math.cos(a) * sp * x * drag, oy - Math.sin(a) * sp * x * drag + 0.6 * x * x, size,
-      rnd(i, seed + 3) * TAU + (3 + 6 * rnd(i, seed + 4)) * x, PARTY[i % PARTY.length], 1 - seg(x, life - 0.4, life), Math.cos(x * (7 + 6 * rnd(i, seed + 5)) + i)];
+      rnd(i, seed + 3) * TAU + (3 + 6 * rnd(i, seed + 4)) * x, (o.colors || PARTY)[i % (o.colors || PARTY).length], 1 - seg(x, life - 0.4, life), Math.cos(x * (7 + 6 * rnd(i, seed + 5)) + i)];
     return i % 3 === 0 ? [...m, "back"] : m;
   });
 }
@@ -461,6 +461,78 @@ const nlBuild = (t) => key(t, [[0.9, 0], [1.33, 1, "in"], [1.37, 0, "out"]]);
 // THANK YOU: the heart held out
 const OFFER_R = ik(SR, [0.36, 0.06, 1.18], [1, -0.7, -0.1], [-0.75, 0.35, 0.55]);
 const HEART_OUT = { ...HEART, pos: [0, 0.12, 1.38], size: 0.82 };
+
+// ── the third set ──────────────────────────────────────────────────────────
+// "pump it ape in and bullish buat animasi visual premium". The colours are the
+// brand's (mint, cyan, white; red only for a falling chart), as NEW LISTING's
+// are: no gold anywhere.
+const BRAND = [C.mint, C.cyan, C.white, "#8DF7FF"];
+// A point of the world in the robot's own frame, as the robot stands in S (the
+// inverse of what projector does), so a hand can hold a thing that stays put
+// while the robot moves under it: a pump on the floor.
+const standRot = (S) => mm(rotZ(S.lean[1]), mm(rotX(S.lean[0]), rotY(S.bodyYaw)));
+const dirToRobot = (S, d) => { const R = standRot(S); return [0, 1, 2].map((i) => R[0][i] * d[0] + R[1][i] * d[1] + R[2][i] * d[2]); };
+const toRobot = (S, w) => { const b = dirToRobot(S, sub(w, S.offset)); return [b[0] / S.squash[0], b[1] / S.squash[1], b[2] / S.squash[2]]; };
+// the projector for things in the world (a pool, a pump, a chart on the floor)
+const worldAt = (P) => projector({ ...P, offset: [0, 0, 0], lean: [0, 0], bodyYaw: 0, squash: [1, 1, 1] });
+// a token in the air: the coin effect, drawn as the Dexvra token
+const asTokens = (ms) => ms.map((m) => (m[3] > 0 ? [...m, "token"] : m));
+
+// PUMP IT! — three strokes of a floor pump, then the big one: the needle pegs.
+// The pump stands in the world, so it stays planted while the robot leans into
+// it and hops; the hand holds the handle wherever the handle is.
+const PUMP = { id: "pump", frame: "world", pos: [1.3, -0.72, 0.55], size: 1.75, rot: [-0.32, 0, 0] };
+const PUMP_STROKES = [0.26, 0.68, 1.1];
+const PUMP_SLAM = 1.84;
+const pumpGrip = (h) => kitPoint(PUMP, [0, 0.30 + 0.34 * h, 0]);
+const PUMP_GRIP_UP = [0.02, 0.16, 0.02]; // the wrist above the handle it grips (world)
+// the handle: up at rest, down on each stroke (a fast push, a slower draw); drawn
+// high for the big one and slammed, left down while the robot cheers, then
+// drawn back up to the top for the next loop
+const pumpHandle = (t) => {
+  if (t < 1.56) return 1 - PUMP_STROKES.reduce((s, at) => s + key(t, [[at, 0], [at + 0.12, 0.92, "in"], [at + 0.4, 0, "out"]]), 0);
+  if (t < 2.3) return key(t, [[1.56, 1], [1.76, 1.12, "out"], [PUMP_SLAM, 0, "in"]]);
+  return key(t, [[2.3, 0], [2.7, 1, "io"]]);
+};
+// the needle: a step up with every stroke, past the end of the scale on the big
+// one (where it shivers), and back to nothing as the valve lets the air go
+const pumpNeedle = (t) => {
+  const steps = PUMP_STROKES.reduce((s, at) => s + 0.24 * key(t, [[at + 0.08, 0], [at + 0.3, 1, "back"]]), 0);
+  const peg = key(t, [[PUMP_SLAM, 0], [PUMP_SLAM + 0.16, 1, "back"]]);
+  const shiver = 0.012 * Math.sin(t * 70) * key(t, [[PUMP_SLAM + 0.12, 0], [PUMP_SLAM + 0.2, 1], [2.3, 1], [2.38, 0]]);
+  return (steps + 0.31 * peg + shiver) * (1 - key(t, [[2.36, 0], [2.68, 1, "io"]]));
+};
+const pumpCheer = (t) => key(t, [[1.92, 0], [2.02, 1, "out"], [2.22, 1], [2.32, 0, "io"]]);
+
+// APE IN — a dive, head first, into a pool of Dexvra tokens
+const POOL = { id: "pool", frame: "world", pos: [0.1, -2.15, 0.35], size: 1.25, rot: [0, 0.55, 0] };
+const DIVE_L = [[-0.64, 0.02, 0.02], [-0.5, 0.56, 0.12], [-0.12, 1.08, 0.2], norm([0.3, 0.95, 0.05])];
+const DIVE_R = mirror(DIVE_L);
+const APE_ENTRY = kitPoint(POOL, [0, 0.02, -0.28]); // where the head goes in (world), on the tilted surface
+const APE_SPLASH = 0.9, APE_OUT = 1.53;
+// the splash ring the pool carries: how far it has run, and how hard
+const poolSplash = (t) => (t >= APE_SPLASH && t < APE_SPLASH + 0.55 ? [seg(t, APE_SPLASH, APE_SPLASH + 0.55), 0.16] : t >= APE_OUT && t < APE_OUT + 0.55 ? [seg(t, APE_OUT, APE_OUT + 0.55), 0.2] : [0, 0]);
+const apeRoll = (t) => Math.PI * EASE.io(seg(t, 0.52, 0.95)) + Math.PI * EASE.out(seg(t, 1.52, 1.74));
+const apeY = (t) => {
+  if (t < 0.44) return -0.18 * key(t, [[0.26, 0], [0.44, 1, "io"]]);
+  if (t < 0.7) return mix(-0.18, 0.55, EASE.out(seg(t, 0.44, 0.7)));
+  if (t < 1.04) return mix(0.55, -1.6, EASE.in(seg(t, 0.7, 1.04)));
+  if (t < 1.5) return -1.6 + 0.04 * Math.sin(Math.PI * seg(t, 1.04, 1.5)) * Math.sin(TAU * 3 * seg(t, 1.04, 1.5));
+  if (t < 1.66) return mix(-1.6, 0.15, EASE.out(seg(t, 1.5, 1.66)));
+  if (t < 1.86) return mix(0.15, -1.35, EASE.in(seg(t, 1.66, 1.86)));
+  if (t < 2.42) return -1.35 + 0.05 * Math.sin(TAU * 2 * seg(t, 1.86, 2.42));
+  return mix(-1.35, 0, EASE.io(seg(t, 2.42, 2.92)));
+};
+const APE_THROWS = [1.98, 2.22];
+
+// BULLISH — the chart falls, the bull charges it, and tosses it up green
+const CANDLES = { id: "candles", frame: "world", pos: [2.05, -1.15, 0.05], size: 1.45, rot: [-0.4, 0, 0] };
+const HORNS = { id: "horns", frame: "head", pos: [0, 0, 0], size: 1, rot: [0, 0, 0] };
+const FLEX_R = ik(SR, [1.12, 0.5, 0.22], [1, -1, -0.2], [-0.45, 0.88, 0.12]);
+const BULL_HIT = 1.3;
+const bullChart = (t) => key(t, [[0.26, 1], [0.66, 0, "io"], [BULL_HIT, 0], [BULL_HIT + 0.3, 1, "lin"]]);
+const bullBear = (t) => key(t, [[0.3, 0], [0.5, 1, "out"], [BULL_HIT, 1], [BULL_HIT + 0.02, 0, "lin"]]);
+const BULL_SNORTS = [0.74, 0.96];
 
 const ANIMS = {
   // ── GM! — coffee first: a sip, the "ahh", and a hologram that says it ────
@@ -1706,6 +1778,230 @@ const ANIMS = {
       ];
     },
   },
+  // ── PUMP IT! — three strokes of the pump, then the big one pegs the needle ─
+  pumpit: {
+    seconds: 2.8,
+    cam: { ...CAPTION_CAM, tgtx: 0.12, tgty: 0.2, fov: 2.95 },
+    hero: { arms: [PROJECT_L, REST_R], palm: [[0.2, 0.6, 0.8], [0, 0, 1]], hand: [0, 1], eye: 1, mouth: 1, screen: 8, screenT: 0, head: [0.12, -0.02, 0.04], bodyYaw: -0.1 },
+    caption: {
+      text: "PUMP IT!", ink: INK.brand, size: 0.122, punch: [...PUMP_STROKES.map((a) => a + 0.04), PUMP_SLAM], hops: [PUMP_SLAM + 0.02], shine: PUMP_SLAM + 0.2,
+      // every letter swells with each stroke, one a moment after the last: the word is pumped up
+      letter: (i, t) => [0, 0, 1 + 0.13 * PUMP_STROKES.reduce((s, at) => s + pulse(t, at + 0.12 + 0.025 * i, 0.1), 0) + 0.2 * pulse(t, PUMP_SLAM + 0.08 + 0.025 * i, 0.12), 0],
+    },
+    // the body grooves only while its hand is off the handle: the handle stands
+    // in the world, and a body bounced under a held handle would let go of it
+    groove: { beats: 8, amp: 0.08, sway: 0.1, twist: 0.12, hold: [false, true], env: (t) => key(t, [[1.92, 0], [2.0, 1], [2.24, 1], [2.32, 0]]) },
+    act: (t, P, T, u) => {
+      const h = pumpHandle(t), needle = pumpNeedle(t), cheer = pumpCheer(t);
+      const push = PUMP_STROKES.reduce((s, at) => s + pulse(t, at + 0.1, 0.13), 0);
+      const slam = pulse(t, PUMP_SLAM + 0.02, 0.1);
+      const wind = key(t, [[1.56, 0], [1.76, 1, "out"], [PUMP_SLAM, 0, "in"]]);
+      const hop = key(t, [[1.94, 0], [2.06, 1, "out"], [2.24, 0, "in"]]);
+      const draw = key(t, [[2.3, 0], [2.5, 1, "io"], [2.7, 0, "io"]]);
+      // the beat it keeps all the way round: the free fist and the head
+      const beat = turn(u, 6, 0.1);
+      const S = {
+        offset: [P.offset[0] - 0.05 * wind, P.offset[1] - 0.09 * push - 0.13 * slam + 0.07 * wind + 0.25 * hop - 0.04 * draw, P.offset[2]],
+        lean: [P.lean[0] + 0.1 * push + 0.18 * slam - 0.1 * wind + 0.05 * draw, P.lean[1] - 0.05 * push - 0.06 * slam + 0.04 * cheer * Math.sin(TAU * 2 * u)],
+        squash: squashTo(1 - 0.08 * push - 0.14 * slam + 0.06 * wind + 0.07 * hop),
+        bodyYaw: P.bodyYaw - 0.08 * push - 0.1 * slam + 0.12 * cheer,
+      };
+      // the right hand on the handle, wherever the handle is, as this body stands
+      const grip = toRobot(S, add(pumpGrip(h), PUMP_GRIP_UP));
+      const onHandle = ik(SR, grip, [1, 0.5, -0.5], dirToRobot(S, [0.02, -1, 0.06]));
+      const armR = mixArm(onHandle, UP_R, cheer);
+      // the left hand holds up the chart it projects: it bobs with the beat, kicks
+      // up with every stroke, and is thrown up with the other one for the cheer
+      const kick = PUMP_STROKES.reduce((s, at) => s + pulse(t, at + 0.14, 0.14), 0) + pulse(t, PUMP_SLAM + 0.05, 0.16);
+      const armL = mixArm(nudge(PROJECT_L, [0, 0.02 * beat + 0.03 * kick, 0], [0, 0.05 * beat + 0.08 * kick, 0]), mirror(UP_R), cheer);
+      const effort = t < 1.9 && (push > 0.25 || slam > 0.2 || wind > 0.3);
+      const peg = t >= 1.9 && t < 2.34;
+      return {
+        ...S,
+        kit: [{ ...PUMP, x: [h, needle, 0.9 * pulse(t, PUMP_SLAM + 0.16, 0.2) + 0.5 * key(t, [[1.95, 0], [2.0, 1], [2.28, 1], [2.36, 0]]) * (0.6 + 0.4 * Math.sin(t * 40))] }],
+        arms: [armL, armR],
+        hand: [0, cheer > 0 ? 0 : 1], // the fist opens the moment it lets go, and closes again on the handle
+        head: [P.head[0] + 0.18 * push + 0.2 * wind - 0.1 * cheer, P.head[1] + 0.04 * beat + 0.12 * push - 0.18 * cheer, P.head[2] - 0.06 * push],
+        gaze: [0.03 * (push + wind), 0.03 * (push + wind)],
+        eye: effort ? 11 : peg ? 13 : 1,
+        eyeScale: (1 - 0.55 * Math.max(...PUMP_STROKES.map((a) => pulse(t, a - 0.02, 0.04)), pulse(t, 1.6, 0.04), pulse(t, 1.9, 0.04), pulse(t, 2.34, 0.04))) * (1 + 0.28 * pulse(t, 1.98, 0.12)),
+        mouth: effort ? 2 : 1,
+        screenT: needle,
+        glow: P.glow * (1 + 0.35 * pulse(t, PUMP_SLAM + 0.1, 0.25)),
+        ant: [spring(t, PUMP_SLAM, 0.55, 3.4, 0.8) + PUMP_STROKES.reduce((s, at) => s + spring(t, at + 0.12, 0.25, 3.6, 0.5), 0) + 0.08 * beat, spring(t, PUMP_SLAM, -0.3, 3.4, 0.8)],
+        cam: { ...P.cam, tgtx: P.cam.tgtx + shake(t, PUMP_SLAM + 0.04, 0.12, 0.03)[0], tgty: P.cam.tgty + shake(t, PUMP_SLAM + 0.04, 0.12, 0.03)[1] },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const W = worldAt(P);
+      const g = W(kitPoint(P.kit[0], [0, -0.16, 0.18]));
+      const foot = W(kitPoint(P.kit[0], [0, -0.66, 0.1]));
+      const n = pumpNeedle(t);
+      // the hologram climbs a step with every stroke; when the valve lets go it flickers shut and opens on a new chart
+      const reset = key(t, [[2.36, 0], [2.5, 1, "io"], [2.66, 0, "io"]]);
+      const palm = at(handOf(P.arms[0], 0.3));
+      const steps = PUMP_STROKES.reduce((s, a) => s + key(t, [[a + 0.1, 0], [a + 0.3, 1, "out"]]), 0) + key(t, [[PUMP_SLAM + 0.05, 0], [PUMP_SLAM + 0.3, 1, "out"]]);
+      const drawn = t < 2.5 ? 0.12 + 0.22 * steps : 0.12;
+      const k = seg(t, PUMP_SLAM + 0.1, PUMP_SLAM + 0.55);
+      return [
+        ["holo", 0.165, 0.2, 0.27, 0.2, 1 - 0.92 * reset, { chart: "up", drawn: Math.min(1, drawn), label: n > 0.9 ? "+1000%" : n > 0.6 ? "+420%" : n > 0.4 ? "+69%" : n > 0.15 ? "+12%" : "", labelAt: 0, from: [palm[0], palm[1] - 0.02], flicker: 0.6 * pulse(t, 2.4, 0.04) }],
+        // a breath of air out of the foot with every stroke, and the valve's hiss at the end
+        ...PUMP_STROKES.flatMap((a, i) => [puff(t, a + 0.1, foot, [-0.07, -0.02], 0.045, 0.45, C.white), puff(t, a + 0.1, foot, [0.07, -0.02], 0.045, 0.45, C.white)]),
+        puff(t, PUMP_SLAM + 0.02, foot, [-0.1, -0.03], 0.06, 0.5, C.white), puff(t, PUMP_SLAM + 0.02, foot, [0.1, -0.03], 0.06, 0.5, C.white),
+        ...steam(u, [g[0] + 0.05, g[1] - 0.06], 3, { rate: 2, rise: 0.1, size: 0.05, alpha: key(t, [[2.36, 0], [2.42, 1], [2.62, 1], [2.72, 0]]) }),
+        // the needle's steps, and the peg
+        ...PUMP_STROKES.flatMap((a, i) => glints(t, a + 0.18, g, 4, 11 + i, { dist: 0.09, size: 0.016, colors: BRAND })),
+        ring(t, PUMP_SLAM + 0.08, g, 0.1, 0.4, C.cyan, 1, false),
+        ring(t, PUMP_SLAM + 0.16, g, 0.15, 0.45, C.mint, 1, false),
+        ["burst", g[0], g[1], k > 0 && k < 1 ? 0.06 + 0.1 * EASE.out(k) : 0, 14, 0.55, C.mint, 1 - k, 0.15, 0.008],
+        ...glints(t, PUMP_SLAM + 0.1, g, 9, 23, { dist: 0.18, size: 0.024, colors: BRAND }),
+        ...confetti(t, PUMP_SLAM + 0.12, [0.5, 0.06], 16, 31, { from: 1.05, fan: 0.9, speed: 0.4, life: 0.8, colors: BRAND }),
+        ["spark", g[0] + 0.05, g[1] - 0.06, 0.06 * pulse(t, PUMP_SLAM + 0.2, 0.16), 0.3, "#EFFFFB", "#22D3EE"],
+        ["twinkle", g[0] - 0.07, g[1] - 0.04, 0.018 * bump(u, 0.05, 0.07), 0.2, C.white, 1],
+      ];
+    },
+  },
+
+  // ── APE IN — a dive, head first, into a pool of Dexvra tokens ────────────
+  apein: {
+    seconds: 3.0,
+    cam: { ...CAPTION_CAM, tgtx: 0.05, tgty: -0.45, fov: 3.2 },
+    hero: { arms: [DIVE_L, DIVE_R], hand: [0, 0], eye: 13, mouth: 1, screen: 0, head: [0, 0.14, 0], bodyYaw: 0, beam: [1.1, 0.5] },
+    caption: { text: "APE IN", ink: INK.brand, size: 0.115, punch: [APE_SPLASH, APE_OUT], hops: [APE_OUT + 0.02], shine: APE_OUT + 0.18 },
+    groove: { beats: 6, amp: 0.07, sway: 0.1, twist: 0.12, env: (t) => key(t, [[0.2, 1], [0.28, 0], [1.9, 0], [2.0, 0.6], [2.36, 0.6], [2.5, 1]]) },
+    act: (t, P, T, u) => {
+      const crouch = key(t, [[0.26, 0], [0.44, 1, "io"], [0.5, 0, "out"]]);
+      const stretch = pulse(t, 0.6, 0.12);
+      const stuck = t >= 1.04 && t < 1.5 ? Math.sin(Math.PI * seg(t, 1.04, 1.5)) : 0;
+      const wiggle = 0.16 * stuck * Math.sin(TAU * 4 * seg(t, 1.04, 1.5));
+      const roll = (apeRoll(t) + wiggle) % TAU;
+      const throwK = APE_THROWS.reduce((s, a) => s + key(t, [[a - 0.14, 0], [a, 1, "out"], [a + 0.12, 0, "io"]]), 0);
+      const inPool = t >= 1.86 && t < 2.42;
+      // arms: overhead for the dive (and so pointing down into the pool when upside down);
+      // swung back for the crouch; flung up out of the pool; scooping and throwing in it
+      const burst = key(t, [[1.5, 0], [1.6, 1, "out"], [1.86, 1], [1.96, 0, "io"]]);
+      const rise = EASE.io(seg(t, 2.42, 2.9));
+      let armL = mixArm(DIVE_L, mirror(DOWN_R), crouch), armR = mixArm(DIVE_R, DOWN_R, crouch);
+      if (t >= 1.5 && t < 2.42) {
+        const lowL = mirror(REST_R), lowR = REST_R;
+        armL = mixArm(mixArm(lowL, mirror(UP_R), throwK), mirror(UP_R), burst);
+        armR = mixArm(mixArm(lowR, UP_R, throwK), UP_R, burst);
+      } else if (t >= 2.42) {
+        armL = mixArm(mirror(UP_R), DIVE_L, rise);
+        armR = mixArm(UP_R, DIVE_R, rise);
+      }
+      const ox = 0.08 * EASE.io(seg(t, 0.44, 0.9)) * (1 - EASE.io(seg(t, 2.42, 2.9)));
+      const splash = poolSplash(t);
+      return {
+        kit: [{ ...POOL, x: splash }],
+        arms: [armL, armR],
+        hand: [0, 0],
+        head: [P.head[0], P.head[1] - 0.1 * crouch - 0.2 * burst + 0.08 * throwK, P.head[2] + 0.06 * Math.sin(TAU * 2 * seg(t, 1.86, 2.42)) * (inPool ? 1 : 0)],
+        lean: [P.lean[0] + 0.12 * crouch, roll],
+        offset: [ox, apeY(t) + 0.08 * throwK * (inPool ? 1 : 0), P.offset[2]],
+        squash: squashTo(1 - 0.15 * crouch + 0.12 * stretch - 0.1 * pulse(t, 1.87, 0.07) + 0.08 * pulse(t, 1.6, 0.1)),
+        eye: t >= 0.26 && t < 0.46 ? 11 : inPool ? (throwK > 0.4 ? 13 : 1) : 13,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.26, 0.04), pulse(t, 0.46, 0.04), pulse(t, 2.42, 0.04))) * (1 + 0.25 * pulse(t, 1.62, 0.12) + 0.1 * throwK),
+        mouth: t >= 0.26 && t < 0.46 ? 2 : 1,
+        // stuck bottom-up, the thruster sputters at the sky
+        beam: [P.beam[0] * (1 + 0.8 * stuck * (0.5 + 0.5 * Math.sin(t * 46))) * (1 + 0.6 * stretch), P.beam[1] * (1 + 0.5 * stuck)],
+        ant: [spring(t, 0.5, 0.5, 3, 0.8) + spring(t, 1.87, 0.4, 3.4, 0.7) + 0.2 * stuck * Math.sin(t * 22), spring(t, 1.6, -0.3, 3, 0.7)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const W = worldAt(P);
+      const e = W(APE_ENTRY);
+      const hands = [at(handOf(P.arms[0], 0.25)), at(handOf(P.arms[1], 0.25))];
+      const k = seg(t, APE_OUT, APE_OUT + 0.45);
+      return [
+        // the splash going in, the bubbling while it is stuck, the fountain coming out
+        ...asTokens(coins(t, APE_SPLASH, [e[0], e[1] - 0.02], 12, 51, { life: 1.1, from: 0.12, fan: 0.76, speed: 0.95, ground: 1.25, size: 0.03 })),
+        ring(t, APE_SPLASH, e, 0.24, 0.55, C.cyan, 0.3, true),
+        ...asTokens(coins(t, 1.14, e, 2, 55, { life: 0.5, from: 0.35, fan: 0.3, speed: 0.5, ground: 1.25, size: 0.022 })),
+        ...asTokens(coins(t, 1.32, e, 2, 57, { life: 0.5, from: 0.35, fan: 0.3, speed: 0.5, ground: 1.25, size: 0.022 })),
+        ...asTokens(coins(t, APE_OUT, [e[0], e[1] - 0.03], 16, 61, { life: 1.15, from: 0.1, fan: 0.8, speed: 1.1, ground: 1.25, size: 0.032 })),
+        ring(t, APE_OUT, e, 0.3, 0.6, C.mint, 0.3, true),
+        ["burst", e[0], e[1] - 0.05, k > 0 && k < 1 ? 0.07 + 0.16 * EASE.out(k) : 0, 14, 0.45, C.mint, 1 - k, 0.2, 0.009, "back"],
+        ...glints(t, APE_OUT + 0.05, [e[0], e[1] - 0.1], 9, 63, { dist: 0.24, size: 0.024, colors: BRAND }),
+        // tokens thrown up from its hands in the pool
+        ...APE_THROWS.flatMap((a, i) => asTokens(coins(t, a, hands[i % 2], 6, 71 + i, { life: 0.72, from: 0.25, fan: 0.5, speed: 0.75, ground: 1.25, size: 0.026 }))),
+        // and dripping off it as it rises out
+        ...asTokens(coins(t, 2.5, at([0.3, -0.8, 0.5]), 3, 81, { life: 0.45, from: 1.2, fan: 0.6, speed: 0.2, ground: 1.25, size: 0.02 })),
+        ["twinkle", 0.16, 0.3, 0.022 * bump(u, 0.12, 0.09), 0.3, C.white, 1],
+        ["twinkle", 0.86, 0.22, 0.02 * bump(u, 0.62, 0.09), 0.9, C.cyan, 1],
+      ];
+    },
+  },
+
+  // ── BULLISH — the chart falls, the bull charges it and tosses it up green ─
+  bullish: {
+    seconds: 2.8,
+    cam: { ...CAPTION_CAM, tgtx: 0.62, tgty: 0.16, fov: 3.15 },
+    hero: { kit: [{ ...HORNS, x: [-1] }], arms: [mirror(FLEX_R), FLEX_R], palm: [[0.4, 0.6, 0.6], [-0.4, 0.6, 0.6]], hand: [1, 1], eye: 1, mouth: 1, screen: 2, head: [0.14, -0.04, 0.03], bodyYaw: 0.1 },
+    caption: { text: "BULLISH", mark: "neon" },
+    groove: { beats: 6, amp: 0.07, sway: 0.1, twist: 0.12, env: (t) => key(t, [[0.22, 1], [0.32, 0.3], [1.9, 0.3], [2.05, 1]]) },
+    act: (t, P, T, u) => {
+      const p = bullChart(t), bear = bullBear(t);
+      const watch = key(t, [[0.26, 0], [0.44, 1, "io"], [1.12, 1], [1.2, 0, "io"]]);
+      const angry = t >= 0.62 && t < BULL_HIT;
+      const paw = BULL_SNORTS.reduce((s, a) => s + pulse(t, a + 0.08, 0.1), 0);
+      const lower = key(t, [[0.66, 0], [0.9, 1, "io"], [BULL_HIT, 1], [BULL_HIT + 0.1, 0, "out"]]);
+      const charge = key(t, [[1.12, 0], [BULL_HIT, 1, "in"], [BULL_HIT + 0.22, 0.45, "out"], [1.9, 0, "io"]]) * 0.7;
+      const toss = key(t, [[BULL_HIT - 0.02, 0], [BULL_HIT + 0.12, 1, "out"], [1.5, 1], [1.72, 0, "io"]]);
+      const hop = key(t, [[1.5, 0], [1.64, 1, "out"], [1.8, 0, "in"]]);
+      const flex = key(t, [[0.26, 1], [0.42, 0, "io"], [BULL_HIT + 0.1, 0], [1.48, 1, "back"]]);
+      // the celebration: fist pumps on the beat, one arm then the other
+      const party = key(t, [[1.85, 0], [2.0, 1], [2.55, 1], [2.72, 0]]);
+      const pumpL = party * Math.max(0, turn(u, 6, 0.1)), pumpR = party * Math.max(0, turn(u, 6, 0.6));
+      const down = mixArm(REST_R, DOWN_R, lower);
+      const armR = nudge(mixArm(down, FLEX_R, flex), [0, 0.05 * pumpR, 0], [0.05 * pumpR, 0.22 * pumpR, 0]);
+      const armL = nudge(mixArm(mirror(down), mirror(FLEX_R), flex), [0, 0.05 * pumpL, 0], [-0.05 * pumpL, 0.22 * pumpL, 0]);
+      return {
+        kit: [{ ...HORNS, x: [t > 1.42 && t < 1.86 ? -1 + 3.4 * seg(t, 1.42, 1.86) : -1] }, { ...CANDLES, x: [p, 0.9 * pulse(t, BULL_HIT + 0.12, 0.25) + 0.3 * party * Math.max(0, turn(u, 6, 0.1))] }],
+        arms: [armL, armR],
+        hand: [1, 1],
+        head: [P.head[0] + 0.3 * watch + 0.15 * lower, P.head[1] + 0.08 * watch * (1 - lower) + 0.42 * lower - 0.45 * toss + 0.05 * turn(u, 6, 0.2) * party, P.head[2] - 0.08 * lower],
+        gaze: [0.04 * watch, 0.04 * lower],
+        bodyYaw: P.bodyYaw + 0.25 * watch + 0.12 * lower,
+        lean: [P.lean[0] + 0.24 * charge * (1 - toss) - 0.12 * toss - 0.08 * paw, P.lean[1] - 0.06 * lower],
+        offset: [P.offset[0] + 0.55 * charge - 0.1 * paw * (1 - charge), P.offset[1] - 0.22 * lower * (1 - toss) + 0.34 * hop, P.offset[2]],
+        squash: squashTo(1 - 0.08 * paw - 0.1 * pulse(t, BULL_HIT, 0.07) + 0.08 * pulse(t, BULL_HIT + 0.12, 0.1) + 0.06 * hop),
+        eye: angry ? 6 : t >= 0.3 && t < 0.62 ? 8 : t >= BULL_HIT && t < 2.0 ? 13 : 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.3, 0.04), pulse(t, 0.62, 0.04), pulse(t, BULL_HIT, 0.04), pulse(t, 2.0, 0.04))) * (1 + 0.25 * pulse(t, BULL_HIT + 0.14, 0.12)),
+        mouth: angry ? 2 : t >= 0.3 && t < 0.62 ? 4 : 1,
+        screen: t >= 0.3 && t < BULL_HIT ? 6 : 2,
+        glow: P.glow * (1 - 0.25 * bear + 0.35 * pulse(t, BULL_HIT + 0.1, 0.25)),
+        beam: [P.beam[0] * (1 + 1.2 * paw + 0.8 * pulse(t, 1.2, 0.12)), P.beam[1] * (1 + 0.6 * paw)],
+        ant: [spring(t, BULL_HIT, 0.6, 3.4, 0.8) + 0.25 * paw + 0.08 * turn(u, 6, 0.4) * party, spring(t, BULL_HIT, -0.3, 3.4, 0.8)],
+        cam: { ...P.cam, tgtx: P.cam.tgtx + shake(t, BULL_HIT + 0.02, 0.14, 0.035)[0], tgty: P.cam.tgty + shake(t, BULL_HIT + 0.02, 0.14, 0.035)[1] },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const W = worldAt(P);
+      const top = (i) => W(kitPoint(CANDLES, [-0.6 + 0.3 * i, 0.24 + 0.2 * i + 0.25, 0]));
+      const base = W(kitPoint(CANDLES, [-0.45, 0.1, 0.1]));
+      const ears = [at([-1.15, 0.0, 0.1], "head"), at([1.15, 0.0, 0.1], "head")];
+      const tips = [at([-1.52, 1.3, 0.34], "head"), at([1.52, 1.3, 0.34], "head")];
+      const bear = bullBear(t);
+      const relit = t >= BULL_HIT && t < BULL_HIT + 0.16 ? (Math.floor((t - BULL_HIT) * 50) % 2 ? 1 : 0.3) : 1 - 0.7 * bear;
+      const k = seg(t, BULL_HIT + 0.04, BULL_HIT + 0.5);
+      return [
+        ["neon", 0.5, 0.885, 0.085, "BULLISH", relit, ["#E2FFF0", "#22E58A"]],
+        // a snort out of each ear, twice
+        ...BULL_SNORTS.flatMap((a) => [puff(t, a, ears[0], [-0.07, -0.04], 0.04, 0.5, "#E8F4FF"), puff(t, a, ears[1], [0.07, -0.04], 0.04, 0.5, "#E8F4FF")]),
+        // the toss: a burst under the chart, rings, glints off the new highs
+        ["burst", base[0], base[1], k > 0 && k < 1 ? 0.08 + 0.15 * EASE.out(k) : 0, 14, 0.45, "#22E58A", 1 - k, 0.1, 0.009],
+        ring(t, BULL_HIT + 0.02, base, 0.22, 0.5, "#22E58A", 0.4, true),
+        ring(t, BULL_HIT + 0.1, base, 0.32, 0.55, C.mint, 0.4, true),
+        ...[0, 1, 2, 3, 4].flatMap((i) => glints(t, BULL_HIT + 0.2 + 0.06 * i, top(i), 3, 91 + i, { dist: 0.07, size: 0.016, colors: [C.white, "#22E58A", C.mint] })),
+        ...confetti(t, BULL_HIT + 0.2, [0.5, 0.06], 16, 41, { from: 1.05, fan: 0.9, speed: 0.4, life: 0.85, colors: [C.mint, C.cyan, C.white, "#22E58A"] }),
+        ["spark", top(4)[0] + 0.03, top(4)[1] - 0.04, 0.05 * pulse(t, BULL_HIT + 0.5, 0.16), 0.3, "#EFFFFB", "#22E58A"],
+        // the tips of the horns catch the light now and then
+        ["twinkle", tips[0][0], tips[0][1], 0.02 * bump(u, 0.04, 0.07), 0.2, C.white, 1],
+        ["twinkle", tips[1][0], tips[1][1], 0.022 * bump(u, 0.64, 0.07), 0.6, C.white, 1],
+      ];
+    },
+  },
 };
 
 /** How long one loop of `name` lasts, in seconds. */
@@ -1774,4 +2070,4 @@ function frameAt(name, u) {
   return P;
 }
 
-module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, PHONE_L, MEGA_MOUTHPIECE: [0, 0, -0.36], MOUTH, COIN_GRIP };
+module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, PHONE_L, MEGA_MOUTHPIECE: [0, 0, -0.36], MOUTH, COIN_GRIP, PUMP_GRIP_UP };

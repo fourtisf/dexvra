@@ -17,7 +17,7 @@ const DIR = join(ROOT, "public", "brand", "mascot");
 const require = createRequire(import.meta.url);
 // Loading the table must not need a browser: this suite runs where none is installed.
 const { POSES, BASE, CAMS, KIT, kitUniforms, stickerPoses } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
-const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, MEGA_MOUTHPIECE, MOUTH, COIN_GRIP } = require(join(ROOT, "scripts", "mascot", "motion.js"));
+const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, MEGA_MOUTHPIECE, MOUTH, COIN_GRIP, PUMP_GRIP_UP } = require(join(ROOT, "scripts", "mascot", "motion.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
 const png = (file: string) => {
@@ -468,16 +468,16 @@ test("a sticker says its words once", () => {
 // gambar kuningnya": NEW LISTING is in the brand's colours. The token is the
 // Dexvra token (not the gold coin), the words are the font with no gold behind
 // them, and no mark, ink or eye in the scene is yellow or gold.
+const yellow = (h: string) => {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+  if (mx - mn < 0.25) return false; // greys and whites are no colour at all
+  const hue = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60;
+  const H = (hue + 360) % 360;
+  return H >= 30 && H <= 70;
+};
+const hexes = (v: unknown): string[] => (typeof v === "string" ? (/^#[0-9a-f]{6}$/i.test(v) ? [v] : []) : Array.isArray(v) ? v.flatMap(hexes) : v && typeof v === "object" ? Object.values(v).flatMap(hexes) : []);
 test("NEW LISTING is in the brand's colours: the Dexvra token, and nothing gold", () => {
-  const yellow = (h: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (mx - mn < 0.25) return false; // greys and whites are no colour at all
-    const hue = mx === r ? ((g - b) / (mx - mn)) * 60 : mx === g ? (2 + (b - r) / (mx - mn)) * 60 : (4 + (r - g) / (mx - mn)) * 60;
-    const H = (hue + 360) % 360;
-    return H >= 30 && H <= 70;
-  };
-  const hexes = (v: unknown): string[] => (typeof v === "string" ? (/^#[0-9a-f]{6}$/i.test(v) ? [v] : []) : Array.isArray(v) ? v.flatMap(hexes) : v && typeof v === "object" ? Object.values(v).flatMap(hexes) : []);
   let sawToken = 0;
   for (const P of frames("newlisting")) {
     for (const m of P.marks as unknown[][]) if ((m[3] as number) > 0) for (const h of hexes(m)) assert.ok(!yellow(h), `NEW LISTING draws a ${m[0]} in ${h}, which is gold`);
@@ -489,6 +489,63 @@ test("NEW LISTING is in the brand's colours: the Dexvra token, and nothing gold"
   assert.ok(!ANIMS.newlisting.caption.mark && !hexes(ANIMS.newlisting.caption.ink).some(yellow), "NEW LISTING's words are not the plain font in the brand's colours");
   assert.ok(!hexes(ANIMS.newlisting.caption.ink).includes("#FFB020"));
   assert.notEqual(POSES.newlisting.eye, 4, "the still has gold star eyes");
+});
+
+// The third set ("pump it ape in and bullish buat animasi visual premium") is
+// held to the rule NEW LISTING was sent back over: the brand's colours, and
+// nothing gold — no gold mark, no gold star or money eyes, no gold coin or
+// trophy, and every token thrown about is drawn as the Dexvra token (a coin
+// mark is drawn gold unless it says otherwise, and that colour is in the
+// renderer, not in the mark, so no colour scan would see it).
+test("PUMP IT!, APE IN and BULLISH are in the brand's colours too: nothing gold", () => {
+  for (const id of ["pumpit", "apein", "bullish"]) {
+    let tokens = 0;
+    for (const P of frames(id)) {
+      for (const m of P.marks as unknown[][]) {
+        if (!((m[3] as number) > 0)) continue;
+        for (const h of hexes(m)) assert.ok(!yellow(h), `${id} draws a ${m[0]} in ${h}, which is gold`);
+        if (m[0] === "coin") { assert.equal(m[6], "token", `${id} throws a gold coin, not the Dexvra token`); tokens++; }
+      }
+      assert.ok(![4, 10].includes(P.eye), `${id}'s eyes are gold (${P.eye})`);
+      for (const k of P.kit as { id: string }[]) assert.ok(!["coin", "trophy"].includes(k.id), `${id} holds a gold ${k.id}`);
+    }
+    if (id === "apein") assert.ok(tokens > 100, "APE IN throws no tokens about — this test is looking at nothing");
+    const c = ANIMS[id].caption;
+    assert.ok(!hexes(c.ink || []).some(yellow), `${id}'s words are gold`);
+    assert.ok(![4, 10].includes(POSES[id].eye), `${id}'s still has gold eyes`);
+  }
+});
+
+// PUMP IT!'s pump stands in the WORLD, and so do APE IN's pool and BULLISH's
+// chart: they stay planted while the robot leans into them, dives and charges
+// (a pump in the body's frame hops with the robot). So the hand on the pump is
+// posed every frame from where the handle is AND how the body stands — posed
+// in the body's frame, it would let go of a planted handle whenever the body
+// moved. Measured on the frame, through the projector, which has its own idea
+// of how a body stands: the conversion the scene uses is the thing under test.
+test("the pump, the pool and the chart stay planted, and the hand on the pump never lets go", () => {
+  for (const [id, prop] of [["pumpit", "pump"], ["apein", "pool"], ["bullish", "candles"]]) {
+    const at0 = frames(id).map((P) => P.kit.find((k: { id: string }) => k.id === prop));
+    assert.ok(at0.every((k) => k && k.frame === "world"), `${id}'s ${prop} is not in the world`);
+    assert.ok(at0.every((k) => JSON.stringify(k.pos) === JSON.stringify(at0[0].pos) && JSON.stringify(k.rot) === JSON.stringify(at0[0].rot)), `${id}'s ${prop} moves`);
+  }
+  // the handle's height is one fact in two places: the scene's grip and the shader's model
+  const frag = readFileSync(join(ROOT, "scripts", "mascot", "dexbot.frag"), "utf8");
+  assert.match(frag, /float hy = 0\.30 \+ 0\.34 \* x\.x;/, "the shader's pump handle is not where the scene grips it");
+  let held = 0;
+  for (const P of frames("pumpit")) {
+    if (P.hand[1] !== 1) continue; // let go for the cheer
+    held++;
+    const pump = P.kit[0];
+    const grip = kitPoint(pump, [0, 0.30 + 0.34 * pump.x[0], 0]).map((v: number, i: number) => v + PUMP_GRIP_UP[i]);
+    const world = projector({ ...P, offset: [0, 0, 0], lean: [0, 0], bodyYaw: 0, squash: [1, 1, 1] })(grip);
+    const wrist = projector(P)(P.arms[1][2]);
+    const d = Math.hypot(world[0] - wrist[0], world[1] - wrist[1]);
+    assert.ok(d < 1e-6, `PUMP IT!: the wrist is ${(d * 512).toFixed(1)} px off the handle it holds`);
+  }
+  assert.ok(held > 60, "the handle is never held — this test is looking at nothing");
+  // bull horns sit on the helmet's corners: the antenna stays
+  assert.equal(kitUniforms([{ id: "horns", frame: "head", pos: [0, 0, 0] }]).antOn, 1, "the horns took the antenna away");
 });
 
 // A sticker panel shows the FIRST frame before it plays anything, and a chat
