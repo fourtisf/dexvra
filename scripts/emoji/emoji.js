@@ -915,6 +915,20 @@ const RANKS = Array.from({ length: 20 }, (_, i) => rank(i + 1));
 const { MORE, BADGES } = require("./more");
 const { SET3 } = require("./set3");
 const { FACE_LIST } = require("./face");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST];
+const { SET4 } = require("./set4");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4];
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, FACES: FACE_LIST, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+// Characters the bot prints that the pack covers with an emoji uploaded under
+// ANOTHER character — the same thing, drawn once. bot/test/emojiPackCoverage
+// holds every emoji in the public templates to the pack or to this list, so a
+// new one in a template is a decision, not a gap.
+const ALIASES = {
+  "🔎": "search",     // the listing form's lookup
+  "🐦": "x",          // the review card's X row
+  "👜": "wallet",     // the pay card
+  "🟡": "chain-bsc",  // BNB Chain's default board logo
+  "▰": "bar-on",      // the raid card's bar (▰ ▱ are not emoji, so these are uploaded under 🟩 ⬜)
+  "▱": "bar-off",
+};
+
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, FACES: FACE_LIST, ALIASES, CHAIN_IDS: CHAINS.map((c) => c[0]) };

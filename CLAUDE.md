@@ -18389,7 +18389,7 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --encode-only --frames /tm
 
 Asked with a screenshot of another project's Telegram emoji set: numbers on
 dark glass tiles, icons, chain logos, all animated. Dexvra now has its own:
-`public/brand/emoji/`, 165 Telegram **video emoji** (custom emoji, the kind a
+`public/brand/emoji/`, 178 Telegram **video emoji** (custom emoji, the kind a
 premium account puts inline in a message), rendered from one table. The first
 set of 96:
 
@@ -18454,6 +18454,39 @@ still lacked:
     every face came out as an empty tile. The frames go through an awaited
     `loadImage`.
 
+And the fourth set ("anda cek emoji premium apa saja yang kita pake dan anda
+tambahkan agar paham", `scripts/emoji/set4.js`), found by AUDITING what the bot
+prints: every emoji in the public templates (channel posts, the buy alert, the
+raid card, the pay and review cards, the board) against the pack. Thirteen had
+no counterpart and were drawn: 🖼️ ⌛ 📣 🗑️ 📝 📂 🧪 ➕ 🛑 ⏸️ 👆 ▶️ and 🌩️, the
+trending board's "just entered" mark. Four were already in the pack under
+another character and are ALIASES in `emoji.js` (🔎 → search, 🐦 → X, 👜 →
+wallet, 🟡 → the BNB Chain mark; ▰ ▱ → the bar's segments).
+
+- **`bot/test/emojiPackCoverage.test.js` keeps it that way**, in the bot suite
+  (which CI runs): every emoji a public template prints, every built-in premium
+  emoji the bot ships (the board's ten ranks and seven chains in
+  `premiumEmoji.js`, the icons `templates.js` marks with `em(char, E.key)`, the
+  board's title, "just entered" and fallback marks) must be in the pack by
+  character or by alias. A new emoji in a template is then a decision, not a
+  gap found in a screenshot. It reads the MANIFEST; the web suite holds the
+  manifest to the table, so between them a character changed in the table
+  without a render fails one or the other.
+- ⚠️ **Most of the bot's BUILT-IN premium emoji are still another project's
+  pack** (fourtis): the board's rank and chain ids, and the eighteen ids
+  `templates.js` puts on the post icons. `npm run emoji:usage` prints which
+  Dexvra emoji replaces each one, and where every pack emoji goes in the bot
+  (the operator swaps them in from @dexvraadminbot). Replacing the built-in ids
+  in code needs the Dexvra pack's ids, which exist only once it is published.
+- ⚠️ **Several emoji share an upload character** (🔥 is the fire icon and the
+  HOT badge, 💎 the Dexvra gem and the Diamond tier). The usage map takes the
+  FIRST as the icon the character stands for; a map that took the last told the
+  operator to put the HOT badge on the board's title.
+- **A quarter turn is not seamless when the gradient turns with it**, for the
+  third time (the swap arrows, the hourglass, now the plus), and a wave of 1.5
+  cycles a loop is not periodic (the broadcast horn). The frame test caught
+  both.
+
 - **The tile is the brand mark's own badge** (`src/components/Logo.tsx`: the
   dark rounded square with the mint→cyan rim), made into glass: lit from inside
   in the glyph's colour, a gloss on the top half, a light that runs round the
@@ -18500,6 +18533,8 @@ FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render                                
 npm run emoji:render -- --look /tmp/emoji-look.png --at 0,0.34                     # no encode: a sheet at those loop positions, to LOOK
 FFMPEG_PATH=/usr/bin/ffmpeg npm run emoji:render -- --only fire,n1                 # some of it (the manifest is written only by a full run)
 node --test --experimental-strip-types src/lib/emojiPack.test.ts                    # 15 tests
+cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js                  # 3 tests: the pack covers what the bot prints
+npm run emoji:usage                                                                 # where each emoji goes in the bot
 ```
 
 Ten guarantees are MUTATION-TESTED rather than argued. Each mutant fails
@@ -18520,6 +18555,11 @@ Six more for the second set, each failing between one and two tests: the
 second set slotted in before the chains (every number after it shifts), the
 bronze medal in gold, a badge dropped, the 🔹 bullet uploaded under another
 emoji, the heart no longer beating, and an invisible glyph's glow drawn.
+
+Five more for the fourth set: the board's "just entered" mark uploaded under
+another character, an alias dropped, an alias pointing at nothing, the
+broadcast horn's waves off their period, the plus turning a quarter, and the
+fourth set slotted in before the faces — each failing one or two tests.
 
 Eight more for the third set, each failing between one and two tests: the Gold
 badge uploaded under another character, the bar drawn on a tile, the filled

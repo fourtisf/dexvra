@@ -1495,6 +1495,123 @@
       "emoji": "😵",
       "use": "Dexbot: rekt, knocked out",
       "file": "face-rekt.webm"
+    },
+    {
+      "n": 166,
+      "id": "picture",
+      "group": "icon",
+      "label": "Picture",
+      "emoji": "🖼️",
+      "use": "a logo, an image (the review card)",
+      "file": "picture.webm"
+    },
+    {
+      "n": 167,
+      "id": "timesup",
+      "group": "icon",
+      "label": "Time's up",
+      "emoji": "⌛",
+      "use": "expired, time's up",
+      "file": "timesup.webm"
+    },
+    {
+      "n": 168,
+      "id": "broadcast",
+      "group": "icon",
+      "label": "Broadcast",
+      "emoji": "📣",
+      "use": "a broadcast to every user (the Mass DM)",
+      "file": "broadcast.webm"
+    },
+    {
+      "n": 169,
+      "id": "trash",
+      "group": "icon",
+      "label": "Remove",
+      "emoji": "🗑️",
+      "use": "remove, delete",
+      "file": "trash.webm"
+    },
+    {
+      "n": 170,
+      "id": "memo",
+      "group": "icon",
+      "label": "Note",
+      "emoji": "📝",
+      "use": "a note, the post being raided",
+      "file": "memo.webm"
+    },
+    {
+      "n": 171,
+      "id": "folder",
+      "group": "icon",
+      "label": "Folder",
+      "emoji": "📂",
+      "use": "a folder, details",
+      "file": "folder.webm"
+    },
+    {
+      "n": 172,
+      "id": "test",
+      "group": "icon",
+      "label": "Test",
+      "emoji": "🧪",
+      "use": "a test run",
+      "file": "test.webm"
+    },
+    {
+      "n": 173,
+      "id": "plus",
+      "group": "icon",
+      "label": "Add",
+      "emoji": "➕",
+      "use": "add",
+      "file": "plus.webm"
+    },
+    {
+      "n": 174,
+      "id": "stop",
+      "group": "icon",
+      "label": "Stop",
+      "emoji": "🛑",
+      "use": "stopped",
+      "file": "stop.webm"
+    },
+    {
+      "n": 175,
+      "id": "pause",
+      "group": "icon",
+      "label": "Paused",
+      "emoji": "⏸️",
+      "use": "paused, waiting",
+      "file": "pause.webm"
+    },
+    {
+      "n": 176,
+      "id": "pointup",
+      "group": "icon",
+      "label": "See above",
+      "emoji": "👆",
+      "use": "see above",
+      "file": "pointup.webm"
+    },
+    {
+      "n": 177,
+      "id": "play",
+      "group": "icon",
+      "label": "Play",
+      "emoji": "▶️",
+      "use": "play, open the link",
+      "file": "play.webm"
+    },
+    {
+      "n": 178,
+      "id": "newmark",
+      "group": "icon",
+      "label": "Just in",
+      "emoji": "🌩️",
+      "use": "just entered the trending board",
+      "file": "newmark.webm"
     }
   ]
 }

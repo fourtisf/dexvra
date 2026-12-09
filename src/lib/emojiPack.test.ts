@@ -57,10 +57,17 @@ const SECOND_SET = [
   "tag", "briefcase", "info", "question", "bull", "bear", "skull", "airdrop", "gas", "t-ca", "t-mc", "t-lp",
   "t-vol", "t-ath", "t-hot", "t-live", "t-soon", "t-gm", "t-gn", "t-top",
 ];
-const RELEASED = [...FIRST_SET, ...SECOND_SET];
+// the third set (set3.js and face.js)
+const THIRD_SET = [
+  "tier-diamond", "tier-gold", "tier-platinum", "tier-silver", "tier-bronze", "tier-xpress", "repost",
+  "crew", "bar-on", "bar-off", "usd", "card", "pointdown", "pointright", "stopwatch", "reddown", "face-hi",
+  "face-wink", "face-love", "face-lfg", "face-cool", "face-sad", "face-wow", "face-think", "face-sleep",
+  "face-rekt",
+];
+const RELEASED = [...FIRST_SET, ...SECOND_SET, ...THIRD_SET];
 test("released emoji keep their numbers: new emoji are appended, never slotted in", () => {
   assert.deepEqual(ALL.slice(0, RELEASED.length).map((e: Entry) => e.id), RELEASED, "an emoji was inserted or moved inside a released set — every number after it shifts");
-  assert.ok(ALL.length > RELEASED.length, "the third set is missing");
+  assert.ok(ALL.length > RELEASED.length, "the fourth set is missing");
   assert.ok(ALL.length <= 200, "Telegram takes at most 200 emoji in one set");
 });
 
@@ -231,7 +238,7 @@ const yellow = (h: string) => {
   return H >= 30 && H <= 70;
 };
 test("the pack is in the brand's colours: nothing gold, nothing yellow", () => {
-  for (const file of ["kit.js", "emoji.js", "more.js", "set3.js", "face.js"]) {
+  for (const file of ["kit.js", "emoji.js", "more.js", "set3.js", "face.js", "set4.js"]) {
     const src = readFileSync(join(ROOT, "scripts", "emoji", file), "utf8");
     for (const h of src.match(/#[0-9a-fA-F]{6}\b/g) || []) assert.ok(!yellow(h), `scripts/emoji/${file} draws in ${h}, which is gold`);
   }

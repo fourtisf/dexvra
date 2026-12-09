@@ -23,6 +23,8 @@
     "mascot:animate": "node scripts/mascot/render-anim.js",
     "comment_emoji": "The Dexvra premium emoji pack: rank numbers 1-20, the icons the bots use (buy, sell, liquidity, market cap, contract, warning, socials...) and every chain's mark, each a glass tile with the brand rim that moves, encoded as Telegram video emoji (WebM, VP9 with alpha, exactly 100x100, a 2-second loop, under 64 KB) into public/brand/emoji from ONE table (scripts/emoji/emoji.js). Drawn with the @napi-rs/canvas bot/ ships; needs an ffmpeg with libvpx-vp9 (FFMPEG_PATH, else PATH). --look FILE.png --at 0,0.34 draws a sheet without encoding, to LOOK at a change; --only names some; --sheet/--preview/--upload write a contact sheet, a grid video and the pack in upload order.",
     "emoji:render": "node scripts/emoji/render.js",
+    "comment_emoji_usage": "Where each Dexvra emoji goes in the bot: the trending board's rank and chain emoji and the icons templates.js marks premium (both still another project's pack), the tier/liquidity/raid settings, and every public template's emoji with its pack number. Built from the bot's own sources; Indonesian, for the operator. A FILE argument writes it.",
+    "emoji:usage": "node scripts/emoji/usage.js",
     "test": "node --test --experimental-strip-types \"src/**/*.test.ts\"",
     "comment_test_pons": "The Pons v2 provider reads contracts, not an HTTP API, so its tests drive a FAKE JSON-RPC node: keccak/ABI vectors, bonding-curve and Uniswap V4 price math, the rolling log window and the announce-once guarantee. No network, no box required.",
     "test:pons": "node --experimental-strip-types --no-warnings scripts/test-pons.mjs",
