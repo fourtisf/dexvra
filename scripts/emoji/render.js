@@ -7,7 +7,7 @@
 //   node scripts/emoji/render.js --only n1,fire      some of it
 //   node scripts/emoji/render.js --sheet FILE.png    also a contact sheet (frame 0 of each, labelled)
 //   node scripts/emoji/render.js --preview FILE.mp4  also every emoji playing at once, in a grid
-//   node scripts/emoji/render.js --upload DIR        also the pack in upload order (01_n1.webm …)
+//   node scripts/emoji/render.js --upload DIR        also the pack in upload order (001_n1.webm …)
 //   node scripts/emoji/render.js --look FILE.png --at 0,0.35
 //                                                    no encode: a sheet of every emoji at those loop
 //                                                    positions, enlarged, to LOOK at a change
@@ -204,7 +204,7 @@ async function preview(results, file, work) {
 function upload(results, dir) {
   fs.mkdirSync(dir, { recursive: true });
   for (const [i, r] of results.entries()) {
-    fs.copyFileSync(path.join(OUT, `${r.e.id}.webm`), path.join(dir, `${String(i + 1).padStart(2, "0")}_${r.e.id}.webm`));
+    fs.copyFileSync(path.join(OUT, `${r.e.id}.webm`), path.join(dir, `${String(i + 1).padStart(3, "0")}_${r.e.id}.webm`));
   }
 }
 
