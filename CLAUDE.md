@@ -17723,7 +17723,9 @@ renderer; `scripts/mascot/render-pack.js` writes the pack.
 | `stickers/dexbot-<pose>.png` | 512px with a light outline: what Telegram takes as a static sticker |
 | `poses/dexbot-<pose>.webp` | 1024px transparent, no outline, for the site and banners |
 
-  Ten poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep, think.
+  Twenty poses: hello, thumbsup, lfg, gem, moon, alert, sad, love, sleep,
+  think, and the second ten — wagmi, hodl, gg, ser, bignews, lol, wow,
+  buythedip, rugpulled, thankyou (see "buatkan versi lebih banyak lagi" below).
 
 Rules that came out of looking at the renders:
 
@@ -18117,6 +18119,111 @@ off, an odd number of beats, the groove moving the mug's arm, the sad robot's
 heave removed, the sleeper's groove turned down to nothing. ⚠️ The heave mutant
 survived its first run: it removed one of four terms, and the other three kept
 the body moving.
+
+##### "buatkan versi lebih banyak lagi dan premium" — twenty stickers
+
+Ten more, built the way the first ten were after the "terlalu basic" round:
+each one is a scene with a thing in it, and the robot moves all the way round.
+
+| pose | caption | the scene | the words, said by |
+| --- | --- | --- | --- |
+| wagmi | WAGMI | a Dexvra coin flicked off the thumb, four turns in the air, caught face first and held up; gem eyes | a hologram from its palm |
+| hodl | HODL | a big coin hugged to the chest while FUD, SELL! and -80% blow past and the robot is shaken; then diamond hands shine | the caption, letters shaking |
+| gg | GG | a trophy: adored at the chest, kissed, thrust up with a hop and a whole turn, confetti | a comic burst |
+| ser | SER | a nod pops the top hat off, it is caught, a bow, and it is tossed back onto the head; a wink | the caption |
+| bignews | BIG NEWS! | a megaphone at the mouth: a breath in, the news out, twice; sound rings out of the bell | a comic burst |
+| lol | LOL | a phone held up with a laughing face on it; it laughs, slaps its knee, cries, rolls over | the caption, letters hopping |
+| wow | WOW! | cool in its shades, until something flashes: the shades fly up, star eyes, hands to cheeks | a neon sign |
+| buythedip | BUY THE DIP | a hologram chart dips, it winds up and slams a big green BUY button; coins fly, $ eyes | the caption |
+| rugpulled | RUG PULLED | riding a magic carpet until it is yanked away; a fall, dizzy stars; the carpet comes back | the caption, letters wobbling |
+| thankyou | THANK YOU | a heart held out, taken to the chest for a deep bow, held out again | a neon sign |
+
+- **Seven props were modelled** (`dexbot.frag` `sdKit`): a coin with the
+  Dexvra gem struck in its face, a trophy, a top hat, a megaphone, a phone with
+  a laughing face on its screen, a BUY button on a pedestal that sinks and
+  lights when hit, and a rug. Gold is metal; the button and the phone screen
+  are lit from inside.
+- **A third frame for a prop: the WORLD** (`frame: "world"`, the rug). A rug
+  in the body's frame would move with the robot, and the whole point of the
+  rug is that the robot moves on it and falls off it. Its distance is divided
+  by the squash scale the robot's distance is multiplied by, or a squashed
+  robot would shrink the floor.
+- ⚠️ **Only a hat ON the head takes the antenna's place.** The rule was "a top
+  hat in the kit", so the hat in SER's hand would have taken the antenna off a
+  bare head. `kitUniforms` asks for `frame === "head"` now.
+- **A prop can change the frame it lives in.** SER's hat is on the head, then
+  in the air and in the hand (the body's frame), then on the head again.
+  `offHead` turns a head-frame prop into the same prop in the body's frame
+  (`headToBody` for the place, the head's turn composed with the prop's and
+  read back as yaw · pitch · roll), and `thrown` carries it on an arc between
+  two places. The hat leaves the head as the head is AT that moment
+  (`serHead(SER_POP[0])`, mid-nod), the groove is switched off at the two
+  moments of change, and a hand that holds the hat leans it back against the
+  bow so its crown does not end up facing the lens (a black disc).
+- ⚠️ **The test that proves it must not use the conversion it tests.** The
+  first cut compared the hat either side of the change through `offHead`
+  itself, and passed with `offHead` broken. It measures the hat ON THE FRAME
+  now, through the projector (which has its own idea of the head's turn), at
+  three of its points, either side of the moment of change found by halving.
+  ⚠️ **And it found a real jump on its first honest run: 1.9 px** as the hat
+  landed. The landing bump started 0.04 s before the hat arrived, so the hat on
+  the head was a size the hat in the air was not. It starts after now.
+- **The megaphone is placed at the mouth from the head the act posed**, so the
+  groove must not nod that head afterwards: `groove.headK` (0 for BIG NEWS!).
+  A test says the mouthpiece stays level with the mouth on every frame.
+- **A coin, a trophy and a phone stay in the hands that hold them**, the mug's
+  rule: the arm that holds is out of the groove (`hold`), and a test measures
+  the grip against the hand.
+- **The seam test now carries the props** where a scene keeps the same props
+  all the way round (a coin, a trophy, a hat), in the body's frame, so a prop
+  that does not carry across the loop fails it like an arm would.
+- **The hologram learnt a "dip" chart** (down, a bottom, up past where it
+  started; red while it falls) and a label the caller times (`labelAt`).
+- Every motion is a whole number of turns a loop, and three effects were made
+  so: the tremble of WOW!, the flailing of RUG PULLED, a twinkle's turn. LOL's
+  roll is a whole turn taken `% TAU`, or the turn it had made stood in the
+  numbers at the seam. RUG PULLED's yank keeps one speed across the seam
+  (`RUG_V`), so frame 0 is the carpet already on its way out.
+- **Stills for the ten too** (`POSES`): a still carries no prop, so each says
+  its thing with its face and arms (star eyes for GG, ">  <" for HODL, a spiral
+  for RUG PULLED).
+- What was learnt by LOOKING, not by testing: the hologram must have a place of
+  its own, top left (following the palm, it covered the face); a megaphone with
+  its bell to the lens hides the face, so it is held in profile; a flat rug
+  seen from the camera's height is a line, so it is tipped toward the lens; a
+  head tilted back catches the visor's glare and washes out the eyes.
+
+The ten new stickers' 804 frames marched in 8.3 minutes on four browsers, and
+the encode took about thirteen more. The files are 232 to 243 KB, at crf 36
+(THANK YOU) to 46 (GG). The two most compressed (GG, BIG NEWS!) were decoded
+and compared with their frames; all ten play in Chromium over magenta with a
+fully transparent corner. The first ten were not re-rendered: the shader only
+GAINED props, and two of their stills re-rendered through it are byte-identical
+to the committed files. ⚠️ A run with `--pose` never writes the manifest (only a
+full run does), so after rendering the second ten through `--pose` the manifest
+was written once, through its one writer (`manifest.write`).
+
+```bash
+CHROMIUM_PATH=/opt/pw-browsers/chromium FFMPEG_PATH=/usr/bin/ffmpeg npm run mascot:animate -- --pose wagmi,hodl,gg,ser,bignews,lol,wow,buythedip,rugpulled,thankyou
+CHROMIUM_PATH=/opt/pw-browsers/chromium npm run mascot:render -- --pose wagmi,hodl,gg,ser,bignews,lol,wow,buythedip,rugpulled,thankyou
+node --test --experimental-strip-types src/lib/mascotPack.test.ts   # 29 tests, no browser, no network
+```
+
+Seventeen guarantees are MUTATION-TESTED rather than argued. Each fails a test:
+a hat in a hand hiding the antenna, the world frame read as the body, `offHead`
+forgetting the head's turn, `headToBody` forgetting it, the hat popping off a
+head it was not on, the landing bump starting early, the groove nodding the
+head under the megaphone, the megaphone removed, the trophy held a hand's width
+off the fist, the groove moving the arm that holds the phone, the roll leaving
+a turn behind, a shine and a tear outliving the loop, WOW!'s tremble counted in
+seconds, BIG NEWS! off the frame, WAGMI half typed at frame 0, and THANK YOU's
+sign unlit. ⚠️ Two SURVIVED their first run, and both were the test using the
+conversion it tested (the projector measures it now). Two more changed nothing
+and were dropped rather than counted: the hat landing on the act's head (no
+nod or bow is left at that moment) and the rug's speed at the seam (the effect
+it feeds is clamped there). ⚠️ One is not covered and is
+judged by looking: the coin arriving face first (a half turn more lands it
+backwards, and no test reads a prop's turn mid-loop).
 
 ## Conventions
 

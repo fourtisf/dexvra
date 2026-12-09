@@ -15,7 +15,8 @@
 // So each sticker here is a scene:
 //   · a PROP in its hands or on its head, modelled in the same shader and lit
 //     by the same studio (a mug, a rocket, shades, a police light, a heart, a
-//     night cap, a magnifying glass — dexbot.js KIT);
+//     night cap, a magnifying glass; and for the second ten a coin, a trophy,
+//     a top hat, a megaphone, a phone, a BUY button, a rug — dexbot.js KIT);
 //   · the face on its screen speaks the scene: money eyes, gem eyes, a dizzy
 //     spiral, "> <" with effort (dexbot.frag eyeShapeAt);
 //   · the words are PART of the scene — a hologram it projects, a comic burst,
@@ -108,7 +109,7 @@ const nudge = ([S, E, W, v], dE, dW) => [S, add(E, dE), add(W, dW), v];
 // a hanging arm trails the body's hover by a moment
 const sway = (arm, u, k = 2, a = 1) => nudge(arm, [0, -0.008 * a * turn(u, k, -0.12), 0], [0, -0.022 * a * turn(u, k, -0.15), 0]);
 
-const { REST_R, UP_R, CHEEK_R, LIMP_R } = ARMS;
+const { REST_R, UP_R, CHEEK_R, LIMP_R, WAVE_R } = ARMS;
 const OUT_R = [[0.64, 0.02, 0.02], [1.2, 0.06, 0.04], [1.74, 0.2, 0.1], [0.95, 0.3, 0.05]]; // flung out by a spin
 const PULL_R = [[0.64, 0, 0.02], [0.9, -0.4, -0.25], [0.86, -0.76, 0.04], [0.2, 0.2, 0.96]]; // drawn back by the hip
 // the thumb, pushed at the lens. The arm is longer here than an arm is: a
@@ -260,6 +261,23 @@ const kitWith = (k, lp, target) => ({ ...k, pos: sub(target, mul(mv(KROT(k.rot),
 // the mug held by its handle: the handle's middle in the middle of the fist
 const MUG_HANDLE = [0.31, 0, 0];
 
+// a prop worn on the head and the same prop held in the body's frame are one
+// prop: what lets a hat leave the head and come back to it without a jump
+const HROT = (h) => mm(rotY(h[0]), mm(rotX(h[1]), rotZ(h[2])));
+// a point of the head, in the body's frame (the shader's: HC + H·p)
+const headToBody = (head, p) => add(HC, mv(HROT(head), p));
+// the yaw, pitch and roll of a rotation built as rotY · rotX · rotZ
+const eulerYXZ = (M) => [Math.atan2(M[0][2], M[2][2]), Math.asin(Math.max(-1, Math.min(1, -M[1][2]))), Math.atan2(M[1][0], M[1][1])];
+const offHead = (head, k) => ({ ...k, frame: "body", pos: headToBody(head, k.pos), rot: eulerYXZ(mm(HROT(head), KROT(k.rot))) });
+// a prop thrown from one place to another: an arc `high` above the straight
+// line, its turns blended, and `flips` whole turns of pitch on the way
+const thrown = (A, B, s, high, flips = 0) => ({
+  ...A,
+  pos: add(mix3(A.pos, B.pos, s), [0, 4 * high * s * (1 - s), 0]),
+  rot: [mix(A.rot[0], B.rot[0], s), mix(A.rot[1], B.rot[1] + TAU * flips, s), mix(A.rot[2], B.rot[2], s)],
+  size: mix(A.size ?? 1, B.size ?? 1, s),
+});
+
 // ── more of the air ────────────────────────────────────────────────────────
 // banknotes thrown from a point: they fly out, turn over as they fall, and are gone
 function cash(t, t0, [ox, oy], n, seed, o = {}) {
@@ -354,6 +372,76 @@ const HEART = { id: "heart", frame: "body", pos: [0, -0.3, 0.98], size: 1.15, ro
 const LENS = { id: "magnifier", frame: "body", size: 0.92, rot: [0, 0, 0.18], x: [0.95] };
 // the magnifier is held by its grip, a hand's length down the handle
 const LENS_GRIP = [0, -0.72, 0];
+
+// ── the second ten: their props, arms and moments ──────────────────────────
+// WAGMI: a coin flipped from the thumb, caught, shown
+const COIN = { id: "coin", frame: "body", size: 0.82, rot: [0, 0, 0] };
+const COIN_GRIP = [0, -0.36, 0]; // held by its lower edge, face to the lens
+const FLIP_R = ik(SR, [0.86, -0.3, 0.62], [1, -0.6, -0.3], [-0.25, 0.9, 0.35]);
+const CATCH_R = ik(SR, [1.02, 0.22, 0.66], [1, -0.7, -0.3], [-0.2, 0.75, 0.62]);
+const SHOW_R = ik(SR, [1.12, 0.58, 0.8], [1, -0.6, -0.5], [-0.15, 0.96, 0.25]);
+const WAGMI_FLIP = [0.56, 1.66];
+// the coin in the air at fraction s of the flip: off the thumb flat, four and a
+// quarter turns, and into the catching hand face first
+function wagmiCoin(s) {
+  const p0 = add(handOf(FLIP_R, 0.24), [0, 0.13, 0]);
+  const pc = add(handOf(CATCH_R, 0.2), [0, -COIN_GRIP[1] * COIN.size, 0]);
+  return { ...COIN, pos: add(mix3(p0, pc, s), [0, 4 * 2.1 * s * (1 - s), 0]), rot: [0.25 * Math.sin(Math.PI * s), -Math.PI / 2 + TAU * 4.25 * s, 0] };
+}
+// HODL: the coin hugged to the chest, and the storm
+const BIG_COIN = { id: "coin", frame: "body", pos: [0, -0.3, 0.98], size: 1.32, rot: [0, 0, 0] };
+const hodlStorm = (t) => key(t, [[0.32, 0], [0.48, 1, "out"], [1.42, 1], [1.6, 0, "io"]]);
+// GG: the trophy, gripped by its stem
+const TROPHY = { id: "trophy", frame: "body", size: 1.45, rot: [-0.25, 0, 0] };
+const TROPHY_GRIP = [0, -0.12, 0];
+const RAISE_R = ik(SR, [1.06, 0.92, 0.36], [1, -0.3, -0.6], [0.05, 1, 0.1]);
+const TCHEST_R = ik(SR, [0.42, -0.18, 0.96], [1, -0.7, -0.1], [-0.3, 0.92, 0.25]);
+const TKISS_R = ik(SR, [0.3, 0.4, 1.12], [1, -0.6, -0.2], [-0.3, 0.9, 0.3]);
+// SER: the top hat, on the head and in the hand
+const TOPHAT = { id: "tophat", frame: "head", pos: [0.04, 0.86, 0], size: 0.92, rot: [0, 0, -0.12] };
+const HAT_HELD = { id: "tophat", frame: "body", size: 0.92, rot: [0.3, 0.45, 0.25] };
+const HAT_BRIM = [0, 0.02, -0.74]; // the hand holds the brim, the crown to the lens
+const HIP_L = [[-0.64, 0, 0.02], [-1.12, -0.28, 0.12], [-0.86, -0.7, 0.32], [0.6, -0.3, 0.4]];
+const PRESENT_R = ik(SR, [1.12, -0.3, 0.72], [1, -0.8, 0], [0.92, 0.25, 0.3]);
+const HATCATCH_R = ik(SR, [0.8, 0.28, 0.82], [1, -0.7, -0.2], [-0.3, 0.6, 0.75]);
+const BOWHAT_R = ik(SR, [0.72, -0.12, 0.86], [1, -0.7, 0], [-0.5, 0.5, 0.6]);
+const SER_POP = [0.4, 0.9], SER_TOSS = [1.98, 2.3];
+const serBow = (t) => key(t, [[0.98, 0], [1.32, 1, "io"], [1.6, 1], [1.9, 0, "io"]]);
+// the head, as the act moves it: the hat leaves it and lands on it as it is THEN
+const serHead = (t, h) => { const nod = key(t, [[0.26, 0], [0.38, 1, "in"], [0.52, 0, "out"]]); return [h[0], h[1] + 0.3 * nod + 0.25 * serBow(t), h[2] + 0.05 * serBow(t)]; };
+// BIG NEWS!: the megaphone at the mouth, and the breaths between the shouts
+const MEGA = { id: "megaphone", frame: "body", size: 1.35, rot: [1.2, -0.14, 0] };
+const MOUTH = [0.02, -0.2, 0.9];
+const MEGA_GRIP = [0, -0.26, -0.12];
+const bigQuiet = (t) => key(t, [[0.1, 0], [0.3, 1, "io"], [0.48, 1], [0.54, 0, "out"]]) + key(t, [[1.18, 0], [1.32, 1, "io"], [1.42, 1], [1.48, 0, "out"]]);
+// LOL: the phone held up to show it, the laugh, and the roll
+const PHONE = { id: "phone", frame: "body", size: 1.4, rot: [0.3, -0.05, 0.12] };
+const PHONE_GRIP = [0, -0.3, -0.03];
+const PHONE_L = ik(SL, [-0.88, 0.22, 0.95], [-1, -0.6, -0.3], [0.1, 0.95, 0.3]);
+const BELLY_R = ik(SR, [0.42, -0.62, 0.86], [1, -0.4, 0], [-0.8, -0.2, 0.55]);
+const SLAP_R = ik(SR, [1.0, -1.0, 0.55], [1, 0.2, 0.2], [0.1, -0.98, 0.15]);
+const WIPE_R = ik(SR, [0.5, 0.95, 1.02], [1, -0.6, -0.2], [-0.6, 0.6, 0.4]);
+const LOL_ROLL = [0.98, 1.62];
+const LOL_PIVOT = [0, 0.45, 0];
+// WOW!: the shades pushed up onto the forehead
+const SHADES_UP = { ...SHADES, pos: [0, 0.6, 0.72], rot: [0, -0.55, 0] };
+// BUY THE DIP: the button, the fist on it, the chart
+const BUTTON = { id: "button", frame: "body", pos: [1.05, -0.72, 0.8], size: 1.05, rot: [-0.35, 0.28, 0] };
+const SLAMUP_R = ik(SR, [0.98, 0.78, 0.5], [1, -0.4, -0.5], [0.1, 1, 0.05]);
+const dipTop = (press) => kitPoint(BUTTON, [0, 0.07 - 0.06 * press, 0]);
+const dipArm = (press) => ik(SR, add(dipTop(press), [0.02, 0.27, 0.03]), [1, 0.3, -0.4], [0, -1, 0.12]);
+const dipPress = (t) => (t < 0.4 ? 1 - key(t, [[0.12, 0], [0.4, 1, "io"]]) : t < 1.22 ? 0 : key(t, [[1.22, 0], [1.25, 1, "in"]]));
+const dipDrawn = (t) => (t < 0.28 ? 1 : t < 1.0 ? 0.55 * EASE.io(seg(t, 0.3, 1.0)) : t < 1.27 ? 0.55 : 0.55 + 0.45 * EASE.out(seg(t, 1.27, 1.8)));
+// RUG PULLED: a rug in the world, under the robot or on its way off
+const RUG = { id: "rug", frame: "world", size: 1.0, rot: [0.18, 0.4, 0] };
+// the yank keeps its speed across the seam: the same number at the end of the loop and at its start
+const RUG_V = (0.9 * 3) / 0.38;
+const rugX = (t) => (t < 0.3 ? -0.9 - RUG_V * t - 22 * t * t : t < 1.4 ? null : t < 1.78 ? 4.2 * (1 - EASE.out(seg(t, 1.4, 1.78))) : t < 2.42 ? 0 : -0.9 * EASE.in(seg(t, 2.42, 2.8)));
+const rugSpeed = (t) => (t < 0.3 ? RUG_V + 44 * t : t > 2.42 ? RUG_V * seg(t, 2.42, 2.8) ** 2 : 0);
+const rugAt = (t, oy, sq) => { const x = rugX(t); return x === null ? [] : [{ ...RUG, pos: [x, oy - 1.3 * sq[1] - 0.03, 0.12] }]; };
+// THANK YOU: the heart held out
+const OFFER_R = ik(SR, [0.36, 0.06, 1.18], [1, -0.7, -0.1], [-0.75, 0.35, 0.55]);
+const HEART_OUT = { ...HEART, pos: [0, 0.12, 1.38], size: 0.82 };
 
 const ANIMS = {
   // ── GM! — coffee first: a sip, the "ahh", and a hologram that says it ────
@@ -933,6 +1021,573 @@ const ANIMS = {
       ];
     },
   },
+
+  // ── the second ten ("buatkan versi lebih banyak lagi dan premium") ───────
+  // Each one is a scene with a thing in it, like the first ten: a coin
+  // flipped, a coin held through a storm, a trophy, a top hat, a megaphone, a
+  // phone, the shades again, a BUY button, a rug, a heart.
+
+  // ── WAGMI — a coin flipped high, caught, and held up to the light ────────
+  wagmi: {
+    seconds: 2.8,
+    cam: { tgtx: -0.3, tgty: 0.72, fov: 2.8 },
+    hero: { arms: [PROJECT_L, SHOW_R], hand: [0, 1], palm: [[0.2, 0.6, 0.8], [-0.6, 0, 0.8]], eye: 13, mouth: 1, screen: 2, head: [0.14, -0.04, 0.06], bodyYaw: -0.06 },
+    caption: { text: "WAGMI", mark: "holo" },
+    groove: { beats: 6, amp: 0.08, sway: 0.12, twist: 0.18, hold: [true, true], env: (t) => 1 - 0.8 * key(t, [[0.36, 0], [0.5, 1], [1.72, 1], [1.92, 0]]) },
+    act: (t, P, T, u) => {
+      const lower = key(t, [[0.12, 0], [0.42, 1, "io"]]);
+      const open = key(t, [[0.62, 0], [1.16, 1, "io"]]);
+      const raise = key(t, [[1.72, 0], [2.08, 1, "back"]]);
+      const down = t < 0.6 ? lower : t < 1.72 ? 1 : 1 - raise;
+      let armR = t < 0.6 ? mixArm(SHOW_R, FLIP_R, lower) : t < 1.72 ? mixArm(FLIP_R, CATCH_R, open) : mixArm(CATCH_R, SHOW_R, raise);
+      // the flick: the thumb snaps up
+      armR = nudge(armR, [0, 0, 0], [0, 0.07 * pulse(t, 0.56, 0.06), 0]);
+      const flying = t > WAGMI_FLIP[0] && t < WAGMI_FLIP[1];
+      let coin;
+      if (flying) coin = wagmiCoin(seg(t, WAGMI_FLIP[0], WAGMI_FLIP[1]));
+      else if (t < 0.6) coin = kitWith({ ...COIN, rot: [0, -0.5 * Math.PI * lower, 0] }, [0, -0.36 * (1 - lower) - 0.12 * lower, 0], handOf(armR, mix(0.2, 0.24, lower)));
+      else coin = kitWith(COIN, COIN_GRIP, handOf(armR, 0.2));
+      const look = flying ? clamp01((coin.pos[1] - 0.5) / 1.9) : 0;
+      const caught = pulse(t, 1.68, 0.12);
+      const hop = key(t, [[1.92, 0], [2.12, 1, "out"], [2.34, 0, "in"]]);
+      const gemEyes = t < 0.18 || t > 2.06;
+      return {
+        arms: [nudge(P.arms[0], [0, 0, 0], [0, 0.03 * turn(u, 2), 0]), armR],
+        hand: [0, t < 0.56 ? (lower > 0.5 ? 2 : 1) : flying ? 0 : 1],
+        kit: [coin],
+        head: [P.head[0] + 0.1 * look - 0.06 * down, P.head[1] - 0.42 * look + 0.08 * caught, P.head[2] - 0.05 * look],
+        gaze: [0.02 * look, 0.07 * look],
+        lean: [P.lean[0] - 0.08 * look + 0.05 * caught, P.lean[1] - 0.05 * look],
+        offset: [0, P.offset[1] - 0.06 * pulse(t, 0.5, 0.1) + 0.32 * hop, 0],
+        squash: squashTo(1 - 0.07 * pulse(t, 0.5, 0.09) + 0.07 * pulse(t, 0.6, 0.09) - 0.06 * caught + 0.08 * pulse(t, 2.0, 0.1) - 0.1 * pulse(t, 2.36, 0.08)),
+        eye: gemEyes ? 13 : t > 1.68 ? 1 : 0,
+        eyeScale: (1 - 0.6 * Math.max(pulse(t, 0.18, 0.06), pulse(t, 2.06, 0.06))) * (1 + 0.15 * look + 0.25 * pulse(t, 2.14, 0.12)),
+        mouth: gemEyes || t > 1.68 ? 1 : look > 0.5 ? 4 : 0,
+        ant: [spring(t, 0.58, 0.4, 3.2, 0.8) + spring(t, 1.68, 0.3, 3.2, 0.7), spring(t, 2.36, -0.3, 3.4, 0.4)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const palm = at(handOf(P.arms[0], 0.3));
+      const typed = t < 1.7 ? 1 : key(t, [[1.74, 0], [2.04, 1, "lin"]]);
+      // the hologram has its own place, top left, clear of the face; the light runs to it from the palm
+      const cx = 0.24, cy = 0.17;
+      const coin = P.kit[0];
+      const c = at(coin.pos);
+      const face = at(add(coin.pos, [0, 0, 0.05]));
+      const flying = t > WAGMI_FLIP[0] && t < WAGMI_FLIP[1];
+      return [
+        ["holo", cx, cy, 0.38, 0.19, 1, { text: "WAGMI", typed, cursor: true, from: [palm[0], palm[1] - 0.02], textSize: 0.56 }],
+        // a short gold trail behind the coin in the air
+        ...[0.04, 0.08, 0.12].map((lag, i) => {
+          const tt = t - lag;
+          if (!flying || tt <= WAGMI_FLIP[0]) return none("dot");
+          const q = at(wagmiCoin(seg(tt, WAGMI_FLIP[0], WAGMI_FLIP[1])).pos);
+          return ["dot", q[0], q[1], 0.03 - 0.007 * i, C.gold, 0.5 - 0.13 * i, "back"];
+        }),
+        ...glints(t, 1.67, c, 7, 51, { dist: 0.18, size: 0.022, colors: [C.white, C.gold, C.mint] }),
+        ring(t, 1.67, c, 0.12, 0.4, C.gold, 1, false),
+        ["spark", face[0] + 0.03, face[1] - 0.03, 0.07 * pulse(t, 2.16, 0.2), 0.5 * t],
+        ...glints(t, 2.08, at([0, 0.05, 0.86], "head"), 6, 23, { dist: 0.14, size: 0.02, colors: [C.mint, C.cyan, C.white] }),
+      ];
+    },
+  },
+
+  // ── HODL — a big coin hugged tight while the market tries to shake it loose
+  hodl: {
+    seconds: 2.6,
+    cam: { ...CAPTION_CAM },
+    hero: { kit: [BIG_COIN], arms: [mirror(HUG_R), HUG_R], palm: [[0.4, 0, 0.9], [-0.4, 0, 0.9]], hand: [0, 0], eye: 13, mouth: 1, screen: 0, head: [0, 0.05, 0.05], bodyYaw: 0 },
+    caption: {
+      text: "HODL", ink: INK.gold, punch: [1.9], size: 0.14, shine: 2.02,
+      letter: (i, t) => { const k = hodlStorm(t); return [0.006 * k * Math.sin(t * 61 + i * 2.1), 0.007 * k * Math.cos(t * 53 + i * 1.3), 1, 0.06 * k * Math.sin(t * 47 + i)]; },
+    },
+    groove: { beats: 4, amp: 0.09, sway: 0.14, twist: 0.12, hold: [true, true], env: (t) => 1 - hodlStorm(t) },
+    act: (t, P, T, u) => {
+      const k = hodlStorm(t);
+      const jx = k * (0.05 * Math.sin(t * 57) + 0.03 * Math.sin(t * 91 + 1));
+      const jr = k * 0.07 * Math.sin(t * 43 + 0.5);
+      const relief = pulse(t, 1.72, 0.16);
+      const squeeze = Math.max(k, pulse(t, 1.92, 0.14));
+      const hug = (a, sx) => nudge(a, [0, 0, -0.04 * squeeze], [-sx * 0.06 * squeeze, 0.02 * squeeze, -0.04 * squeeze]);
+      const stormy = t > 0.33 && t < 1.54;
+      const peek = t >= 1.54 && t < 1.88;
+      return {
+        kit: [{ ...BIG_COIN, pos: [0.3 * jx, -0.3 - 0.02 * squeeze, 0.98 - 0.04 * squeeze], rot: [0, 0, 0.5 * jr] }],
+        arms: [hug(P.arms[0], -1), hug(P.arms[1], 1)],
+        offset: [jx, P.offset[1] - 0.06 * k + 0.08 * relief, 0],
+        lean: [P.lean[0] + 0.12 * k, P.lean[1] + jr],
+        head: [P.head[0] + 0.05 * k * Math.sin(t * 37), P.head[1] + 0.18 * k - 0.08 * relief, P.head[2] + 0.6 * jr],
+        squash: squashTo(1 - 0.08 * k - 0.05 * pulse(t, 1.92, 0.12) + 0.06 * relief),
+        eye: stormy ? 11 : peek ? (t < 1.74 ? 0 : 1) : 13,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.33, 0.05), pulse(t, 1.54, 0.05), pulse(t, 1.88, 0.06))) * (1 + 0.25 * pulse(t, 1.98, 0.12)),
+        mouth: stormy ? 2 : peek ? 4 : 1,
+        ant: [k * 0.35 * Math.sin(t * 31) + spring(t, 1.6, 0.4, 3.2, 0.8), k * 0.2 * Math.cos(t * 27)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      // FUD blows across the frame, right to left, while the storm lasts
+      const words = [["FUD", 0.4, 0.24], ["SELL!", 0.6, 0.44], ["-80%", 0.8, 0.3], ["FUD", 0.98, 0.56], ["PANIC", 1.1, 0.18]];
+      const fud = words.map(([w, t0, y], i) => {
+        const x = (t - t0) / 0.55;
+        if (x <= 0 || x >= 1) return none("text");
+        return ["text", 1.08 - 1.2 * x, y + 0.03 * Math.sin(x * 9 + i), 0.03 + 0.008 * rnd(i, 3), w, -0.3 + 0.6 * rnd(i, 5) + 2 * x * (rnd(i, 7) - 0.5), INK.rekt];
+      });
+      const gust = Array.from({ length: 7 }, (_, i) => {
+        const x = (t - (0.36 + i * 0.15)) / 0.42;
+        if (x <= 0 || x >= 1) return none("dash");
+        return ["dash", 1.02 - 1.1 * x, 0.2 + 0.6 * rnd(i, 11), 0.09 + 0.05 * rnd(i, 12), Math.PI / 2, C.smoke, 0.7 * Math.sin(Math.PI * x), 0.006];
+      });
+      // diamond hands: once it is over, the hands that held on shine
+      const shine = t > 1.86 && t < 2.5 ? Math.sin(Math.PI * seg(t, 1.86, 2.5)) : 0;
+      const hands = P.arms.map((a, i) => { const q = at(handOf(a, 0.15)); return ["twinkle", q[0], q[1] - 0.02, 0.028 * shine * (0.7 + 0.3 * Math.sin(t * 20 + i)), t * 2 + i, i ? C.cyan : C.white, 1]; });
+      const coin = at(P.kit[0].pos);
+      return [
+        ...fud, ...gust, ...hands,
+        ["spark", coin[0] + 0.05, coin[1] - 0.05, 0.06 * pulse(t, 2.0, 0.18), 0.3],
+        ...glints(t, 1.9, coin, 8, 61, { dist: 0.2, size: 0.022, colors: [C.gold, C.white, C.mint] }),
+      ];
+    },
+  },
+
+  // ── GG — a trophy: adored, kissed, thrust up with a hop and a spin ───────
+  gg: {
+    seconds: 2.6,
+    cam: { tgtx: 0.1, tgty: 0.8, fov: 2.85 },
+    hero: { arms: [mirror(UP_R), RAISE_R], hand: [1, 1], eye: 4, mouth: 1, screen: 4, head: [0.12, -0.08, -0.04], bodyYaw: -0.08 },
+    caption: { text: "GG", mark: "pow" },
+    groove: { beats: 6, amp: 0.09, sway: 0.13, twist: 0.2, hold: [false, true], env: (t) => 1 - 0.85 * key(t, [[0.2, 0], [0.36, 1], [1.9, 1], [2.05, 0]]) },
+    act: (t, P, T, u) => {
+      const down = key(t, [[0.22, 0], [0.55, 1, "io"], [1.02, 1], [1.24, 0, "back"]]);
+      const kiss = key(t, [[0.58, 0], [0.74, 1, "io"], [0.9, 1], [1.02, 0, "io"]]);
+      const hop = key(t, [[1.12, 0], [1.34, 1, "out"], [1.62, 0.95], [1.9, 0, "in"]]);
+      const spin = t > 1.26 && t < 1.9 ? TAU * EASE.io(seg(t, 1.26, 1.9)) : 0;
+      const pumps = pulse(t, 2.12, 0.1) + pulse(t, 2.36, 0.1);
+      const armR = mixArm(mixArm(RAISE_R, TCHEST_R, down), TKISS_R, kiss);
+      const armL = mixArm(nudge(mirror(UP_R), [0, 0.04 * pumps, 0], [0, 0.16 * pumps, 0.04 * pumps]), sway(mirror(REST_R), u), down);
+      const trophy = kitWith({ ...TROPHY, rot: [-0.25 + 0.3 * down, 0.1 * down, spring(t, 1.3, 0.25, 3, 0.6)] }, TROPHY_GRIP, handOf(armR, 0.12));
+      const hearts = t > 0.37 && t < 1.1, kissing = t > 0.66 && t < 0.94;
+      return {
+        arms: [armL, armR],
+        hand: [down > 0.5 ? 0 : 1, 1],
+        kit: [trophy],
+        head: [P.head[0] - 0.12 * down, P.head[1] + 0.22 * down - 0.14 * kiss - 0.1 * hop, P.head[2] + 0.06 * kiss],
+        bodyYaw: P.bodyYaw + 0.12 * down + spin,
+        lean: [P.lean[0] + 0.06 * down - 0.05 * hop, P.lean[1]],
+        offset: [0, P.offset[1] + 0.5 * hop, 0],
+        squash: squashTo(1 - 0.08 * pulse(t, 1.1, 0.08) + 0.1 * pulse(t, 1.22, 0.1) - 0.12 * pulse(t, 1.92, 0.08)),
+        eye: kissing ? 7 : hearts ? 3 : 4,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.37, 0.05), pulse(t, 0.66, 0.05), pulse(t, 0.94, 0.05), pulse(t, 1.1, 0.05))) * (1 + 0.3 * pulse(t, 1.3, 0.14)),
+        mouth: kissing ? 4 : hearts ? 0 : 1,
+        ant: [spring(t, 1.22, 0.5, 3.2, 0.8) + spring(t, 1.92, 0.4, 3.4, 0.6), spring(t, 1.92, -0.3, 3.4, 0.6)],
+        cam: { ...P.cam, fov: P.cam.fov * (1 + 0.04 * hop) },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const top = at(kitPoint(P.kit[0], [0, 0.55, 0]));
+      const cup = at(kitPoint(P.kit[0], [0.12, 0.36, 0.3]));
+      const lips = at(kitPoint(P.kit[0], [0, 0.62, 0.2]));
+      const hk = (t - 0.8) / 0.7;
+      return [
+        ["pow", 0.22 + 0.006 * Math.sin((TAU * t) / 0.65), 0.17, 0.13 * (1 + 0.15 * pulse(t, 1.28, 0.16)), "GG", -0.14 + 0.05 * Math.sin((TAU * t) / 1.3), INK.gold, 14],
+        ...confetti(t, 1.24, top, 18, 7, { life: 1.3, from: 0.1, fan: 0.8, speed: 0.7 }),
+        ...glints(t, 1.26, top, 8, 19, { dist: 0.22, size: 0.024, colors: [C.gold, C.white, C.mint] }),
+        hk > 0 && hk < 1 ? ["heart", lips[0] + 0.05 * hk, lips[1] - 0.12 * hk, 0.03 * Math.sin(Math.PI * hk) ** 0.6, 0.2 * Math.sin(hk * 6), "lit"] : none("heart"),
+        ["twinkle", cup[0], cup[1], 0.026 * (bump(u, 0.05, 0.08) + bump(u, 0.85, 0.08)), TAU * ((2 * u) % 1), C.white, 1],
+        ring(t, 1.92, at([0, -1.25, 0]), 0.16, 0.4, C.gold),
+      ];
+    },
+  },
+
+  // ── SER — a nod pops the top hat off; caught, a bow, and tossed back on ──
+  ser: {
+    seconds: 2.8,
+    cam: { ...CAPTION_CAM, tgty: 0.42 },
+    hero: { kit: [TOPHAT], arms: [HIP_L, PRESENT_R], palm: [[0.12, 0, 1], [-0.1, 1, 0.2]], hand: [1, 0], eye: 2, mouth: 0, screen: 0, head: [0.1, 0.02, 0.06], bodyYaw: -0.1 },
+    caption: { text: "SER", ink: INK.brand, size: 0.138, punch: [0.92, 2.32], hops: [2.34], shine: 2.3 },
+    groove: { beats: 6, amp: 0.07, sway: 0.1, twist: 0.14, hold: [false, true], env: (t) => 1 - Math.max(pulse(t, SER_POP[0], 0.16), pulse(t, SER_TOSS[1], 0.18)) },
+    act: (t, P, T, u) => {
+      const head = serHead(t, P.head);
+      const reach = key(t, [[0.3, 0], [0.82, 1, "io"]]);
+      const toChest = key(t, [[0.96, 0], [1.36, 1, "io"], [1.62, 1], [1.92, 0, "io"]]);
+      const back = key(t, [[2.32, 0], [2.62, 1, "back"]]);
+      const bow = serBow(t);
+      let armR;
+      if (t < 0.96) armR = mixArm(PRESENT_R, HATCATCH_R, reach);
+      else if (t < 2.32) armR = mixArm(HATCATCH_R, BOWHAT_R, toChest);
+      else armR = mixArm(HATCATCH_R, PRESENT_R, back);
+      // the throw: the arm swings up as the hat leaves it
+      armR = nudge(armR, [0, 0.04 * pulse(t, 1.98, 0.1), 0], [0, 0.18 * pulse(t, 1.98, 0.1), 0.05 * pulse(t, 1.98, 0.1)]);
+      // the body leans into the bow and the hat must not tip over with it: it is
+      // turned back by the lean, so it is still the hat and not its crown at the lens
+      const held = (a) => kitWith({ ...HAT_HELD, rot: [HAT_HELD.rot[0], HAT_HELD.rot[1] - 0.9 * bow, HAT_HELD.rot[2]] }, HAT_BRIM, handOf(a, 0.16));
+      let hat;
+      if (t < SER_POP[0] || t >= SER_TOSS[1]) hat = { ...TOPHAT, size: TOPHAT.size * (1 - 0.06 * pulse(t, SER_TOSS[1] + 0.08, 0.08)) };
+      else if (t < SER_POP[1]) hat = thrown(offHead(serHead(SER_POP[0], P.head), TOPHAT), held(HATCATCH_R), EASE.io(seg(t, SER_POP[0], SER_POP[1])), 0.55, 1);
+      else if (t < SER_TOSS[0]) hat = held(armR);
+      else hat = thrown(held(HATCATCH_R), offHead(serHead(SER_TOSS[1], P.head), TOPHAT), EASE.io(seg(t, SER_TOSS[0], SER_TOSS[1])), 0.5, -1);
+      const flying = (t > SER_POP[0] && t < SER_POP[1]) || (t > SER_TOSS[0] && t < SER_TOSS[1]);
+      const hatY = flying ? hat.pos[1] : 0;
+      const look = flying ? clamp01((hatY - 1.3) / 1.1) : 0;
+      const winking = t < 0.3 || t > 2.42;
+      const bowing = t > 1.1 && t < 1.75;
+      return {
+        kit: [hat],
+        arms: [mixArm(P.arms[0], mirror(OUT_R), 0.5 * bow), armR],
+        hand: [1, reach > 0.9 && !winking && t > SER_POP[1] && t < SER_TOSS[0] ? 1 : 0],
+        head: [head[0] + 0.12 * look, head[1] - 0.3 * look, head[2]],
+        gaze: [0.03 * look, 0.06 * look],
+        lean: [P.lean[0] + 0.38 * bow, P.lean[1] - 0.04 * bow],
+        offset: [0, P.offset[1] - 0.08 * bow, 0.1 * bow],
+        squash: squashTo(1 + 0.05 * pulse(t, SER_POP[0], 0.08) - 0.06 * pulse(t, SER_POP[1], 0.08) - 0.07 * pulse(t, SER_TOSS[1], 0.08)),
+        eye: winking ? 2 : bowing ? 7 : flying ? 0 : 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.3, 0.05), pulse(t, 1.1, 0.05), pulse(t, 1.75, 0.05), pulse(t, 2.42, 0.05))) * (1 + 0.15 * look),
+        mouth: flying ? 4 : 0,
+        ant: [spring(t, SER_POP[0], 0.6, 3.4, 0.9) + spring(t, SER_TOSS[0], 0.3, 3.2, 0.5), spring(t, SER_POP[0], -0.3, 3.4, 0.9)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const hat = P.kit[0];
+      const brim = at(hat.frame === "head" ? add(hat.pos, [0.55, 0.06, 0.4]) : hat.pos, hat.frame);
+      const eye = at([0.36, 0.1, 0.88], "head");
+      const trail = (t > SER_POP[0] && t < SER_POP[1]) || (t > SER_TOSS[0] && t < SER_TOSS[1]);
+      const q = at(hat.pos, hat.frame);
+      return [
+        ["twinkle", eye[0] + 0.03, eye[1] - 0.04, 0.045 * pulse(t, 2.5, 0.16), 0.6, C.white, 1],
+        ["spark", brim[0], brim[1], 0.05 * pulse(t, 2.36, 0.14), 0.4],
+        ...glints(t, SER_TOSS[1], at([0, 1.0, 0.2], "head"), 7, 81, { dist: 0.16, size: 0.02, life: 0.48, colors: [C.mint, C.white, C.gold] }),
+        ...glints(t, SER_POP[1], q, 5, 83, { dist: 0.1, size: 0.016, colors: [C.white, C.cyan] }),
+        trail ? ["arc", q[0], q[1], 0.07, 0.6, 2.2, 0.008, C.white, 0.6] : none("arc"),
+      ];
+    },
+  },
+
+  // ── BIG NEWS! — a megaphone: a breath in, and the news out, twice ────────
+  bignews: {
+    seconds: 2.6,
+    cam: { tgtx: 0.2, tgty: 0.7, fov: 2.8 },
+    hero: { arms: [mirror(OUT_R), REST_R], hand: [0, 1], eye: 8, mouth: 1, screen: 1, head: [0.18, -0.06, 0.02], bodyYaw: -0.15 },
+    caption: { text: "BIG NEWS!", mark: "pow" },
+    groove: { beats: 6, amp: 0.07, sway: 0.1, twist: 0.12, headK: 0, hold: [false, true], env: (t) => 1 - 0.8 * bigQuiet(t) },
+    act: (t, P, T, u) => {
+      const q = bigQuiet(t);
+      const blast = pulse(t, 0.58, 0.12) + pulse(t, 1.52, 0.12);
+      const head = [P.head[0], P.head[1] - 0.12 * q + 0.1 * blast, P.head[2]];
+      const mouth = headToBody(head, MOUTH);
+      const mega = kitWith({ ...MEGA, rot: [MEGA.rot[0], -0.14 - 0.12 * q + 0.06 * blast, 0] }, [0, 0, -0.36], add(mouth, [0.02 + 0.03 * blast, 0, 0.04 + 0.1 * blast]));
+      const grip = kitPoint(mega, MEGA_GRIP);
+      const armR = ik(SR, add(grip, [0.04, -0.13, 0.02]), [1, -0.8, -0.2], [-0.15, 0.95, 0.2]);
+      const armL = mixArm(mixArm(mirror(OUT_R), mirror(REST_R), q), mirror(UP_R), 0.5 * Math.min(1, blast));
+      const sx = shake(t, 0.58, 0.14, 0.03), sx2 = shake(t, 1.52, 0.14, 0.04);
+      return {
+        kit: [mega],
+        arms: [armL, armR],
+        hand: [q > 0.5 ? 0 : 1, 1],
+        head,
+        lean: [P.lean[0] - 0.12 * q + 0.14 * blast, P.lean[1] + 0.05 * q],
+        offset: [0, P.offset[1] + 0.05 * q - 0.04 * blast, 0.15 * blast],
+        squash: squashTo(1 + 0.07 * q - 0.08 * blast),
+        eye: q > 0.5 ? 7 : 8,
+        eyeScale: (1 - 0.5 * Math.max(pulse(t, 0.2, 0.05), pulse(t, 0.49, 0.05), pulse(t, 1.25, 0.05), pulse(t, 1.44, 0.05))) * (1 + 0.3 * Math.min(1, blast)),
+        mouth: q > 0.5 ? 4 : 1,
+        ant: [spring(t, 0.56, 0.5, 3.4, 0.8) + spring(t, 1.5, 0.5, 3.4, 0.8), spring(t, 1.5, -0.3, 3.4, 0.8)],
+        cam: { ...P.cam, fov: P.cam.fov * (1 - 0.05 * Math.min(1, blast)), tgtx: P.cam.tgtx + sx[0] + sx2[0], tgty: P.cam.tgty + sx[1] + sx2[1] },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const mega = P.kit[0];
+      const bell = at(kitPoint(mega, [0, 0, 0.3]));
+      const neck = at(kitPoint(mega, [0, 0, -0.2]));
+      const dir = Math.atan2(bell[1] - neck[1], bell[0] - neck[0]);
+      const q = bigQuiet(t);
+      const loud = clamp01((1 - q) * (0.6 + 0.6 * (pulse(t, 0.58, 0.2) + pulse(t, 1.52, 0.2))));
+      return [
+        ["pow", 0.24 + 0.006 * Math.sin((TAU * t) / 0.65), 0.18, 0.16 * (1 + 0.2 * (pulse(t, 0.6, 0.15) + pulse(t, 1.54, 0.15))) * (1 - 0.12 * q), "BIG NEWS!", -0.1 + 0.04 * Math.sin((TAU * t) / 1.3), INK.flash, 16],
+        // the sound, ring after ring out of the bell
+        ...Array.from({ length: 4 }, (_, i) => {
+          const k = (((u * 8 + i / 4) % 1) + 1) % 1;
+          return ["arc", bell[0] + Math.cos(dir) * 0.02, bell[1] + Math.sin(dir) * 0.02, 0.035 + 0.17 * k, dir - 0.65, dir + 0.65, 0.011, i % 2 ? C.cyan : C.white, loud * (1 - k) * Math.min(1, k * 6)];
+        }),
+        ...confetti(t, 1.52, bell, 14, 31, { life: 1.0, from: -0.25, fan: 0.6, speed: 0.75 }),
+        ...[0, 1].map((i) => {
+          const k = (t - (0.6 + 0.94 * i)) / 0.5;
+          return k <= 0 || k >= 1 ? none("text") : ["text", bell[0] + 0.1 + 0.05 * i, bell[1] - 0.1 - 0.12 * EASE.out(k), 0.04 * Math.sin(Math.PI * k) ** 0.5, "!", 0.2, INK.flash];
+        }),
+      ];
+    },
+  },
+
+  // ── LOL — the phone shows it, and it cannot stop: tears, a slap, a roll ──
+  lol: {
+    seconds: 2.4,
+    cam: { ...CAPTION_CAM, fov: 3.0 },
+    hero: { arms: [PHONE_L, BELLY_R], palm: [[0.12, 0, 1], [-0.6, 0, 0.8]], hand: [1, 0], eye: 11, mouth: 1, screen: 0, head: [-0.06, -0.12, 0.08], bodyYaw: 0.1 },
+    caption: { text: "LOL", ink: INK.ice, size: 0.15, hops: [0.3, 0.66, 1.02, 1.82], punch: [0.32] },
+    groove: { beats: 8, amp: 0.05, sq: 0.07, sway: 0.06, twist: 0.08, head: 0.16, hold: [true, false], env: (t) => 1 - 0.85 * key(t, [[0.92, 0], [1.0, 1], [1.62, 1], [1.72, 0]]) },
+    act: (t, P, T, u) => {
+      // a whole turn, which is no turn at all once it is done
+      const ang = (TAU * EASE.io(seg(t, LOL_ROLL[0], LOL_ROLL[1]))) % TAU;
+      const slap = Math.min(1, pulse(t, 0.55, 0.08) + pulse(t, 0.78, 0.08) + pulse(t, 2.02, 0.08));
+      const back = key(t, [[0.4, 0], [0.6, 1, "io"], [0.92, 1], [1.0, 0, "io"]]);
+      const wipe = key(t, [[1.7, 0], [1.82, 1, "io"], [1.92, 1], [2.0, 0, "io"]]);
+      const armR = mixArm(mixArm(BELLY_R, SLAP_R, slap), WIPE_R, wipe);
+      const phone = kitWith({ ...PHONE, x: [0.5 + 0.5 * Math.sin(TAU * 8 * u)] }, PHONE_GRIP, handOf(PHONE_L, 0.15));
+      const calm = t > 0.12 && t < 0.3;
+      return {
+        kit: [phone],
+        arms: [P.arms[0], armR],
+        hand: [1, 0],
+        // leaning back, but not so far that the visor's glare washes the laughing eyes out
+        head: [P.head[0], P.head[1] - 0.06 * back, P.head[2] + 0.06 * Math.sin(TAU * 4 * u)],
+        lean: [P.lean[0] - 0.08 * back, P.lean[1] + ang],
+        // it rolls about its middle, not about its feet
+        offset: add([0, P.offset[1] + 0.1 * pulse(t, 1.3, 0.3), 0], sub(LOL_PIVOT, rz(LOL_PIVOT, ang))),
+        squash: squashTo(1 - 0.06 * slap),
+        eye: calm ? 1 : wipe > 0.5 ? 7 : 11,
+        eyeScale: 1 - 0.55 * Math.max(pulse(t, 0.12, 0.05), pulse(t, 0.3, 0.05), pulse(t, 1.76, 0.05), pulse(t, 1.96, 0.05)),
+        mouth: calm ? 0 : 1,
+        ant: [0.2 * Math.sin(TAU * 8 * u + 0.6) + spring(t, 1.62, 0.5, 3.2, 0.7), 0.1 * Math.cos(TAU * 8 * u)],
+        cam: { ...P.cam, fov: P.cam.fov * (1 + 0.06 * Math.sin(Math.PI * seg(t, LOL_ROLL[0], LOL_ROLL[1]))) },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const tears = [0.32, 0.6, 0.86, 1.9].flatMap((t0) => [-1, 1].map((sx) => {
+        const k = (t - t0) / 0.45;
+        if (k <= 0 || k >= 1) return none("drop");
+        const e = at([0.38 * sx, 0.06, 0.88], "head");
+        return ["drop", e[0] + sx * 0.1 * k, e[1] - 0.05 * k + 0.14 * k * k, 0.016 * Math.sin(Math.PI * k) ** 0.4];
+      }));
+      const has = [[0.14, 0], [0.86, 1 / 3], [0.2, 2 / 3]].map(([x, ph], i) => {
+        const d = drift(u * 2, ph, [x, 0.5], [x + (x < 0.5 ? -0.03 : 0.03), 0.16]);
+        return ["text", d.x, d.y, 0.06 * d.size, "HA", (x < 0.5 ? -0.3 : 0.3) + 0.15 * Math.sin(TAU * d.k), INK.gold];
+      });
+      const screen = at(kitPoint(P.kit[0], [0, 0.1, 0.06]));
+      return [
+        ...tears, ...has,
+        ["twinkle", screen[0] - 0.04, screen[1] - 0.05, 0.02 * (0.5 + 0.5 * Math.sin(TAU * 4 * u)), 0.4, C.white, 1],
+      ];
+    },
+  },
+
+  // ── WOW! — cool in its shades, until it sees something: they fly up ──────
+  wow: {
+    seconds: 2.6,
+    cam: { tgtx: -0.05, tgty: 0.72, fov: 2.7 },
+    hero: { kit: [{ ...SHADES_UP, x: [-0.8] }], arms: [mirror(CHEEK_R), CHEEK_R], hand: [0, 0], eye: 4, mouth: 4, screen: 2, head: [0, -0.06, 0], bodyYaw: 0 },
+    caption: { text: "WOW!", mark: "neon" },
+    groove: { beats: 4, amp: 0.08, sway: 0.12, twist: 0.16, head: 0.12, env: (t) => 1 - 0.7 * pulse(t, 1.3, 0.16) },
+    act: (t, P, T, u) => {
+      const cool = key(t, [[0.18, 0], [0.5, 1, "io"], [1.18, 1], [1.27, 0, "out"]]);
+      const jolt = pulse(t, 1.3, 0.14);
+      const look = key(t, [[1.1, 0], [1.2, 1, "out"], [1.62, 1], [2.02, 0, "io"]]);
+      const glint = key(t, [[0.56, -0.8], [0.88, 0.9, "io"]]);
+      const awe = 1 - cool;
+      const tremble = awe * 0.012 * Math.sin(TAU * 16 * u);
+      const shades = {
+        ...SHADES,
+        pos: add(mix3(SHADES.pos, SHADES_UP.pos, awe), [0, 0.05 * spring(t, 1.27, 1, 3, 0.7), 0]),
+        rot: [0, mix(0, SHADES_UP.rot[1], awe) + spring(t, 1.27, 0.35, 3, 0.7), 0],
+        x: [cool > 0.5 ? glint : -0.8],
+      };
+      const armL = mixArm(mirror(CHEEK_R), sway(mirror(REST_R), u), cool);
+      const armR = mixArm(CHEEK_R, sway(REST_R, u, 2, -1), cool);
+      const shocked = t > 1.27 && t < 1.38;
+      return {
+        kit: [shades],
+        arms: [armL, armR],
+        head: [P.head[0] + 0.32 * look + tremble, P.head[1] - 0.12 * jolt + 0.06 * cool, P.head[2] + 0.06 * cool],
+        bodyYaw: P.bodyYaw + 0.22 * cool + 0.1 * look,
+        lean: [P.lean[0] - 0.16 * jolt, P.lean[1] - 0.05 * cool],
+        offset: [tremble, P.offset[1] + 0.12 * jolt, -0.22 * jolt],
+        squash: squashTo(1 + 0.12 * jolt),
+        eye: cool > 0.5 ? 1 : shocked ? 8 : 4,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.34, 0.05), pulse(t, 1.38, 0.05))) * (1 + 0.15 * awe + 0.3 * jolt),
+        mouth: cool > 0.5 ? 0 : 4,
+        ant: [spring(t, 1.28, 0.7, 3.4, 0.9), spring(t, 1.28, -0.4, 3.4, 0.9)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const lit = t > 1.27 && t < 1.43 ? (Math.sin(t * 70) > 0 ? 1 : 0.15) : 1;
+      const awe = 1 - key(t, [[0.18, 0], [0.5, 1, "io"], [1.18, 1], [1.27, 0, "out"]]);
+      const spot = [0.86, 0.42];
+      const k = seg(t, 1.16, 1.6);
+      const ring4 = [0, 1, 2, 3].map((i) => {
+        const a = TAU * (u + i / 4);
+        const q = at([1.25 * Math.cos(a), 0.15 + 0.5 * Math.sin(a), 0.4], "head");
+        return ["twinkle", q[0], q[1], 0.022 * awe * (0.6 + 0.4 * Math.sin(TAU * (2 * u + i / 4))), TAU * ((u + i / 4) % 1), i % 2 ? C.gold : C.white, 1];
+      });
+      return [
+        ["neon", 0.24, 0.12, 0.085, "WOW!", lit, ["#FFF6C2", "#FFB020"]],
+        ["burst", spot[0], spot[1], k > 0 && k < 1 ? 0.04 + 0.1 * EASE.out(k) : 0, 12, 0.5, C.gold, 1 - k, t, 0.008],
+        ["twinkle", spot[0], spot[1], 0.06 * pulse(t, 1.24, 0.2), t * 2, C.white, 1],
+        ...glints(t, 1.18, spot, 8, 71, { dist: 0.16, size: 0.022, colors: [C.gold, C.white] }),
+        ...ring4,
+      ];
+    },
+  },
+
+  // ── BUY THE DIP — the chart dips, and the robot slams the big BUY button ─
+  buythedip: {
+    seconds: 2.8,
+    cam: { ...CAPTION_CAM, tgtx: -0.32 },
+    hero: { arms: [PROJECT_L, dipArm(1)], palm: [[0.2, 0.6, 0.8], [0, 0, 1]], hand: [0, 1], eye: 10, mouth: 1, screen: 8, screenT: 1, head: [0.08, 0.04, 0.03], bodyYaw: -0.12 },
+    caption: { text: "BUY THE DIP", ink: INK.brand, size: 0.112, punch: [1.3], hops: [1.32], shine: 1.5 },
+    groove: { beats: 6, amp: 0.07, sway: 0.1, twist: 0.14, hold: [false, true], env: (t) => 1 - 0.85 * key(t, [[0.85, 0], [1.0, 1], [1.4, 1], [1.6, 0]]) },
+    act: (t, P, T, u) => {
+      const press = dipPress(t);
+      const lift = key(t, [[0.12, 0], [0.4, 1, "io"]]);
+      const wind = key(t, [[0.9, 0], [1.16, 1, "io"]]);
+      const slam = key(t, [[1.18, 0], [1.25, 1, "in"]]);
+      const down = dipArm(press);
+      const hover = ik(SR, add(dipTop(press), [0.06, 0.5, 0.1]), [1, -0.2, -0.5], [0, -1, 0.2]);
+      const armR = t < 0.9 ? mixArm(down, hover, lift) : t < 1.18 ? mixArm(hover, SLAMUP_R, wind) : mixArm(SLAMUP_R, down, slam);
+      const watch = key(t, [[0.22, 0], [0.42, 1, "io"], [0.86, 1], [1.0, 0, "io"]]);
+      const aim = key(t, [[0.9, 0], [1.1, 1, "io"], [1.3, 1], [1.5, 0, "io"]]);
+      const hit = pulse(t, 1.27, 0.1);
+      const sh = shake(t, 1.28, 0.14, 0.035);
+      const worried = t > 0.3 && t < 0.78, angry = t >= 0.78 && t < 1.27;
+      return {
+        kit: [{ ...BUTTON, x: [press, 2 * pulse(t, 1.28, 0.3)] }],
+        arms: [nudge(P.arms[0], [0, 0, 0], [0, 0.03 * turn(u, 2), 0]), armR],
+        hand: [0, 1],
+        head: [P.head[0] - 0.36 * watch + 0.22 * aim, P.head[1] - 0.06 * watch + 0.2 * aim + 0.06 * hit, P.head[2] - 0.05 * watch],
+        bodyYaw: P.bodyYaw - 0.16 * watch + 0.1 * aim,
+        lean: [P.lean[0] + 0.12 * hit - 0.06 * wind * (1 - slam), P.lean[1] - 0.05 * watch],
+        offset: [0, P.offset[1] - 0.08 * hit + 0.06 * wind * (1 - slam), 0],
+        squash: squashTo(1 - 0.1 * hit + 0.05 * wind * (1 - slam)),
+        eye: worried ? 5 : angry ? 6 : 10,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.3, 0.05), pulse(t, 0.78, 0.05), pulse(t, 1.27, 0.05))) * (1 + 0.25 * pulse(t, 1.36, 0.12)),
+        mouth: worried ? 3 : angry ? 2 : 1,
+        screen: t > 0.3 && t < 1.27 ? 6 : 8,
+        screenT: t < 1.27 ? 1 : EASE.out(seg(t, 1.3, 1.9)),
+        ant: [spring(t, 1.26, 0.55, 3.4, 0.8), spring(t, 1.26, -0.3, 3.4, 0.8)],
+        cam: { ...P.cam, tgtx: P.cam.tgtx + sh[0], tgty: P.cam.tgty + sh[1] },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const palm = at(handOf(P.arms[0], 0.3));
+      const cx = 0.25, cy = 0.2;
+      const d = dipDrawn(t);
+      const top = at(kitPoint(P.kit[0], [0, 0.1, 0]));
+      const k = seg(t, 1.26, 1.6);
+      return [
+        ["holo", cx, cy, 0.36, 0.22, 1, { chart: "dip", drawn: d, label: d > 0.9 ? "+88%" : d > 0.2 ? "-42%" : "", labelAt: 0, from: [palm[0], palm[1] - 0.02], flicker: 0.7 * pulse(t, 0.29, 0.04) }],
+        ...coins(t, 1.26, top, 10, 41, { life: 1.3, from: 0.25, fan: 0.5, speed: 0.75, ground: 0.95 }),
+        ring(t, 1.26, top, 0.13, 0.4, C.mint, 0.45, false),
+        ["burst", top[0], top[1], k > 0 && k < 1 ? 0.05 + 0.12 * EASE.out(k) : 0, 12, 0.5, C.mint, 1 - k, 0.2, 0.009],
+        ...glints(t, 1.28, top, 7, 45, { dist: 0.16, size: 0.022, colors: [C.mint, C.white, C.gold] }),
+      ];
+    },
+  },
+
+  // ── RUG PULLED — riding a magic carpet, until somebody yanks it ──────────
+  rugpulled: {
+    seconds: 2.8,
+    cam: { ...CAPTION_CAM, tgty: 0.0, fov: 3.1 },
+    hero: { arms: [mirror(UP_R), UP_R], hand: [0, 0], spread: 0.32, eye: 8, mouth: 4, screen: 6, head: [0, 0.18, 0], bodyYaw: 0.05 },
+    caption: {
+      text: "RUG PULLED", ink: INK.rekt, size: 0.112, hops: [0.62], punch: [0.62],
+      letter: (i, t) => { const w = key(t, [[0.66, 0], [0.8, 1], [1.4, 1], [1.6, 0]]); return [0, 0.01 * w * Math.sin(t * 9 + i * 0.9), 1, 0.12 * w * Math.sin(t * 7 + i * 1.3)]; },
+    },
+    groove: { beats: 4, amp: 0.06, sway: 0.1, twist: 0.1, env: (t) => key(t, [[0.66, 0], [0.8, 1], [1.4, 1], [1.56, 0]]) },
+    act: (t, P, T, u) => {
+      const fall = key(t, [[0.28, 0], [0.6, 1, "in"]]);
+      const rise = key(t, [[1.78, 0], [2.14, 1, "io"]]);
+      const grounded = t < 1.78 ? fall : 1 - rise;
+      const bounce = 0.12 * pulse(t, 0.7, 0.08);
+      const tilt = key(t, [[0.32, 0], [0.62, 0.5, "out"], [1.45, 0.5], [1.9, 0, "io"]]);
+      const ride = t > 2.0 && t < 2.42 ? Math.sin(Math.PI * seg(t, 2.0, 2.42)) : 0;
+      const bob = 0.05 * ride * Math.sin(TAU * 2 * seg(t, 2.0, 2.42));
+      const hang = (t < 0.28 ? 1 - seg(t, 0.2, 0.28) : 0) + (t > 2.42 ? seg(t, 2.42, 2.5) : 0);
+      const flail = t < 0.62 ? 1 : t > 2.42 ? EASE.out(seg(t, 2.42, 2.66)) : 0;
+      const limp = key(t, [[0.6, 0], [0.7, 1, "out"], [1.6, 1], [1.85, 0, "io"]]);
+      const wave = ride * 0.5 * Math.sin(TAU * 3 * seg(t, 2.0, 2.42));
+      // the flailing is a whole number of wiggles a loop, so frame 0 and the end agree
+      const wig = (s) => 0.25 * flail * Math.sin(TAU * 12 * u + s);
+      const armL = mixArm(mixArm(mirror(REST_R), mirror(LIMP_R), limp), swing(mirror(UP_R), wig(0)), flail);
+      const armR = mixArm(mixArm(swing(mixArm(REST_R, WAVE_R, ride), wave), LIMP_R, limp), swing(UP_R, wig(1.7)), flail);
+      const oy = P.offset[1] - 0.9 * grounded + bounce + bob + 0.015 * hang * Math.sin(TAU * 20 * u);
+      const sq = squashTo(1 - 0.18 * pulse(t, 0.62, 0.07) + 0.06 * pulse(t, 0.5, 0.1) - 0.05 * pulse(t, 2.14, 0.08));
+      const dizzy = t > 0.64 && t < 1.6;
+      const daze = key(t, [[0.62, 0], [0.76, 1], [1.44, 1], [1.62, 0]]);
+      const relief = t >= 1.82 && t <= 2.5;
+      return {
+        kit: rugAt(t, oy, sq),
+        arms: [armL, armR],
+        hand: [0, 0],
+        head: [P.head[0] + 0.12 * daze * Math.sin(t * 6), P.head[1] - 0.18 * ride - 0.1 * limp, P.head[2] + 0.2 * tilt],
+        lean: [P.lean[0] + 0.05 * hang, P.lean[1] + tilt],
+        offset: [0, oy, 0],
+        squash: sq,
+        eye: dizzy ? 12 : relief ? 1 : 8,
+        eyeT: (3 * u) % 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.64, 0.05), pulse(t, 1.6, 0.05), pulse(t, 1.82, 0.05), pulse(t, 2.5, 0.05))) * (1 + 0.15 * hang),
+        mouth: dizzy ? 3 : relief ? (ride > 0.3 ? 1 : 0) : 4,
+        ant: [spring(t, 0.62, 0.6, 3, 0.9) - 0.25 * limp + 0.2 * ride * Math.sin(t * 12), spring(t, 0.62, -0.4, 3, 0.9)],
+        cam: { ...P.cam, tgty: P.cam.tgty + shake(t, 0.64, 0.12, 0.05)[1] },
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const dizzy = t > 0.66 && t < 1.58 ? Math.sin(Math.PI * seg(t, 0.66, 1.58)) ** 0.4 : 0;
+      const stars = Array.from({ length: 5 }, (_, i) => {
+        const a = TAU * (3 * u + i / 5);
+        const q = at([0.95 * Math.cos(a), 0.92, 0.6 * Math.sin(a)], "head");
+        return ["twinkle", q[0], q[1], 0.024 * dizzy * (0.75 + 0.25 * Math.sin(a)), t * 4 + i, i % 2 ? C.gold : C.white, 1];
+      });
+      const floor = at([0, -1.32 + P.offset[1], 0.2]);
+      const dust = [[-0.12, -0.04], [0.12, -0.04], [0, -0.07]].map(([dx, dy]) => puff(t, 0.62, floor, [dx, dy], 0.05, 0.55));
+      // the rug's speed, drawn as lines behind it while it is yanked away
+      const v = rugSpeed(t);
+      const rug = P.kit[0] ? at(P.kit[0].pos) : floor;
+      const lines = [-0.03, 0, 0.03].map((dy, i) => (v > 0.5 ? ["dash", rug[0] + 0.14 + 0.04 * i, rug[1] + dy, 0.09 * clamp01(v / 6), Math.PI / 2, C.smoke, 0.8 * clamp01(v / 6), 0.006] : none("dash")));
+      return [...stars, ...dust, ...lines];
+    },
+  },
+
+  // ── THANK YOU — the heart held out, taken to the chest for a deep bow ────
+  thankyou: {
+    seconds: 2.8,
+    cam: { tgtx: 0, tgty: 0.45, fov: 2.8 },
+    hero: { kit: [{ ...HEART_OUT, x: [0, 0, 0, 0.7] }], arms: [mirror(OFFER_R), OFFER_R], palm: [[0.5, 0.6, 0.6], [-0.5, 0.6, 0.6]], hand: [0, 0], eye: 1, mouth: 0, screen: 3, head: [0, 0.08, 0.06], bodyYaw: 0 },
+    caption: { text: "THANK YOU", mark: "neon" },
+    groove: { beats: 6, amp: 0.07, sway: 0.12, twist: 0.12, hold: [true, true], env: (t) => 1 - 0.85 * key(t, [[0.5, 0], [0.62, 1], [1.4, 1], [1.55, 0]]) },
+    act: (t, P, T, u) => {
+      const beat = bump(u, 0.1, 0.05) + 0.7 * bump(u, 0.2, 0.05) + bump(u, 0.6, 0.05) + 0.7 * bump(u, 0.7, 0.05);
+      const toChest = key(t, [[0.22, 0], [0.55, 1, "io"], [1.45, 1], [1.82, 0, "back"]]);
+      const bow = key(t, [[0.55, 0], [0.95, 1, "io"], [1.2, 1], [1.5, 0, "io"]]);
+      const offer = pulse(t, 1.86, 0.14);
+      const heart = { ...HEART, pos: add(mix3(HEART_OUT.pos, HEART.pos, toChest), [0, 0, 0.08 * offer]), size: mix(HEART_OUT.size, HEART.size, toChest) * (1 + 0.07 * beat + 0.1 * offer), x: [beat, 0, 0, 0.7 + 0.5 * beat] };
+      const closed = t > 0.4 && t < 1.55;
+      const love = t > 1.9 && t < 2.5;
+      return {
+        kit: [heart],
+        arms: [mixArm(mirror(OFFER_R), mirror(HUG_R), toChest), mixArm(OFFER_R, HUG_R, toChest)],
+        hand: [0, 0],
+        head: [P.head[0], P.head[1] + 0.32 * bow - 0.06 * offer, P.head[2] + 0.05 * turn(u, 2) * (1 - toChest)],
+        lean: [P.lean[0] + 0.45 * bow, P.lean[1] + 0.06 * turn(u, 2) * (1 - toChest)],
+        offset: [0, P.offset[1] - 0.1 * bow + 0.06 * offer, 0.12 * bow],
+        squash: squashTo(1 - 0.04 * bow + 0.05 * offer),
+        eye: closed ? 7 : love ? 3 : 1,
+        eyeScale: (1 - 0.55 * Math.max(pulse(t, 0.4, 0.05), pulse(t, 1.55, 0.05), pulse(t, 1.9, 0.05), pulse(t, 2.5, 0.05))) * (1 + 0.12 * beat),
+        screenT: beat,
+        mouth: closed ? 4 : 0,
+        ant: [spring(t, 1.5, 0.4, 3, 0.8) + 0.1 * turn(u, 2, 0.1), spring(t, 1.86, -0.3, 3.4, 0.6)],
+      };
+    },
+    fx: (t, P, at, T, u) => {
+      const h = at(P.kit[0].pos);
+      return [
+        ["neon", 0.5, 0.885, 0.07, "THANK YOU", 1, ["#FFDCEA", "#FF4D8D"]],
+        ...glints(t, 1.86, h, 8, 91, { dist: 0.2, size: 0.022, colors: [C.white, C.pink, C.gold] }),
+        // little hearts that float up from it, all the time
+        ...[[0.0, -0.12, 0.034], [1 / 3, 0.13, 0.028], [2 / 3, -0.02, 0.024]].map(([ph, dx, s]) => {
+          const d = drift(u * 2, ph, [h[0] + dx, h[1] - 0.04], [h[0] + dx * 1.6, h[1] - 0.36]);
+          return ["heart", d.x + 0.012 * Math.sin(TAU * d.k), d.y, s * d.size, 0.25 * Math.sin(TAU * d.k), "lit"];
+        }),
+        ["twinkle", 0.14, 0.24, 0.024 * bump(u, 0.3, 0.2), 0, C.gold, 1],
+        ["twinkle", 0.86, 0.3, 0.02 * bump(u, 0.8, 0.2), 0, C.white, 1],
+      ];
+    },
+  },
 };
 
 /** How long one loop of `name` lasts, in seconds. */
@@ -969,7 +1624,9 @@ function groove(P, t, u, spec) {
     squash: P.squash.map((v, i) => v * sqv[i]),
     lean: [P.lean[0] + 0.035 * k * d, P.lean[1] + g.sway * k * sway],
     bodyYaw: P.bodyYaw + g.twist * k * Math.sin(Math.PI * ph + 0.6),
-    head: [P.head[0] - 0.4 * g.twist * k * Math.sin(Math.PI * (ph - 0.12) + 0.6), P.head[1] + g.head * k * (dh - 0.45), P.head[2] - 0.7 * g.sway * k * Math.sin(Math.PI * (ph - 0.12))],
+    // headK 0 keeps the head where the act put it: a megaphone held at the mouth
+    // is placed from the act's head, and a nod after that would leave it behind
+    head: ((h) => [P.head[0] - h * 0.4 * g.twist * k * Math.sin(Math.PI * (ph - 0.12) + 0.6), P.head[1] + h * g.head * k * (dh - 0.45), P.head[2] - h * 0.7 * g.sway * k * Math.sin(Math.PI * (ph - 0.12))])(g.headK ?? 1),
     arms: P.arms.map((a, i) => (g.hold[i] ? a : nudge(a, [0, 0.35 * g.arm * k * (da - 0.5), 0], [(i ? 1 : -1) * 0.25 * g.arm * k * sway, g.arm * k * (da - 0.5), 0]))),
     ant: [P.ant[0] + g.ant * k * Math.sin(TAU * (ph - 0.3)), P.ant[1] + 0.5 * g.ant * k * Math.cos(Math.PI * (ph - 0.3))],
   };
@@ -999,4 +1656,4 @@ function frameAt(name, u) {
   return P;
 }
 
-module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, MUG_HANDLE };
+module.exports = { ANIMS, LIFE, ANIM_CAM, FACET, frameAt, loopSeconds, projector, mixArm, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, PHONE_L, MEGA_MOUTHPIECE: [0, 0, -0.36], MOUTH };

@@ -50,20 +50,23 @@ const BASE = {
 };
 
 // The props the shader can draw (dexbot.frag sdKit), by name. A prop is
-// { id, frame: "body" | "head", pos, size, rot: [yaw, pitch, roll], x: [4 numbers] }.
-// A siren or a cap on the head takes the antenna's place.
-const KIT = { mug: 1, rocket: 2, shades: 3, siren: 4, heart: 5, cap: 6, magnifier: 7 };
-const KIT_ON_HEAD_TOP = new Set(["siren", "cap"]);
+// { id, frame: "body" | "head" | "world", pos, size, rot: [yaw, pitch, roll], x: [4 numbers] }.
+// A siren, a cap or a top hat ON the head takes the antenna's place. A prop in
+// the world (a rug) stays where it is when the robot moves.
+const KIT = { mug: 1, rocket: 2, shades: 3, siren: 4, heart: 5, cap: 6, magnifier: 7, coin: 8, trophy: 9, tophat: 10, megaphone: 11, phone: 12, button: 13, rug: 14 };
+const KIT_ON_HEAD_TOP = new Set(["siren", "cap", "tophat"]);
+const FRAMES = { body: 0, head: 1, world: 2 };
 // the four slots the shader holds, as uniforms: ids, frames, places, turns, what each is doing
 function kitUniforms(kit = []) {
   if (kit.length > 4) throw new Error(`a scene holds at most four props, and this one has ${kit.length}`);
   const slot = (i) => kit[i];
   const id = [0, 1, 2, 3].map((i) => { const k = slot(i); if (!k) return 0; if (!KIT[k.id]) throw new Error(`no such prop: ${k.id}`); return KIT[k.id]; });
-  const frame = [0, 1, 2, 3].map((i) => (slot(i) && slot(i).frame === "head" ? 1 : 0));
+  const frame = [0, 1, 2, 3].map((i) => { const f = slot(i) && slot(i).frame; if (f && FRAMES[f] === undefined) throw new Error(`no such frame: ${f}`); return f ? FRAMES[f] : 0; });
   const pos = [0, 1, 2, 3].flatMap((i) => (slot(i) ? [...slot(i).pos, slot(i).size ?? 1] : [0, 0, 0, 1]));
   const rot = [0, 1, 2, 3].flatMap((i) => (slot(i) ? slot(i).rot || [0, 0, 0] : [0, 0, 0]));
   const x = [0, 1, 2, 3].flatMap((i) => { const v = (slot(i) && slot(i).x) || []; return [0, 1, 2, 3].map((j) => v[j] || 0); });
-  const antOn = kit.some((k) => KIT_ON_HEAD_TOP.has(k.id)) ? 0 : 1;
+  // only a hat that is ON the head takes the antenna's place: a top hat in a hand leaves it standing
+  const antOn = kit.some((k) => KIT_ON_HEAD_TOP.has(k.id) && k.frame === "head") ? 0 : 1;
   return { id, frame, pos, rot, x, antOn };
 }
 
@@ -129,6 +132,66 @@ const POSES = {
     palm: [PALM_L, [0, 0, 1]], hand: [0, 1],
     head: [-0.1, -0.04, -0.08], bodyYaw: 0.06, eye: 0, mouth: 5, gaze: [-0.05, 0.06],
     marks: [["text", 0.14, 0.18, 0.09, "?", -0.2]],
+  },
+  // the second ten. A still carries no prop (the props belong to the
+  // animation), so each says its thing with its face and its arms.
+  wagmi: {
+    label: "WAGMI", note: "We're all gonna make it",
+    arms: [mirror(REST_R), UP_R], hand: [0, 1],
+    head: [0.1, -0.04, 0.05], bodyYaw: -0.06, eye: 13, mouth: 1, screen: 2,
+    marks: [["spark", 0.86, 0.14, 0.04], ["spark", 0.14, 0.3, 0.03]],
+  },
+  hodl: {
+    label: "HODL", note: "Holding on through the dip",
+    arms: [[[-0.64, 0, 0.02], [-1.06, -0.36, 0.42], [-0.62, -0.32, 1.02], [0.85, 0.25, 0.35]], [[0.64, 0, 0.02], [1.06, -0.36, 0.42], [0.62, -0.32, 1.02], [-0.85, 0.25, 0.35]]],
+    hand: [1, 1], head: [0, 0.06, 0.04], bodyYaw: 0, eye: 11, mouth: 2, screen: 0,
+  },
+  gg: {
+    label: "GG", note: "Good game / well played",
+    arms: [mirror(UP_R), UP_R], hand: [1, 1], spread: 0.3,
+    head: [0.08, -0.08, -0.04], bodyYaw: -0.06, eye: 4, mouth: 1, screen: 4,
+    marks: [["spark", 0.12, 0.18, 0.045], ["spark", 0.88, 0.2, 0.04]],
+  },
+  ser: {
+    label: "Ser", note: "Polite nod / greeting a fellow trader",
+    arms: [[[-0.64, 0, 0.02], [-1.12, -0.28, 0.12], [-0.86, -0.7, 0.32], [0.6, -0.3, 0.4]], [[0.64, 0, 0.02], [1.1, -0.28, 0.4], [1.12, -0.3, 0.72], [0.92, 0.25, 0.3]]],
+    palm: [PALM_L, [-0.1, 1, 0.2]], hand: [1, 0],
+    head: [0.1, 0.06, 0.08], bodyYaw: -0.1, eye: 2, mouth: 0,
+  },
+  bignews: {
+    label: "Big news", note: "An announcement",
+    arms: [[[-0.64, 0.02, 0.02], [-1.2, 0.06, 0.04], [-1.74, 0.2, 0.1], [-0.95, 0.3, 0.05]], [[0.64, 0, 0.02], [0.9, -0.3, 0.5], [0.4, 0.42, 0.92], [-0.45, 0.88, 0.1]]],
+    hand: [0, 0], head: [0.12, -0.06, 0.02], bodyYaw: -0.12, eye: 8, mouth: 1, screen: 1,
+    marks: [["text", 0.86, 0.22, 0.06, "!", 0.2]],
+  },
+  lol: {
+    label: "LOL", note: "That's funny",
+    arms: [mirror(CHEEK_R), [[0.64, 0, 0.02], [1.0, -0.4, 0.4], [0.42, -0.62, 0.86], [-0.8, -0.2, 0.55]]],
+    hand: [0, 0], head: [-0.06, -0.12, 0.1], bodyYaw: 0.1, eye: 11, mouth: 1,
+    marks: [["text", 0.14, 0.2, 0.05, "HA", -0.3], ["text", 0.86, 0.26, 0.04, "HA", 0.3]],
+  },
+  wow: {
+    label: "Wow", note: "Amazed / impressive",
+    arms: [mirror(CHEEK_R), CHEEK_R], head: [0, -0.06, 0], bodyYaw: 0,
+    eye: 4, mouth: 4, screen: 2,
+    marks: [["spark", 0.12, 0.2, 0.04], ["spark", 0.88, 0.18, 0.045]],
+  },
+  buythedip: {
+    label: "Buy the dip", note: "A buying opportunity",
+    arms: [mirror(REST_R), [[0.64, 0.02, 0.02], [1.1, 0.26, 0.16], [1.26, 0.98, 0.3], [0.1, 0.99, 0.05]]],
+    // the up arrow, not the candles: a still has no motion to draw a chart with (screenT is 0)
+    hand: [0, 1], head: [0.08, -0.02, 0.03], bodyYaw: -0.1, eye: 10, mouth: 1, screen: 2,
+  },
+  rugpulled: {
+    label: "Rug pulled", note: "A project that took the money",
+    arms: [mirror(UP_R), UP_R], spread: 0.32, head: [0, 0.14, 0.06], bodyYaw: 0.05,
+    eye: 12, mouth: 3, screen: 6,
+  },
+  thankyou: {
+    label: "Thank you", note: "Gratitude",
+    arms: [mirror(CHEEK_R), CHEEK_R], head: [0, 0.14, 0.06], bodyYaw: 0,
+    eye: 1, mouth: 0, screen: 3,
+    marks: [["heart", 0.14, 0.22, 0.045, -0.3], ["heart", 0.86, 0.2, 0.04, 0.3]],
   },
 };
 
@@ -506,8 +569,9 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
           }
           if (o.chart && open > 0.5) {
             // a price line over a faint grid: up and away, or up and then off a cliff
-            const crash = o.chart === "crash";
-            const pts = crash ? [0.15, 0.3, 0.24, 0.45, 0.4, 0.58, 0.52, 0.74, 0.1, 0.02] : [0.08, 0.16, 0.12, 0.3, 0.26, 0.44, 0.4, 0.62, 0.58, 0.9];
+            const crash = o.chart === "crash", dip = o.chart === "dip";
+            // a dip: down hard, a bottom, and back up past where it started
+            const pts = crash ? [0.15, 0.3, 0.24, 0.45, 0.4, 0.58, 0.52, 0.74, 0.1, 0.02] : dip ? [0.62, 0.7, 0.5, 0.34, 0.12, 0.06, 0.24, 0.5, 0.7, 0.92] : [0.08, 0.16, 0.12, 0.3, 0.26, 0.44, 0.4, 0.62, 0.58, 0.9];
             const L = -w / 2 + w * 0.08, R2 = w / 2 - w * 0.08, T = -h / 2 + hh * W * 0.26, B = h / 2 - hh * W * 0.1;
             ctx.strokeStyle = (red ? "#FF6B6B" : "#2FE3C8") + "22"; ctx.lineWidth = 1;
             for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.moveTo(L, T + ((B - T) * k) / 4); ctx.lineTo(R2, T + ((B - T) * k) / 4); ctx.stroke(); }
@@ -518,11 +582,12 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
             const path2 = [];
             for (let i = 0; i <= Math.floor(upto); i++) path2.push(P2(i));
             if (upto < N) { const i = Math.floor(upto), f = upto - i; const a = P2(i), b = P2(i + 1); path2.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
-            const lineCol = (i) => (crash && i >= N - 1 ? "#FF3B4E" : red ? "#FF6B6B" : "#4BFCA6");
+            const lineCol = (i) => ((crash && i >= N - 1) || (dip && pts[i] < pts[i - 1]) ? "#FF3B4E" : red ? "#FF6B6B" : "#4BFCA6");
             // the area under the line
             if (path2.length > 1) {
               const ga = ctx.createLinearGradient(0, T, 0, B);
-              ga.addColorStop(0, crash && drawn > 0.85 ? "rgba(255,59,78,.35)" : "rgba(75,252,166,.35)"); ga.addColorStop(1, "rgba(75,252,166,0)");
+              const sinking = (crash && drawn > 0.85) || (dip && drawn < 0.6);
+              ga.addColorStop(0, sinking ? "rgba(255,59,78,.35)" : "rgba(75,252,166,.35)"); ga.addColorStop(1, "rgba(75,252,166,0)");
               ctx.fillStyle = ga; ctx.beginPath(); ctx.moveTo(path2[0][0], B);
               path2.forEach((q) => ctx.lineTo(q[0], q[1])); ctx.lineTo(path2[path2.length - 1][0], B); ctx.closePath(); ctx.fill();
             }
@@ -535,8 +600,9 @@ async function render(jobs, { log = () => {}, each = null, cache = null } = {}) 
             if (path2.length) { const e = path2[path2.length - 1]; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(e[0], e[1], w * 0.022, 0, Math.PI * 2); ctx.fill(); }
             if (o.label) {
               ctx.font = `800 ${hh * W * 0.17}px Sora`; ctx.textAlign = "right"; ctx.textBaseline = "top";
-              ctx.fillStyle = crash && drawn > 0.85 ? "#FF5A6A" : "#4BFCA6";
-              ctx.fillText(drawn > 0.85 ? o.label : "", R2, -h / 2 + hh * W * 0.2);
+              const at = o.labelAt ?? 0.85;
+              ctx.fillStyle = (crash && drawn > 0.85) || (dip && drawn < 0.6) || o.labelRed ? "#FF5A6A" : "#4BFCA6";
+              ctx.fillText(drawn > at ? o.label : "", R2, -h / 2 + hh * W * 0.2);
             }
           }
           if (o.stripes && open > 0.5) {

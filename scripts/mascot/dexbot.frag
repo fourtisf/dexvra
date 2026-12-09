@@ -51,7 +51,8 @@ uniform float uScreenT;   // what the chest screen's picture is doing: how far t
 // the same shadows as the robot, so a mug is in its hand and not pasted beside
 // it. A still carries none (uKit = 0) and renders exactly as it did.
 uniform ivec4 uKit;       // the object in each slot: 0 none · 1 mug · 2 rocket · 3 shades · 4 siren · 5 heart · 6 nightcap · 7 magnifier
-uniform ivec4 uKitF;      // the frame each one lives in: 0 the body · 1 the head (it turns with the head)
+                          // · 8 coin · 9 trophy · 10 top hat · 11 megaphone · 12 phone · 13 button · 14 rug
+uniform ivec4 uKitF;      // the frame each one lives in: 0 the body · 1 the head (it turns with the head) · 2 the world (a rug stays put)
 uniform vec4  uKitP[4];   // where it is in that frame (xyz), and its size (w)
 uniform vec3  uKitR[4];   // its turn: yaw, pitch, roll
 uniform vec4  uKitX[4];   // what it is doing: a siren's turn, a cap's droop, a lens's power, a glint across the shades
@@ -67,6 +68,7 @@ const float M_CORE = 6.0, M_GEM = 7.0, M_SCREEN = 8.0, M_FLOOR = 9.0, M_BODY = 1
 // 0 dark shell · 1 brand glaze · 2 chrome · 3 gunmetal · 4 a light · 5 glass · 6 its own material · 7 white
 const float M_KIT = 20.0;
 const int K_MUG = 1, K_ROCKET = 2, K_SHADES = 3, K_SIREN = 4, K_HEART = 5, K_CAP = 6, K_LENS = 7;
+const int K_COIN = 8, K_TROPHY = 9, K_HAT = 10, K_MEGA = 11, K_PHONE = 12, K_BUTTON = 13, K_RUG = 14;
 
 const vec3  HC = vec3(0.0, 1.27, 0.0);       // head centre, robot frame
 const float FLOOR_Y = -1.70;
@@ -316,6 +318,13 @@ float kitReach(int id) {
   if (id == K_SIREN) return 0.52;
   if (id == K_HEART) return 0.95;
   if (id == K_CAP) return 1.95;
+  if (id == K_COIN) return 0.50;
+  if (id == K_TROPHY) return 0.80;
+  if (id == K_HAT) return 1.00;
+  if (id == K_MEGA) return 0.62;
+  if (id == K_PHONE) return 0.52;
+  if (id == K_BUTTON) return 0.85;
+  if (id == K_RUG) return 1.40;
   return 1.05;
 }
 // the cap's drooping tip: where each bend of it is, for a droop of `sway`
@@ -404,6 +413,60 @@ vec2 sdKit(int id, vec3 l, vec4 x) {
     r = opU(r, vec2(length(e - sd - normalize(sd - sc) * 0.05) / 1.2 - 0.15, 7.0));
     return r;
   }
+  if (id == K_COIN) {
+    // the Dexvra coin, its face to +z: a disc with a raised rim (the gem is struck in the shading)
+    vec2 r = vec2(sdCylZ(l, 0.40, 0.035) - 0.012, 6.0);
+    r = opU(r, vec2(length(vec2(length(l.xy) - 0.37, abs(l.z) - 0.04)) - 0.022, 6.0));
+    return r;
+  }
+  if (id == K_TROPHY) {
+    // a trophy: a cup with two handles on a stem, on a two-step base
+    vec3 c = l - vec3(0.0, 0.30, 0.0);
+    float bowl = max(sdEllipsoid(c, vec3(0.32, 0.30, 0.32)), c.y - 0.13);
+    bowl = max(bowl, -max(sdEllipsoid(c, vec3(0.28, 0.27, 0.28)), -(c.y - 0.05)));
+    vec2 r = vec2(bowl, 6.0);
+    vec3 hd = vec3(abs(l.x) - 0.33, l.y - 0.33, l.z);
+    r = opU(r, vec2(max(length(vec2(length(hd.xy) - 0.11, hd.z)) - 0.028, -hd.x + 0.0), 6.0));
+    r = opU(r, vec2(sdRoundCone(l, vec3(0.0, 0.04, 0.0), vec3(0.0, -0.24, 0.0), 0.05, 0.08), 6.0));
+    r = opU(r, vec2(sdRoundBox(l - vec3(0.0, -0.31, 0.0), vec3(0.20, 0.06, 0.20), 0.03), 0.0));
+    r = opU(r, vec2(sdRoundBox(l - vec3(0.0, -0.42, 0.0), vec3(0.27, 0.06, 0.27), 0.03), 0.0));
+    r = opU(r, vec2(sdRoundBox(l - vec3(0.0, -0.365, 0.0), vec3(0.235, 0.012, 0.235), 0.01), 1.0));
+    return r;
+  }
+  if (id == K_HAT) {
+    // a top hat: the brim, the crown, a band in the brand's colours
+    vec2 r = vec2(sdCylY(l * vec3(1.0, 1.0, 1.15), 0.80, 0.026) / 1.15 - 0.018, 0.0);
+    r = opU(r, vec2(sdCylY(l - vec3(0.0, 0.43, 0.0), 0.50, 0.40) - 0.03, 0.0));
+    r = opU(r, vec2(sdCylY(l - vec3(0.0, 0.12, 0.0), 0.512, 0.075) - 0.03, 1.0));
+    return r;
+  }
+  if (id == K_MEGA) {
+    // a megaphone along +z, the bell to the front: a hollow cone, a rim, a grip
+    float outer = sdRoundCone(l, vec3(0.0, 0.0, -0.34), vec3(0.0, 0.0, 0.26), 0.085, 0.30);
+    float inner = sdRoundCone(l, vec3(0.0, 0.0, -0.30), vec3(0.0, 0.0, 0.32), 0.05, 0.27);
+    vec2 r = vec2(max(outer, -inner), dot(l, vec3(0.0, 0.0, 1.0)) > 0.2 ? 1.0 : 7.0);
+    r = opU(r, vec2(length(vec2(length(l.xy) - 0.29, l.z - 0.27)) - 0.026, 2.0));
+    r = opU(r, vec2(sdCapsule(l, vec3(0.0, -0.08, -0.14), vec3(0.0, -0.36, -0.10), 0.045), 0.0));
+    return r;
+  }
+  if (id == K_PHONE) {
+    // a phone, its screen to +z
+    vec2 r = vec2(sdRoundBox(l, vec3(0.20, 0.38, 0.025), 0.05), 0.0);
+    r = opU(r, vec2(max(sdRoundRect(l.xy, vec2(0.172, 0.35), 0.04), abs(l.z - 0.03) - 0.006), 4.0));
+    return r;
+  }
+  if (id == K_BUTTON) {
+    // a big BUY button on a pedestal: the button sinks by x.x when it is hit
+    vec2 r = vec2(sdRoundBox(l - vec3(0.0, -0.34, 0.0), vec3(0.40, 0.26, 0.40), 0.06), 0.0);
+    r = opU(r, vec2(sdRoundBox(l - vec3(0.0, -0.40, 0.0), vec3(0.405, 0.02, 0.405), 0.02), 1.0));
+    r = opU(r, vec2(sdTorusY(l - vec3(0.0, -0.075, 0.0), 0.32, 0.032), 2.0));
+    r = opU(r, vec2(sdCylY(l - vec3(0.0, -0.02 - 0.06 * x.x, 0.0), 0.27, 0.06) - 0.04, 4.0));
+    return r;
+  }
+  if (id == K_RUG) {
+    // a rug, flat on the floor
+    return vec2(sdRoundBox(l, vec3(1.15, 0.022, 0.62), 0.02), 6.0);
+  }
   // a magnifying glass, the lens facing +z: the ring, the glass, the handle
   vec2 r = vec2(length(vec2(length(l.xy) - 0.36, l.z)) - 0.044, 6.0);
   if (!gNoLens) r = opU(r, vec2(max(length(l.xy) - 0.335, abs(l.z) - 0.010 - 0.012 * (1.0 - dot(l.xy, l.xy) / 0.112)), 5.0));
@@ -473,11 +536,14 @@ vec2 mapRobot(vec3 pw) {
   for (int i = 0; i < 4; i++) {
     int id = uKit[i];
     if (id == 0) continue;
-    vec3 base = uKitF[i] == 1 ? q : p;
+    vec3 base = uKitF[i] == 1 ? q : uKitF[i] == 2 ? pw : p;
     vec3 l = gKi[i] * (base - uKitP[i].xyz) / uKitP[i].w;
-    if ((length(l) - kitReach(id)) * uKitP[i].w > res.x) continue;
+    // a prop in the world is measured in world units, and the robot's squash
+    // scale applied below must not shrink it: it is divided out here
+    float wk = uKitF[i] == 2 ? 1.0 / min(uSquash.x, min(uSquash.y, uSquash.z)) : 1.0;
+    if ((length(l) - kitReach(id)) * uKitP[i].w * wk > res.x) continue;
     vec2 k = sdKit(id, l, uKitX[i]);
-    k.x *= uKitP[i].w;
+    k.x *= uKitP[i].w * wk;
     if (k.x < res.x) res = vec2(k.x, M_KIT + 8.0 * float(i) + k.y);
   }
   if (uProp.w > 0.0) res = opU(res, vec2(sdGem(rotY(-uSpin) * (p - uProp.xyz) / uProp.w) * uProp.w, M_GEM));
@@ -573,7 +639,7 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
     int slot = int((m - M_KIT) / 8.0 + 0.001);
     int part = int(m - M_KIT - 8.0 * float(slot) + 0.5);
     int id = uKit[slot];
-    vec3 l = gKi[slot] * ((uKitF[slot] == 1 ? q : p) - uKitP[slot].xyz) / uKitP[slot].w;
+    vec3 l = gKi[slot] * ((uKitF[slot] == 1 ? q : uKitF[slot] == 2 ? pos : p) - uKitP[slot].xyz) / uKitP[slot].w;
     vec4 kx = uKitX[slot];
     if (part == 1) {
       vec3 bc = mix(CYAN, MINT, smoothstep(-0.55, 0.75, n.y + n.x * -0.25));
@@ -591,6 +657,27 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
         vec3 red = vec3(1.0, 0.05, 0.06);
         albedo = vec3(0.30, 0.01, 0.02); F0 = vec3(0.08); rough = 0.03;
         emis += red * (0.55 + 4.2 * hot) + vec3(1.0, 0.55, 0.45) * 1.6 * pow(hot, 10.0);
+      } else if (id == K_BUTTON) {
+        // the button: green, lit from inside, brighter the harder it is hit
+        albedo = vec3(0.02, 0.25, 0.10); F0 = vec3(0.10); rough = 0.04;
+        emis += vec3(0.15, 1.0, 0.45) * (0.7 + 2.2 * kx.x + 0.5 * kx.y) * (0.6 + 0.4 * max(dot(n, LK), 0.0));
+      } else if (id == K_PHONE) {
+        // the phone's screen: a laughing face on the brand's blue
+        vec2 sv = l.xy / vec2(0.172, 0.35);
+        vec3 bgc = mix(vec3(0.02, 0.10, 0.22), vec3(0.02, 0.30, 0.45), sv.y * 0.5 + 0.5);
+        vec2 fc = (l.xy - vec2(0.0, 0.03 + 0.012 * kx.x)) / 0.14;
+        float face = length(fc) - 1.0;
+        vec3 col = bgc;
+        if (face < 0.0) {
+          col = mix(vec3(1.0, 0.78, 0.15), vec3(1.0, 0.92, 0.45), -fc.y * 0.4 + 0.5);
+          float ex = min(sdArc(fc - vec2(-0.38, 0.28), 0.22, 1.05, 1.0), sdArc(fc - vec2(0.38, 0.28), 0.22, 1.05, 1.0)) - 0.07;
+          float mo = max(length(fc - vec2(0.0, -0.18)) - 0.5, fc.y + 0.18);
+          col = mix(col, vec3(0.25, 0.08, 0.02), smoothstep(0.03, -0.03, min(ex, mo)));
+          vec2 tr = vec2(abs(fc.x) - 0.78, fc.y - 0.05 + 0.3 * kx.x);
+          col = mix(col, vec3(0.35, 0.8, 1.0), smoothstep(0.04, -0.04, length(tr / vec2(0.14, 0.22)) - 1.0));
+        }
+        albedo = vec3(0.003); F0 = vec3(0.10); rough = 0.02;
+        emis += col * 1.6;
       } else {
         emis += mix(gC1, vec3(1.0), 0.5) * 3.4 * (0.85 + 0.15 * uFlame.z);
       }
@@ -610,6 +697,26 @@ vec3 shadeRobot(vec3 pos, vec3 rd, float m, out vec3 emis) {
         float ndl = max(dot(n, LK), 0.0);
         albedo = mix(vec3(0.85, 0.03, 0.16), vec3(1.0, 0.25, 0.48), ndl); F0 = vec3(0.06); rough = 0.05;
         emis += vec3(1.0, 0.10, 0.30) * (0.22 + 0.25 * kx.x) * (0.5 + 0.5 * pow(1.0 - ndv, 2.0));
+      } else if (id == K_COIN || id == K_TROPHY) {
+        // gold, polished; the coin's face carries the Dexvra gem, struck
+        albedo = vec3(0.0); F0 = vec3(1.0, 0.80, 0.36); rough = 0.14; metal = true;
+        emis += vec3(1.0, 0.72, 0.25) * 0.12 * (0.4 + max(dot(n, LK), 0.0));
+        vec2 L = vec2(24.0 + 52.0 * l.x, 25.0 - 52.0 * (l.y + (id == K_TROPHY ? -0.33 : 0.0)));
+        bool face = id == K_COIN ? abs(l.z) > 0.03 && length(l.xy) < 0.34 : l.z > 0.18 && abs(l.y - 0.33) < 0.2;
+        if (face) {
+          float dg = sdLogoGem(L);
+          float inside = smoothstep(0.7, -0.7, dg);
+          float edge = smoothstep(1.2, 0.2, abs(dg));
+          F0 = mix(F0, vec3(1.0, 0.88, 0.55), inside); rough = mix(rough, 0.05, inside);
+          emis += mix(MINT, CYAN, 0.5) * 0.45 * inside * (id == K_TROPHY ? 1.0 : 0.6) + vec3(1.0, 0.85, 0.5) * 0.25 * edge;
+        }
+      } else if (id == K_RUG) {
+        // the rug: bands of the brand's colours and gold, with a dark border
+        float b = abs(l.x) / 1.15, w = abs(l.z) / 0.62;
+        float border = step(0.88, max(b, w));
+        float band = fract(l.x * 2.2);
+        vec3 c = band < 0.33 ? vec3(0.04, 0.45, 0.40) : band < 0.66 ? vec3(0.55, 0.36, 0.06) : vec3(0.04, 0.16, 0.35);
+        albedo = mix(c, vec3(0.03, 0.03, 0.06), border); F0 = vec3(0.02); rough = 0.8; specAmt = 0.2;
       } else if (id == K_CAP) {
         // the cap's cloth: deep blue, banded with the brand's mint
         float band = smoothstep(0.42, 0.5, fract(length(l - vec3(0.0, 0.45, 0.0)) * 3.2));

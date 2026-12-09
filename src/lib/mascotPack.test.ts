@@ -17,7 +17,7 @@ const DIR = join(ROOT, "public", "brand", "mascot");
 const require = createRequire(import.meta.url);
 // Loading the table must not need a browser: this suite runs where none is installed.
 const { POSES, BASE, CAMS, KIT, kitUniforms, stickerPoses } = require(join(ROOT, "scripts", "mascot", "dexbot.js"));
-const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, MUG_HANDLE } = require(join(ROOT, "scripts", "mascot", "motion.js"));
+const { ANIMS, ANIM_CAM, frameAt, loopSeconds, projector, ik, kitPoint, handOf, offHead, headToBody, MUG_HANDLE, TROPHY_GRIP, PHONE_GRIP, MEGA_MOUTHPIECE, MOUTH } = require(join(ROOT, "scripts", "mascot", "motion.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
 const png = (file: string) => {
@@ -218,9 +218,15 @@ test("every animation is a seamless loop — and it does move", () => {
 test("the seam of every loop is as smooth as the rest of it", () => {
   const KEYS = ["arms", "palm", "head", "bodyYaw", "lean", "spread", "gaze", "glow", "beam", "prop", "offset", "eyeScale", "blink", "squash", "ant", "handS"];
   const vec = (P: Record<string, unknown>): number[] => [...KEYS.flatMap((k) => [P[k]].flat(3) as number[]), (P.cam as { fov: number }).fov];
+  // a prop a scene holds all the way round moves across the seam too (a coin, a
+  // trophy, a hat), measured in the body's frame so a hat on the head and in a
+  // hand is one path
+  const props = (P: Record<string, unknown>): number[] => (P.kit as { frame?: string; pos: number[] }[]).flatMap((k) => (k.frame === "head" ? offHead(P.head, k) : k).pos);
   let compared = 0;
   for (const id of stickerPoses()) {
-    const f = frames(id).map(vec);
+    const F0 = frames(id);
+    const steady = F0.every((P) => P.kit.length === F0[0].kit.length);
+    const f = F0.map((P) => (steady ? [...vec(P), ...props(P)] : vec(P)));
     const N = f.length;
     const bend = (i: number) => f[i].map((v, c) => Math.abs(f[(i + N - 1) % N][c] - 2 * v + f[(i + 1) % N][c]));
     const inside = f[0].map(() => 0);
@@ -287,10 +293,11 @@ test("every sticker is a scene: props in its hands or on its head, and most say 
     if (ids.size > 0 || gem) withProp++;
     if (ANIMS[id].caption.mark) inScene++;
   }
-  assert.ok(withProp >= 8, `only ${withProp} stickers hold a modelled prop`);
+  // "buatkan versi lebih banyak lagi dan premium": the second ten are scenes too
+  assert.ok(withProp >= Math.ceil(0.8 * stickerPoses().length), `only ${withProp} of ${stickerPoses().length} stickers hold a modelled prop`);
   // a prop the shader models and no sticker uses is geometry nobody sees
   assert.deepEqual([...used].sort(), Object.keys(KIT).sort(), "a modelled prop is used by no sticker");
-  assert.ok(inScene >= 6, `only ${inScene} stickers say their words in the scene; the rest are the same caption under the robot`);
+  assert.ok(inScene >= stickerPoses().length / 2, `only ${inScene} stickers say their words in the scene; the rest are the same caption under the robot`);
 });
 
 // A prop reaches the shader as four slots of uniforms. The frame a prop lives
@@ -305,7 +312,12 @@ test("a prop reaches the shader in its slot, in its frame, and a hat takes the a
   assert.deepEqual(u.rot.slice(0, 3), [0.1, 0.2, 0.3]);
   assert.deepEqual(u.x.slice(0, 4), [7, 0, 0, 0]);
   assert.equal(u.antOn, 1, "a mug does not take the antenna away");
-  for (const hat of ["siren", "cap"]) assert.equal(kitUniforms([{ id: hat, frame: "head", pos: [0, 0.8, 0] }]).antOn, 0, `the antenna stands up through the ${hat}`);
+  for (const hat of ["siren", "cap", "tophat"]) assert.equal(kitUniforms([{ id: hat, frame: "head", pos: [0, 0.8, 0] }]).antOn, 0, `the antenna stands up through the ${hat}`);
+  // a top hat in a HAND leaves the antenna where it is: only a hat on the head takes its place
+  assert.equal(kitUniforms([{ id: "tophat", frame: "body", pos: [1, 0, 0.8] }]).antOn, 1, "the antenna vanished while the hat was in a hand");
+  // a rug lies in the world, and stays there while the robot moves
+  assert.deepEqual(kitUniforms([{ id: "rug", frame: "world", pos: [0, -1.3, 0] }]).frame, [2, 0, 0, 0]);
+  assert.throws(() => kitUniforms([{ id: "mug", frame: "hand", pos: [0, 0, 0] }]), /no such frame/);
   assert.throws(() => kitUniforms([{ id: "sword", pos: [0, 0, 0] }]), /no such prop/);
   assert.throws(() => kitUniforms(Array(5).fill({ id: "mug", pos: [0, 0, 0] })), /at most four/);
 });
@@ -359,6 +371,78 @@ test("a prop in a hand stays in the hand through the groove", () => {
     assert.ok(d < 1e-6, `the mug's handle is ${d.toFixed(3)} from the fist that holds it`);
   }
   assert.ok(looked > 50, "the mug is never held — this test is looking at nothing");
+});
+
+// The second ten hold a trophy and a phone by a grip, as GM holds its mug by
+// the handle: the groove moves the body under them every beat, and the prop
+// must stay in the fist that holds it.
+test("a trophy and a phone stay in the hands that hold them, through the groove", () => {
+  const held = [["gg", "trophy", 1, TROPHY_GRIP, 0.12], ["lol", "phone", 0, PHONE_GRIP, 0.15]] as const;
+  for (const [id, prop, arm, grip, k] of held) {
+    let looked = 0;
+    for (const P of frames(id)) {
+      const kit = P.kit.find((x: { id: string }) => x.id === prop);
+      if (!kit) continue;
+      looked++;
+      const a = kitPoint(kit, grip), h = handOf(P.arms[arm], k);
+      const d = Math.hypot(a[0] - h[0], a[1] - h[1], a[2] - h[2]);
+      assert.ok(d < 1e-6, `${id}: the ${prop}'s grip is ${d.toFixed(3)} from the hand that holds it`);
+    }
+    assert.ok(looked > 30, `${id}: no ${prop} to look at`);
+  }
+});
+
+// BIG NEWS! holds a megaphone to its mouth. The megaphone is placed from the
+// head the act posed, so a groove that nodded the head afterwards would leave
+// the mouth behind the mouthpiece on every beat (headK 0 is what stops it).
+// The mouthpiece is held level with the mouth: whatever else moves, the gap
+// between them never opens vertically.
+test("the megaphone stays at the mouth through the groove", () => {
+  let looked = 0;
+  for (const P of frames("bignews")) {
+    const mega = P.kit.find((k: { id: string }) => k.id === "megaphone");
+    const a = kitPoint(mega, MEGA_MOUTHPIECE), m = headToBody(P.head, MOUTH);
+    looked++;
+    assert.ok(Math.abs(a[1] - m[1]) < 1e-6, `the mouthpiece is ${(a[1] - m[1]).toFixed(3)} off the mouth`);
+  }
+  assert.ok(looked > 30);
+});
+
+// SER's top hat lives on the head, leaves it, is caught, and is tossed back:
+// a prop that changes the frame it lives in. At the moment it changes, the hat
+// in the old frame and the hat in the new one must be the same hat in the same
+// place, or it jumps — and a converted hat that forgot the head's turn is a
+// jump exactly the size of the turn. Found from the frames: wherever a prop's
+// frame differs between two frames, the change is narrowed down to a moment
+// and the hat is compared on either side of it.
+test("a prop that moves from the head to a hand and back never jumps", () => {
+  // where the prop is ON THE FRAME, through the projector (which has its own
+  // idea of the head's turn): the conversion the scene uses is the thing under
+  // test, so it may not be the thing the test measures with. Three points of
+  // the prop pin its place and its turn.
+  const PTS = [[0, 0, 0], [0, 0.8, 0], [0.7, 0, 0.3]];
+  const onFrame = (P: Record<string, unknown>, k: { frame?: string }) => { const at = projector(P); return PTS.map((lp) => at(kitPoint(k, lp), k.frame === "head" ? "head" : "body")); };
+  let switches = 0;
+  for (const id of stickerPoses()) {
+    const N = Math.round(loopSeconds(id) * 30);
+    const F = frames(id);
+    for (let i = 0; i < N; i++) {
+      const a = F[i], b = F[(i + 1) % N];
+      for (const ka of a.kit as { id: string; frame?: string }[]) {
+        const kb = (b.kit as { id: string; frame?: string }[]).find((k) => k.id === ka.id);
+        if (!kb || (ka.frame || "body") === (kb.frame || "body")) continue;
+        // narrow the change down to a moment, then look either side of it
+        let lo = i / N, hi = (i + 1) / N;
+        for (let s = 0; s < 40; s++) { const mid = (lo + hi) / 2; const km = frameAt(id, mid).kit.find((k: { id: string }) => k.id === ka.id); if ((km.frame || "body") === (ka.frame || "body")) lo = mid; else hi = mid; }
+        const P0 = frameAt(id, lo), P1 = frameAt(id, hi);
+        const s0 = onFrame(P0, P0.kit.find((k: { id: string }) => k.id === ka.id)), s1 = onFrame(P1, P1.kit.find((k: { id: string }) => k.id === ka.id));
+        const d = Math.max(...s0.map((q, j) => Math.hypot(q[0] - s1[j][0], q[1] - s1[j][1])));
+        assert.ok(d < 1e-4, `${id}: the ${ka.id} jumps ${(d * 512).toFixed(1)} px going from the ${ka.frame || "body"} to the ${kb.frame || "body"}`);
+        switches++;
+      }
+    }
+  }
+  assert.ok(switches >= 2, "no prop ever changes frame — this test is looking at nothing");
 });
 
 // A sticker panel shows the FIRST frame before it plays anything, and a chat
@@ -482,7 +566,7 @@ test("every frame of every animation asks only for what the shader and the rende
       assert.ok(P.kit.length <= 4, `${id} frame ${i}: ${P.kit.length} props, and the shader holds four`);
       for (const k of P.kit) {
         assert.ok(KIT[k.id], `${id} frame ${i}: no model for a "${k.id}"`);
-        assert.ok(["body", "head", undefined].includes(k.frame), `${id} frame ${i}: a ${k.id} in no frame the shader knows ("${k.frame}")`);
+        assert.ok(["body", "head", "world", undefined].includes(k.frame), `${id} frame ${i}: a ${k.id} in no frame the shader knows ("${k.frame}")`);
         assert.ok(k.pos.length === 3 && (k.size ?? 1) > 0.02, `${id} frame ${i}: a ${k.id} at ${k.pos} of size ${k.size}`);
       }
       assert.doesNotThrow(() => kitUniforms(P.kit));
