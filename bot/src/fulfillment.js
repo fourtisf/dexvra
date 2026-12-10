@@ -1398,16 +1398,15 @@ async function fulfillBanner(ctx, order) {
 // ── Buyer success copy (premium markup — rendered to entities by tpl.render) ─
 // Post links are shown as RAW visible URLs (https://t.me/dexvralisting/6), not
 // hidden behind "open ↗" markup — operator preference from live testing.
-// The label is OUR text, so its emoji animate like the template's own do: a
-// variable is never promoted (a token name must not be rewritten), and the 🔔 a
-// saved receipt prints through {postLinks} went out plain beside Dexvra's tiles.
+// The label's 🔔 animates like the template's own emoji: templates.render's
+// final pass promotes every emoji a {var} carries (it went out plain once).
 function linkLines(links) {
-  return (links || []).map((l) => `${tpl.promoteTemplate(l.label)}: ${l.url}`).join("\n");
+  return (links || []).map((l) => `${l.label}: ${l.url}`).join("\n");
 }
 // The editable {announceX} placeholder — a clean "Announce on X" link when a
 // tweet exists, empty otherwise (collapseGaps drops the blank line).
 function announceXLine(xUrl) {
-  return xUrl ? `${tpl.promoteTemplate("🔔")} Dexvra (X): ${xUrl}` : ""; // our copy: promoted (a var never is)
+  return xUrl ? `🔔 Dexvra (X): ${xUrl}` : "";
 }
 /** The buyer's receipt. Xpress and Listing & Trending are different products —
  *  one is a listing, the other adds a ranked tier and a timed Trending run — so
@@ -1501,7 +1500,7 @@ function successBanner(run, links, xUrl, queued) {
     startsAt: when(run.startsAt),
     endsAt: when(run.endsAt),
     queueNote: queued
-      ? `${tpl.promoteTemplate("⏳")} **Not live yet — every banner slot is taken right now.** Your run is reserved: it goes live ` +
+      ? "⏳ **Not live yet — every banner slot is taken right now.** Your run is reserved: it goes live " +
         `automatically on **${when(run.startsAt)}** and runs the full time you paid for — nothing else to do. ` +
         "Your announcement post is going out now."
       : "",

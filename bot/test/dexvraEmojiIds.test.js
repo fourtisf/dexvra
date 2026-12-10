@@ -224,15 +224,18 @@ test("a saved board title or mark that is the old plain default is not operator 
   }
 });
 
-test("every PLAIN emoji in a template animates once published — as the main bot means it, never in a var", () => {
+test("every PLAIN emoji in a template animates once published — as the main bot means it, a var's included", () => {
   const on = tpl.render("buybot_on", {});
   const ce = (r) => r.entities.filter((e) => e.type === "custom_emoji");
   assert.equal(ce(on)[0].custom_emoji_id, idFor("dot-on"), "🟢 'Buy bot on' is a green dot");
   assert.equal(ce(tpl.render("buybot_off", {}))[0].custom_emoji_id, idFor("dot-off"));
   assert.equal(ce(tpl.render("checking_payment", {}))[0].custom_emoji_id, idFor("hourglass"));
-  // a project's own text is never rewritten: only the template's emoji
+  // the RULE CHANGED ("saya ingin semua emoji pakai emoji dexvra"): a var's
+  // emoji becomes Dexvra's too, in templates.render's final pass — the text
+  // itself is still never rewritten, only an entity is laid over the emoji
   const r = tpl.renderValue("🚀 {name}", { name: "Moon 🚀 Coin" });
-  assert.deepEqual(ce(r).map((e) => e.offset), [0], "the var's 🚀 stays plain");
+  assert.equal(r.text, "🚀 Moon 🚀 Coin", "the characters are the project's own");
+  assert.deepEqual(ce(r).map((e) => e.offset), [0, r.text.indexOf("🚀", 1)], "the var's 🚀 is Dexvra's too");
   // a legacy HTML template keeps its HTML path
   assert.ok(tpl.renderValue("<b>🚀 hi</b>", {}).html != null);
   // PREMIUM_EMOJI_PROMOTE=0 keeps every template exactly as stored

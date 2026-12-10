@@ -1,11 +1,12 @@
 // "dan liat ada 1 emoji tidak memakai emoji dexvra fixkan" — the buy-bot setup
 // receipt went out with every icon Dexvra's but the 📃 in front of the token's
 // name. That row is built in CODE and handed to the template as a {var}, and a
-// var is never promoted (it carries the token's own name). So the icon a var
-// carries is OUR copy, and the code promotes it itself. The same shape, found by
-// sweeping bot/src: the /buybot ON/OFF state, the review card's "🚀 Still
-// bonding" line, the receipt's 🔔 Dexvra (X) line and ⏳ queue note, and the pay
-// card's appended 🔗 Network line.
+// var was never promoted. templates.render's FINAL PASS now promotes every emoji
+// left in the rendered message, so no var can carry one past it — these tests
+// drive the shapes a sweep of bot/src found: the /buybot ON/OFF state, the
+// review card's "🚀 Still bonding" line, the receipt's 🔔 Dexvra (X) line and ⏳
+// queue note, and the pay card's appended 🔗 Network line (appended AFTER the
+// render, so it carries its own entity).
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -79,8 +80,11 @@ test("the buy-bot setup receipt's 📃 row is Dexvra's emoji, the token's name u
 
 test("the bonding line, the X line and the queue note carry Dexvra's emoji", () => {
   // the vars, as the code builds them
+  // the code writes a plain 🚀 into the var; templates.render's final pass makes it Dexvra's
   const bonding = require("../src/handlers/listing")._test.bondingLine({ bonding: { launchpad: "pump.fun", progressPct: 40 } });
-  assert.ok(bonding.includes(`[🚀](emoji/${idOfChar("🚀")})`), bonding);
+  assert.ok(bonding.includes("🚀 **Still bonding**"), bonding);
+  const card = payloadArgs(require("../src/templates").render("review_card", { bonding, symbol: "$TWO", name: "TwoStrangers" }), false);
+  assert.ok(premiumAt(card.text, card.extra.entities, "🚀"), "the review card's bonding 🚀");
   const fulfillment = require("../src/fulfillment");
   const banner = fulfillment._successBanner({ slot: "A", startsAt: Date.now() + 3600e3, endsAt: Date.now() + 7200e3 }, [], "https://x.com/i/status/1", true);
   const b = payloadArgs(banner, false);

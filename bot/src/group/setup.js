@@ -508,10 +508,9 @@ async function applyToken(ctx, input) {
       symbol: safeSym,
       // Prebuilt, so a token with no name resolved prints just the ticker
       // instead of "your token $ALON" — same rule as the buy cards' 📃 row.
-      // The icon is OUR copy, promoted here: a var is never promoted (it carries
-      // the token's name), so a 📃 written into it went out plain while every
-      // other icon on the card was Dexvra's ("ada 1 emoji tidak memakai emoji dexvra")
-      nameRow: name ? `${tpl.promoteTemplate("📃")} **${safeName}** ${safeSym}` : `${tpl.promoteTemplate("📃")} **${safeSym || "your token"}**`,
+      // (the 📃 becomes Dexvra's in templates.render's final pass, like every
+      // emoji a var carries — no caller promotes its own)
+      nameRow: name ? `📃 **${safeName}** ${safeSym}` : `📃 **${safeSym || "your token"}**`,
       address,
       ...links,
       minBuy: usd$(cfg.minBuyOf(g)),
@@ -876,7 +875,7 @@ function statusPanel(chatId) {
           : usd$(g.whaleWalletUsd || whaleCfg.get().walletUsd) +
             (holdings.supports(g.chain) ? "" : " (not readable on this network)"),
       pin: g.pin === false ? "off" : "on",
-      state: g.on ? `${tpl.promoteTemplate("🟢")} ON` : `${tpl.promoteTemplate("🔴")} OFF`, // our copy: promoted (a var never is)
+      state: g.on ? "🟢 ON" : "🔴 OFF",
     }),
     false,
   );

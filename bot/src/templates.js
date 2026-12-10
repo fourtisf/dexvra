@@ -2079,7 +2079,38 @@ function leadChainEmoji(val) {
     .join("\n");
 }
 
+/**
+ * ⚠️ THE FINAL PASS: every plain emoji left in the RENDERED message that Dexvra
+ * has becomes Dexvra's — the ones a {var} brought in included.
+ *
+ * "bagaimana agar masalah ini tidak terjadi lgi saya ingin semua emoji pakai
+ * emoji dexvra": the buy-bot receipt went out with every icon Dexvra's but the
+ * 📃 in front of the token's name. promoteTemplate (below) promotes the
+ * TEMPLATE's own emoji, before substitution; a row built in code and handed in
+ * as a var was never promoted, and a template render is never decorated on the
+ * way out either. A rule each caller had to remember ("promote the icon you
+ * write into a var") is one the next var forgets — so it is applied here, once,
+ * on what the reader actually receives, and no var can carry a plain emoji past
+ * it. An emoji in a token's own name becomes Dexvra's too when the pack has it:
+ * that was the ask, "semua emoji".
+ *
+ * Never touched, by promoteEmoji's own rules: an emoji already covered by a
+ * custom emoji (a token's own logo emoji, an operator's choice), anything in
+ * code/pre, an emoji an entity's edge cuts. The legacy HTML shape is left as it
+ * is, the rule promoteTemplate states for it. At most 100 custom emoji in one
+ * message — Telegram's own ceiling, the existing ones counted.
+ */
+function promoteRendered(p) {
+  if (promoteOff() || !dexvra.loaded()) return p;
+  if (!p || typeof p !== "object" || p.text == null) return p;
+  return premium.promoteEmoji(p, idInContext, 100);
+}
+
 function renderValue(rawVal0, varsIn, opts) {
+  return promoteRendered(renderValueRaw(rawVal0, varsIn, opts));
+}
+
+function renderValueRaw(rawVal0, varsIn, opts) {
   // Dexvra's own links underneath whatever the caller passed (caller wins), so
   // {xlisting} & friends resolve in every template. Applied BEFORE dropEmptyLines
   // so a line carrying only {xlisting} counts as filled and survives.
@@ -2635,6 +2666,7 @@ const groups = () => {
 };
 
 module.exports = {
+  promoteRendered,
   promoteTemplate,
   leadChainEmoji,
   dexvraFor: dexvraForLegacy,

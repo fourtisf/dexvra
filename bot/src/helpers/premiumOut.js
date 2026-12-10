@@ -23,9 +23,10 @@
 //     has said it is a group (`noteChat`); anything else is left alone;
 //   • a payload that already carries entities, or Markdown — a template or a
 //     project's own text, which keep the emoji they were given;
-//   • a payload marked `dexvraPlainEmoji` — a template render (payloadArgs,
-//     already promoted at render; its {vars} are never rewritten). The marker
-//     is always stripped before the request goes out;
+//   • the TEXT of a payload marked `dexvraPlainEmoji` — a template render
+//     (payloadArgs), already promoted at render, {vars} included. Only an emoji
+//     left plain (text a caller appended after the render) gets the same final
+//     pass (templates.promoteRendered). The marker is always stripped;
 //   • a button LABEL's own text (a label carries no entities). What a button gets
 //     instead is an ICON: its leading emoji becomes `icon_custom_emoji_id`
 //     (shared/emoji/buttonIcons.js), in the same chats and with the same owner
@@ -123,11 +124,11 @@ function prepareText(method, payload) {
   if (!payload || typeof payload !== "object") return { body: payload, plain: payload, decorated: false };
   let plain = payload;
   const content = payload[CONTENT] === true;
-  if (MARK in payload || CONTENT in payload) {
+  const marked = MARK in payload;
+  if (marked || CONTENT in payload) {
     plain = { ...payload };
     delete plain[MARK];
     delete plain[CONTENT];
-    if (MARK in payload) return { body: plain, plain, decorated: false };
   }
   const isText = TEXT_METHODS.has(method), isCap = CAPTION_METHODS.has(method);
   if (!isText && !isCap) return { body: plain, plain, decorated: false };
@@ -138,6 +139,17 @@ function prepareText(method, payload) {
   const value = payload[field];
   if (typeof value !== "string" || !value) return { body: plain, plain, decorated: false };
   const mode = plain.parse_mode;
+  // A template render: already promoted at render (templates.render's final
+  // pass — its {vars} included). What can still be plain is text a caller
+  // appended AFTER the render, so the same final pass runs on what is left. The
+  // legacy HTML shape keeps its own rule, as at render.
+  if (marked) {
+    if (mode) return { body: plain, plain, decorated: false };
+    const ents = Array.isArray(plain[entField]) ? plain[entField] : [];
+    const r = require("../templates").promoteRendered({ text: value, entities: ents });
+    if (!r || !Array.isArray(r.entities) || r.entities.length === ents.length) return { body: plain, plain, decorated: false };
+    return { body: { ...plain, [entField]: r.entities }, plain, decorated: true };
+  }
   const upgrade = (v) => (content ? require("../templates").upgradeLegacy(v) : v);
   if (mode === "HTML") {
     const next = premiumize(upgrade(value), idFor, MAX_PER_MESSAGE);

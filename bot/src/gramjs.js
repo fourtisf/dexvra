@@ -250,6 +250,11 @@ function fileAttributes(mediaType, Api) {
  *  user can post in. Returns a Bot-API-shaped { message_id, chat } or throws. */
 async function sendToChannel(channel, { text, entities, media, mediaType, replyTo, pin }) {
   try {
+    // The premium account may carry custom emoji in a channel, so the channel
+    // gets the same final pass every template render gets (templates.
+    // promoteRendered): an emoji appended to a post AFTER its render is
+    // Dexvra's too ("saya ingin semua emoji pakai emoji dexvra").
+    if (typeof text === "string" && text) ({ entities } = require("./templates").promoteRendered({ text, entities: entities || [] }));
     const c = await getClient();
     const t = lib();
     const target = await resolveTarget(c, channel);
@@ -434,6 +439,8 @@ module.exports = {
   isPremiumEmojiError,
   recordEmojiRefusal,
   _fileAttributes: fileAttributes,
+  // tests: a client to post through, instead of connecting
+  _setClient: (c) => { client = c; },
   diagnose,
   _resolveFile: resolveFile,
 };

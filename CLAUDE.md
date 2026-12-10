@@ -19976,9 +19976,10 @@ A var is never promoted, because it carries the token's own name. A template
 render is also never decorated on the way out (the `dexvraPlainEmoji` marker).
 So an icon written into a var was the one emoji nothing reached.
 
-**The code promotes the icon it writes** (`tpl.promoteTemplate("📃")`), and only
-the icon: the name beside it stays exactly as the token spells it. A sweep of
-`bot/src` for the same shape found five more, all fixed the same way:
+**Fixed first by promoting each icon in the code that writes it, then for
+good by `templates.promoteRendered`** (the section after this one), which
+promotes every emoji a var carries. A sweep of `bot/src` for the same shape
+found five more:
 - the `/buybot` status's 🟢 ON / 🔴 OFF. These are the main bot's status dots,
   never the BUY badge.
 - the review card's "🚀 Still bonding" line;
@@ -19995,6 +19996,75 @@ cd bot && node scripts/run-tests.js test/codeVarEmoji.test.js   # 3 tests, no ne
 Seven guarantees are MUTATION-TESTED, one per icon: each one put back as a
 plain emoji fails a test. The receipt and the `/buybot` card are driven through
 Telegraf from the reported link.
+
+## "bagaimana agar masalah ini tidak terjadi lgi saya ingin semua emoji pakai emoji dexvra" — one final pass, three nets
+
+The 📃 on the buy-bot receipt was not one missing icon. It was a class:
+**an emoji that reached a message through a `{var}`**. `promoteTemplate`
+promotes the TEMPLATE's own emoji before substitution. A row built in code and
+handed in as a var was never promoted, and a template render is never decorated
+on the way out. The previous round fixed six such vars by hand, and the
+seventh would have been found by screenshot again.
+
+So the rule moved to the one place every message passes through, and a guard
+holds it:
+
+| net | where | covers |
+| --- | --- | --- |
+| **1. the render's final pass** | `templates.promoteRendered`, run by `renderValue` on the RENDERED payload | every template, every `{var}`, every nested `tpl.markup` fragment: DMs, groups, channel posts (GramJS and Bot API), receipts |
+| **2. the transport** | `premiumOut`: a marked template render gets the same final pass | text a caller appended AFTER the render, in a DM or a group |
+| **3. the channel post** | `gramjs.sendToChannel` runs `promoteRendered` first | text appended to a channel post after its render |
+| (already) | `premiumOut` / trade bot `tg()` | text written in code |
+| (already) | `buttonIcons` | button labels |
+
+- **⚠️ THE RULE CHANGED, on the owner's call.** A var's emoji used to be left
+  plain, on the reasoning that a token's name must not be rewritten. It still
+  is not rewritten: the characters are untouched, and an entity is laid over
+  the emoji. So an emoji in a token's own name becomes Dexvra's too when the
+  pack has one. That is what "semua emoji" asks for. `dexvraEmojiIds.test.js`
+  pinned the old rule, and now pins the new one and says why.
+- **Never touched, by `promoteEmoji`'s own rules:**
+  - an emoji already covered by a custom emoji (a token's own logo emoji, an
+    operator's pasted choice);
+  - anything inside code or pre;
+  - an emoji that an entity's edge cuts.
+
+  The legacy HTML shape keeps its rule at render and at the transport. At most
+  100 custom emoji in one message, Telegram's ceiling, with the existing ones
+  counted.
+- **The six per-var promotions from the round before were removed.** They were
+  a rule each caller had to remember, which is the thing this replaces. The
+  pay card's appended 🔗 Network line keeps its own entity, because it is
+  appended after the render and outside net 1. Nets 2 and 3 would catch it,
+  but the block is built right where it is written.
+- `PREMIUM_EMOJI_PROMOTE=0` turns the final pass off together with the rest of
+  the template promotion.
+
+**The guard (`emojiFinalPass.test.js`) renders EVERY template with an emoji in
+EVERY placeholder.** It fails if a single emoji the pack has reaches the reader
+plain. A var added tomorrow, built in code and carrying an icon, is covered
+without anybody remembering to promote it. The same file drives nets 2 and 3
+with an emoji appended after the render.
+
+**What still cannot be Dexvra's, and is said rather than hidden:**
+- an emoji the pack does not draw. `emojiPackCoverage.test.js` fails when
+  `bot/src` prints one, and `npm run emoji:audit` names any in the box's saved
+  templates;
+- a callback toast (`answerCbQuery`), which Telegram draws as plain text;
+- an X post.
+
+```bash
+cd bot && node scripts/run-tests.js test/emojiFinalPass.test.js test/codeVarEmoji.test.js   # 4 + 3 tests, no network
+cd /opt/dexvra/bot && npm run emoji:audit                                                   # the box's saved templates
+```
+
+Five guarantees are MUTATION-TESTED rather than argued, and each fails a test:
+the final pass a no-op, `renderValue` skipping it, the transport's
+marked-payload branch removed, the channel post's pass removed, and the
+`PREMIUM_EMOJI_PROMOTE=0` switch ignored.
+
+**Config a fix depends on:** nothing. `bot/` only, so `npm run deploy` does the
+ecosystem restart.
 
 ## Conventions
 
