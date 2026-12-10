@@ -371,16 +371,22 @@ const PICTO = /\p{Extended_Pictographic}/u;
 const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 const FRAG_RE = /\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g;
 const NO_FRAG_CHAR = /[[\]()`*\n]/;
+// idFor(grapheme, after, linkUrl): `after` is the text following the emoji and
+// `linkUrl` the url of a text_link entity that starts right after it — an emoji
+// in front of a link means that link's platform (❌ before an X link is the X
+// logo, not a red cross; templates.js idInContext).
 function promoteEmoji(val, idFor, max = 50) {
   if (typeof idFor !== "function") return val;
   if (val && typeof val === "object" && val.text != null) return promoteEntities(val, idFor, max);
   if (val == null || typeof val === "object") return val;
   const s = String(val);
   let count = (s.match(FRAG_RE) || []).length;
-  const wrap = (chunk) => {
+  const wrap = (chunk, base) => {
     let r = "";
+    let off = base;
     for (const { segment: g } of SEGMENTER.segment(chunk)) {
-      const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g) : null;
+      off += g.length;
+      const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g, s.slice(off), null) : null;
       if (id) {
         r += `[${g}](emoji/${id})`;
         count++;
@@ -392,10 +398,20 @@ function promoteEmoji(val, idFor, max = 50) {
   let last = 0;
   FRAG_RE.lastIndex = 0;
   for (let f; (f = FRAG_RE.exec(s)) !== null; ) {
-    out += wrap(s.slice(last, f.index)) + f[0];
+    out += wrap(s.slice(last, f.index), last) + f[0];
     last = f.index + f[0].length;
   }
-  return out + wrap(s.slice(last));
+  return out + wrap(s.slice(last), last);
+}
+/** The url of the text_link that begins right after `end` (whitespace between allowed), or null. */
+function linkAfter(entities, text, end) {
+  let best = null;
+  for (const e of entities || []) {
+    if (e.type !== "text_link" || e.offset < end) continue;
+    if (/\S/.test(String(text).slice(end, e.offset))) continue;
+    if (!best || e.offset < best.offset) best = e;
+  }
+  return best ? String(best.url || "") : null;
 }
 function promoteEntities(val, idFor, max) {
   const text = String(val.text);
@@ -414,7 +430,7 @@ function promoteEntities(val, idFor, max) {
       return (e.offset > at && e.offset < end) || (eEnd > at && eEnd < end);
     });
     if (blocked) continue;
-    const id = idFor(g);
+    const id = idFor(g, text.slice(end), linkAfter(ents, text, end));
     if (!id) continue;
     add.push({ type: "custom_emoji", offset: at, length: g.length, custom_emoji_id: String(id) });
     count++;
@@ -426,6 +442,7 @@ function promoteEntities(val, idFor, max) {
 
 module.exports = {
   promoteEmoji,
+  linkAfter,
   ensureCode,
   appendBlock,
   parse,

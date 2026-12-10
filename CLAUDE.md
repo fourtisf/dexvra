@@ -19381,6 +19381,50 @@ the box's data could. The audit is the tool written for exactly that.
 never published), then the restart it prints, then `npm run emoji:audit`
 should read 174 of 174.
 
+###### "logo x aturan logo x bukan silang" — the emoji in front of a link means the link
+
+The audit read 174 of 174 and the welcome card went out with Dexvra's RED
+CROSS in front of "Dexvra Listing" and "Dexvra Announce", which are X links.
+Every emoji there was Dexvra's, and one was the wrong one. The audit counts
+whose emoji it is, not what it means.
+
+- **The X-logo rule read the LABEL** (`X_AFTER`: `^\s*\[?X\b`). So `❌ [X](…)`
+  got the X logo, and `❌ [Dexvra Listing](https://x.com/…)` fell through to the
+  character, i.e. the red cross. The SHIPPED welcome card had the same defect:
+  a plain `❌ [Listing Alerts on X]({xlisting})` was promoted as the red cross.
+- **It reads where the link GOES now**, in every shape a link is stored:
+  - `[X](…)` or `X:`;
+  - any `[label](x.com|twitter.com…)`, bold or not;
+  - the X placeholders `{xlisting}` / `{twitter}`;
+  - a raw x.com url;
+  - an HTML `<a href>`;
+  - an admin-pasted `text_link` entity (`premium.linkAfter`; the url is not in
+    the text there).
+- **`templates.idInContext` is the one owner** of "a plain emoji in its
+  context". The template promotion, another pack's emoji (`dexvraFor`) and the
+  outgoing transport (`premiumOut.idFor`) all call it. `premium.promoteEmoji`
+  and `shared/emoji/premiumize.js` pass the text after each emoji to the lookup.
+  A lookup that ignores it (the trade bot's) is unchanged.
+- **Only a cross takes the link's meaning** (❌ ✖ ✕ ✗ ✘ ❎). Another emoji in
+  front of an X link keeps its own picture, and a cross anywhere else is still
+  the red cross. ✖ stays plain except in front of an X link.
+
+Thirteen guarantees are MUTATION-TESTED rather than argued. Each fails the
+driven test of the reported card:
+- **the rule:** the rule back to the label, the markdown link ignored, the X
+  placeholders ignored, a bold link ignored, any emoji becoming the X logo,
+  every cross becoming it;
+- **the paths:** the template promotion, another pack's emoji, the entity
+  shape, the markup walk, the HTML walk and the transport each losing the
+  context.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js   # 16 tests, no network
+```
+
+**Config a fix depends on:** nothing. Deploy and restart. ⚠️ `shared/` and
+`bot/` changed, so `npm run deploy` restarts all three bot processes.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

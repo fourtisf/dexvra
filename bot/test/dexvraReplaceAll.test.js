@@ -203,3 +203,48 @@ test("emoji:audit reads a slot the way the bot does: by the slot's meaning, not 
   assert.deepEqual(a.kept, [], "another pack's 🟠 on Solana's line goes out as Solana's mark — nothing is left");
   assert.equal(a.replaced.length, 2);
 });
+
+// "logo x aturan logo x bukan silang": the welcome card's X links are labelled
+// "Dexvra Listing" / "Dexvra Announce", not "X", and the cross in front of them
+// went out as Dexvra's red cross. The meaning is decided by where the LINK goes.
+test("a cross in front of an X link is the X logo, whatever the link's label says — every stored shape", async (t) => {
+  t.after(() => tpl.resetTemplate("welcome"));
+  const X = idOf("x"), CROSS = idOf("cross");
+  // another pack's ❌, in a saved markup template (the reported card)
+  const saved = `[🔗](emoji/${FOREIGN}) **Official Links**\n` +
+    `[❌](emoji/${FOREIGN}) [Dexvra Listing](https://x.com/listingdexvra)\n` +
+    `[❌](emoji/${FOREIGN}) **[Dexvra Announce](https://twitter.com/dexvra)**\n` +
+    `[❌](emoji/${FOREIGN}) [Listing Alerts]({xlisting})\n` +
+    `[❌](emoji/${FOREIGN}) That doesn't look like a contract address.`;
+  const up = tpl.upgradeLegacy(saved);
+  const ids = [...up.matchAll(/\[❌\]\(emoji\/(\d+)\)/g)].map((m) => m[1]);
+  assert.deepEqual(ids, [X, X, X, CROSS], "x.com, twitter.com and {xlisting} links get the X logo; an error keeps the red cross");
+  // PLAIN ❌ in a template — the shipped welcome card itself has one before {xlisting}
+  await tpl.setTemplate("welcome", "❌ [Dexvra Listing]({xlisting})\n❌ [Website]({site})\n✖ [Dexvra Announce](https://x.com/dexvra)");
+  // the welcome card's own render path (render → promote → substitute)
+  const ceIds = (v) => (typeof v === "string"
+    ? [...v.matchAll(/\[(?:❌|✖)\]\(emoji\/(\d+)\)/g)].map((m) => m[1])
+    : v.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id));
+  assert.deepEqual(ceIds(tpl.render("welcome")), [X, CROSS, X],
+    "a plain cross before an X link is the X logo; before the website it is the red cross; ✖ (plain elsewhere) too");
+  // an admin-pasted {text, entities} copy: the link is a text_link ENTITY, not in the text
+  const text = "❌ Dexvra Listing\n❌ Website";
+  const ents = [
+    { type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 2, length: 14, url: "https://x.com/listingdexvra" },
+    { type: "custom_emoji", offset: 17, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 19, length: 7, url: "https://dexvra.io" },
+  ];
+  const e = tpl.upgradeLegacy({ text, entities: ents });
+  assert.deepEqual(e.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id), [X, CROSS]);
+  await tpl.setTemplate("welcome", { text, entities: ents.filter((x) => x.type === "text_link") });
+  assert.deepEqual(ceIds(tpl.render("welcome")), [X, CROSS], "plain crosses in the entity shape");
+  // the outgoing transport: an HTML text in code, and a plain one
+  const html = po.prepare("sendMessage", { chat_id: 42, parse_mode: "HTML", text: `❌ <a href="https://x.com/dexvra">Dexvra</a>\n❌ Something failed` }).body.text;
+  assert.deepEqual([...html.matchAll(/emoji-id="(\d+)"/g)].map((m) => m[1]), [X, CROSS]);
+  const p2 = po.prepare("sendMessage", { chat_id: 42, text: "❌ https://x.com/dexvra\n❌ nope" }).body;
+  assert.deepEqual(p2.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id), [X, CROSS]);
+  // only a CROSS takes the link's meaning: another emoji in front of an X link keeps its own
+  const g = po.prepare("sendMessage", { chat_id: 42, text: "🌐 [Dexvra on X](https://x.com/dexvra)" }).body;
+  assert.deepEqual(g.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id), [idOf("globe")]);
+});

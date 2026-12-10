@@ -65,7 +65,9 @@ const groups = new Set();
 
 /** The main bot's meaning of a character (MAIN_BOT, then the first upload), or null.
  *  ✖ and 🔢 are null there (MAIN_BOT): this code means "close" and "a number". */
-const idFor = (g) => dexvra.idForChar(g);
+// as the main bot means the character, in its context: a cross in front of an X
+// link is the X logo (templates.js idInContext — one owner for templates and code)
+const idFor = (g, after, url) => require("../templates").idInContext(g, after, url);
 
 /** Remember a chat an update came from, when it is a group (a channel never is). */
 function noteChat(chat) {

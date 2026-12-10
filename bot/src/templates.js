@@ -1856,7 +1856,7 @@ function promoteTemplate(val) {
   // tag stays a tag), but its plain emoji are not promoted — markup would flip it
   // out of the HTML path, and such a post may go to a channel through the Bot API
   if (typeof val === "string" && !premium.hasPremiumMarkup(val) && premium.looksLikeHtml(val)) return upgradeLegacy(val);
-  return premium.promoteEmoji(upgradeLegacy(val), dexvra.idForChar);
+  return premium.promoteEmoji(upgradeLegacy(val), idInContext);
 }
 
 /**
@@ -1870,8 +1870,39 @@ function promoteTemplate(val) {
  * a token's own logo emoji, or Dexvra has nothing for that character — then the
  * emoji stays as it was.
  */
-const X_AFTER = (after) => /^\s*\[?X\b/.test(String(after || ""));
-function dexvraForLegacy(id, after, ch) {
+// An emoji in front of a link means that link's platform: ❌ (or ✖) before an
+// X link is the X logo. "Before an X link" is decided by the LINK, not by its
+// label — the welcome card's "❌ [Dexvra Listing](https://x.com/…)" is an X link
+// whose label never says X, and reading only "[X" left it a red cross. Every
+// way a link is written: "[X](…)" / "X:", any "[label](x.com…)" (bold or not),
+// the X placeholders ({xlisting}, {twitter}), a raw x.com url, an HTML
+// <a href>, and an admin-pasted text_link entity (`url`).
+const X_TARGET = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com(?:[/?#]|$)/i;
+const X_VAR = /^\{(?:xlisting|twitter)\}$/;
+const CROSS_CHAR = /^[❌✖✕✗✘❎]/u;
+function X_AFTER(after, url) {
+  const a = String(after || "");
+  if (/^\s*\[?X\b/.test(a)) return true;
+  const md = /^\s*(?:\*\*|__|\*|_)?\[[^\]\n]*\]\(([^)\s]+)\)/.exec(a);
+  const html = /^\s*<a\s+[^>]*href=["']([^"']+)["']/i.exec(a);
+  const raw = /^\s*(\S+)/.exec(a);
+  const target = url || (md && md[1]) || (html && html[1]) || (raw && raw[1]) || "";
+  return X_TARGET.test(target) || X_VAR.test(target);
+}
+/**
+ * The Dexvra id for a PLAIN emoji in its context — as the main bot means the
+ * character (dexvra.idForChar), except a cross in front of an X link, which is
+ * the X logo (X_AFTER). Used by the template promotion and the outgoing
+ * transport (helpers/premiumOut.js) alike.
+ */
+function idInContext(g, after, url) {
+  if (CROSS_CHAR.test(String(g)) && X_AFTER(after, url)) {
+    const x = dexvra.idOf("x");
+    if (x) return x;
+  }
+  return dexvra.idForChar(g);
+}
+function dexvraForLegacy(id, after, ch, url) {
   const pe = require("./config/premiumEmoji");
   const k = pe.legacyKey(id);
   if (k) return dexvra.idOf(k);
@@ -1879,10 +1910,9 @@ function dexvraForLegacy(id, after, ch) {
   if (to && to.size === 1) return [...to][0];
   const x = dexvra.idOf("x");
   const cross = dexvra.idOf("cross");
-  if (to && to.size === 2 && to.has(x) && to.has(cross)) return X_AFTER(after) ? x : cross;
+  if (to && to.size === 2 && to.has(x) && to.has(cross)) return X_AFTER(after, url) ? x : cross;
   if (!ch || !pe.isForeign(id)) return null;
-  if (/^[❌✖]/u.test(String(ch)) && X_AFTER(after) && x) return x;
-  return dexvra.idForChar(ch);
+  return idInContext(ch, after, url);
 }
 
 /**
@@ -1899,7 +1929,8 @@ function upgradeLegacy(val) {
     let changed = false;
     const entities = (val.entities || []).map((e) => {
       if (e.type !== "custom_emoji") return e;
-      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(e.offset + e.length), text.slice(e.offset, e.offset + e.length));
+      const end = e.offset + e.length;
+      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(end), text.slice(e.offset, end), premium.linkAfter(val.entities, text, end));
       if (!to || to === e.custom_emoji_id) return e;
       changed = true;
       return { ...e, custom_emoji_id: to };
@@ -2475,6 +2506,7 @@ const groups = () => {
 
 module.exports = {
   dexvraFor: dexvraForLegacy,
+  idInContext,
   asMarkupText,
   slotRowParts,
   missingPlaceholders,
