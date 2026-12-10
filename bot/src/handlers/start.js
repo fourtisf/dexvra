@@ -82,7 +82,15 @@ async function startHandler(ctx) {
   // A deep link lands on the screen it names. Session is reset first so a link
   // followed mid-form starts clean rather than inheriting half an old one.
   const payload = String(ctx.startPayload || "").trim().toLowerCase();
-  const route = Object.prototype.hasOwnProperty.call(DEEP_LINKS, payload) ? DEEP_LINKS[payload] : null;
+  // ⚠️ THE TRENDING LINK UNDER A CHANNEL POST IS READ RAW, before the
+  // lowercasing above: it carries the token's address, and a base58 mint is
+  // case-sensitive (channels/postButtons.js).
+  const trend = require("../channels/postButtons").parseTrendingPayload(ctx.startPayload);
+  const route = trend
+    ? (c) => require("./trending").entryTrendingFor(c, trend.chain, trend.address)
+    : Object.prototype.hasOwnProperty.call(DEEP_LINKS, payload)
+      ? DEEP_LINKS[payload]
+      : null;
   // Dexbot says GM to a user's FIRST /start only, after the screen it lands on,
   // and never held up by it (dexbotSticker.js)
   const greet = () => { if (isNew) dexbotSticker.later(ctx.telegram, ctx.chat.id, "welcome"); };

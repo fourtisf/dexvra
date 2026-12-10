@@ -6,6 +6,7 @@
 // 'paid' for recovery.
 const api = require("./api/dexvra");
 const post = require("./channels/post");
+const postButtons = require("./channels/postButtons");
 const fmt = require("./channels/format");
 const postids = require("./channels/postids");
 const market = require("./marketdata");
@@ -1121,7 +1122,7 @@ async function fulfillListing(ctx, order) {
     // 2026-07-25) — the newest listing is what a visitor should see first.
     // Pinning is silent (disable_notification), and the trending channel is
     // deliberately NOT pinned here: its pin belongs to the Trending board.
-    const listingMsg = await post.sendMedia(CHANNELS.listing, listMedia, fmt.listingPost(coin), { pin: true });
+    const listingMsg = await post.sendMedia(CHANNELS.listing, listMedia, fmt.listingPost(coin), { pin: true, buttons: postButtons.forCoin(coin) });
     if (listingMsg) links.push({ kind: "listing", label: "🔔 Dexvra Listing", url: tmeLink(CHANNELS.listing, listingMsg.message_id) });
     // …and into the community group. Best-effort: never let the mirror fail a
     // listing the buyer already paid for.
@@ -1131,14 +1132,14 @@ async function fulfillListing(ctx, order) {
     if (coin.xUrl) links.push({ kind: "x", label: "🔔 Dexvra Listing (X)", url: coin.xUrl });
 
     const annMsg = tierAnnounces(input.tier)
-      ? await post.sendMedia(CHANNELS.announce, listMedia, fmt.listingPost(coin), { pin: true })
+      ? await post.sendMedia(CHANNELS.announce, listMedia, fmt.listingPost(coin), { pin: true, buttons: postButtons.forCoin(coin) })
       : null;
     if (annMsg) links.push({ kind: "announce", label: "🔔 Dexvra Announcement", url: tmeLink(CHANNELS.announce, annMsg.message_id) });
 
     let trendingMsg = null;
     if (hours > 0) {
       const trendMedia = await postMedia("trending", bannerCoin, logoBuffer, p.logoFileId, artUrl, `Trending ${hours}H`);
-      trendingMsg = await post.sendMedia(CHANNELS.trending, trendMedia, fmt.trendingPost(coin));
+      trendingMsg = await post.sendMedia(CHANNELS.trending, trendMedia, fmt.trendingPost(coin), { buttons: postButtons.forCoin(coin) });
       if (trendingMsg) links.push({ kind: "trending", label: "🔔 Dexvra Trending", url: tmeLink(CHANNELS.trending, trendingMsg.message_id) });
     }
     await postids.set(input.chain, input.address, {
@@ -1283,11 +1284,11 @@ async function fulfillTrending(ctx, order) {
 
   const links = [];
   try {
-    const tMsg = await post.sendMedia(CHANNELS.trending, trendMedia, fmt.trendingPost(coin));
+    const tMsg = await post.sendMedia(CHANNELS.trending, trendMedia, fmt.trendingPost(coin), { buttons: postButtons.forCoin(coin) });
     if (tMsg) links.push({ kind: "trending", label: "🔔 Dexvra Trending", url: tmeLink(CHANNELS.trending, tMsg.message_id) });
     let aMsg = null;
     if (p.hours >= 24) {
-      aMsg = await post.sendMedia(CHANNELS.announce, trendMedia, fmt.trendingPost(coin));
+      aMsg = await post.sendMedia(CHANNELS.announce, trendMedia, fmt.trendingPost(coin), { buttons: postButtons.forCoin(coin) });
       if (aMsg) links.push({ kind: "announce", label: "🔔 Dexvra Announcement", url: tmeLink(CHANNELS.announce, aMsg.message_id) });
     }
     // The same repair on the sibling — a trending slot is a purchase too.

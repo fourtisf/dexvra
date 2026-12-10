@@ -138,12 +138,63 @@ async function mirrorToGroup(fromChannel, msg, { label = "listing" } = {}) {
   }
 }
 
+// ── Buttons under a post (channels/postButtons.js) ──────────────────────────
+// ⚠️ ADDED BY THE BOT AFTER THE POST IS OUT, never in the send itself. A user
+// account (the GramJS premium poster) cannot attach a keyboard at all, and a
+// keyboard the Bot API refuses inside a send would cost the POST — so every
+// post goes out exactly as before, and the bot then edits the buttons on.
+// Never throws: a post that went out without its buttons is a post that went
+// out. The first refusal per channel and reason is a WARN naming the fix.
+const buttonsSaid = new Set();
+let iconsRefusedUntil = 0;
+const ICON_REFUSED_MS = 60 * 60 * 1000;
+const iconRefusal = (why) => /emoji|icon/i.test(String(why || ""));
+
+async function attachButtons(channel, msg, buttons) {
+  const id = msg && msg.message_id;
+  if (!tg || !id || !buttons) return { ok: false, why: "nothing to attach" };
+  const pb = require("./postButtons");
+  let kb = buttons;
+  // Telegram refused the icons recently: send the plain labels straight away
+  // rather than paying a refusal per post for an hour.
+  if (Date.now() < iconsRefusedUntil && pb.hasIcons(kb)) kb = pb.plainCopy(kb);
+  const tryEdit = async (markup) => {
+    try {
+      await tg.editMessageReplyMarkup(channel, id, undefined, markup);
+      return null;
+    } catch (e) {
+      const why = errText(e);
+      return /not modified/i.test(why) ? null : why;
+    }
+  };
+  let why = await tryEdit(kb);
+  if (why && iconRefusal(why) && pb.hasIcons(kb)) {
+    iconsRefusedUntil = Date.now() + ICON_REFUSED_MS;
+    if (!buttonsSaid.has(`icons:${why}`)) {
+      buttonsSaid.add(`icons:${why}`);
+      log.warn(`[buttons] Telegram refused the premium emoji on the post buttons (${why}) — sending them with plain emoji for an hour. The icons need the bot's @BotFather owner on Telegram Premium.`);
+    }
+    why = await tryEdit(pb.plainCopy(kb));
+  }
+  if (!why) {
+    log.info(`[buttons] added to ${channel}/${id}`);
+    return { ok: true };
+  }
+  const key = `${channel}:${why}`;
+  if (!buttonsSaid.has(key)) {
+    buttonsSaid.add(key);
+    log.warn(`[buttons] could not add the buttons to ${channel}/${id}: ${why} — is the bot an admin in ${channel} with "Edit messages of others"?`);
+  }
+  return { ok: false, why };
+}
+
 /** Send a text post; optionally pin. Returns { message_id, ... } or null. */
-async function sendText(channel, payload, { replyTo, pin } = {}) {
+async function sendText(channel, payload, { replyTo, pin, buttons } = {}) {
   if (!tg) throw new Error("channels/post not attached to a bot");
   const p = norm(payload);
   const viaGram = await viaGramJs(channel, null, p, { replyTo, pin });
   if (viaGram) {
+    await attachButtons(channel, viaGram, buttons);
     if (pin) await ensurePinned(channel, viaGram, viaGram.pinned);
     return viaGram;
   }
@@ -153,6 +204,7 @@ async function sendText(channel, payload, { replyTo, pin } = {}) {
       disable_web_page_preview: true,
       ...replyParams(replyTo),
     });
+    await attachButtons(channel, msg, buttons);
     if (pin) await ensurePinned(channel, msg, false);
     return msg;
   } catch (e) {
@@ -162,12 +214,13 @@ async function sendText(channel, payload, { replyTo, pin } = {}) {
 }
 
 /** Send a photo ({source}, file_id, or URL) with a caption payload. */
-async function sendPhoto(channel, photo, payload, { replyTo, pin } = {}) {
+async function sendPhoto(channel, photo, payload, { replyTo, pin, buttons } = {}) {
   if (!tg) throw new Error("channels/post not attached to a bot");
-  if (!photo) return sendText(channel, payload, { replyTo, pin });
+  if (!photo) return sendText(channel, payload, { replyTo, pin, buttons });
   const p = fitCaption(norm(payload));
   const viaGram = await viaGramJs(channel, photo, p, { replyTo, pin, mediaType: "photo" });
   if (viaGram) {
+    await attachButtons(channel, viaGram, buttons);
     if (pin) await ensurePinned(channel, viaGram, viaGram.pinned);
     return viaGram;
   }
@@ -177,13 +230,14 @@ async function sendPhoto(channel, photo, payload, { replyTo, pin } = {}) {
       ...botApiExtra(p, true),
       ...replyParams(replyTo),
     });
+    await attachButtons(channel, msg, buttons);
     if (pin) await ensurePinned(channel, msg, false);
     return msg;
   } catch (e) {
     // Loud on purpose — a swallowed photo failure is exactly why a banner
     // silently degraded to a text-only post (previously logged at debug).
     log.warn(`[channels] sendPhoto ${channel} failed (${e.message}) → text-only fallback`);
-    return sendText(channel, payload, { replyTo, pin });
+    return sendText(channel, payload, { replyTo, pin, buttons });
   }
 }
 
@@ -194,20 +248,21 @@ async function sendPhoto(channel, photo, payload, { replyTo, pin } = {}) {
  * GramJS (premium emoji) handles any media via {source}; the Bot API path
  * dispatches to sendPhoto/sendAnimation/sendVideo. Falls back to text on error.
  */
-async function sendMedia(channel, media, payload, { replyTo, pin } = {}) {
+async function sendMedia(channel, media, payload, { replyTo, pin, buttons } = {}) {
   if (!tg) throw new Error("channels/post not attached to a bot");
-  if (!media) return sendText(channel, payload, { replyTo, pin });
+  if (!media) return sendText(channel, payload, { replyTo, pin, buttons });
   const type = media && media.type ? media.type : "photo";
   // PRESERVE the {source} wrapper for Buffers / local paths — Telegraf needs it
   // to treat the value as an upload. Passing a bare Buffer (or path string) made
   // sendPhoto/sendVideo misread it as a file_id and throw, silently dropping the
   // banner to a text-only post. Bare file_id / URL strings pass through as-is.
   const input = media && media.source !== undefined ? { source: media.source } : media;
-  if (type === "photo") return sendPhoto(channel, input, payload, { replyTo, pin });
+  if (type === "photo") return sendPhoto(channel, input, payload, { replyTo, pin, buttons });
 
   const p = fitCaption(norm(payload));
   const viaGram = await viaGramJs(channel, input, p, { replyTo, pin, mediaType: type });
   if (viaGram) {
+    await attachButtons(channel, viaGram, buttons);
     if (pin) await ensurePinned(channel, viaGram, viaGram.pinned);
     return viaGram;
   }
@@ -220,11 +275,12 @@ async function sendMedia(channel, media, payload, { replyTo, pin } = {}) {
       ...botApiExtra(p, true),
       ...replyParams(replyTo),
     });
+    await attachButtons(channel, msg, buttons);
     if (pin) await ensurePinned(channel, msg, false);
     return msg;
   } catch (e) {
     log.warn(`[channels] ${method} ${channel} failed (${e.message}) → text-only fallback`);
-    return sendText(channel, payload, { replyTo, pin });
+    return sendText(channel, payload, { replyTo, pin, buttons });
   }
 }
 
@@ -246,7 +302,7 @@ async function sendMedia(channel, media, payload, { replyTo, pin } = {}) {
  * can only if it holds "edit messages of others" in that channel. Both are
  * tried; the reasons travel back. Never throws.
  */
-async function replaceMedia(channel, msg, media, payload) {
+async function replaceMedia(channel, msg, media, payload, { buttons } = {}) {
   if (!tg) throw new Error("channels/post not attached to a bot");
   const id = msg && msg.message_id;
   if (!id || !media) return { ok: false, why: "nothing to edit" };
@@ -273,6 +329,9 @@ async function replaceMedia(channel, msg, media, payload) {
     try {
       const via = await attempt();
       log.info(`[channels] media replaced ${channel}/${id} via ${via}`);
+      // ⚠️ An edit that carries no keyboard REMOVES the one the post had, so
+      // the buttons are put back after every repair edit.
+      await attachButtons(channel, { message_id: id }, buttons);
       return { ok: true, via };
     } catch (e) {
       // Nothing to change IS the outcome we wanted.
@@ -325,7 +384,7 @@ const errText = (e) => (e && (e.errorMessage || e.message || (e.response && e.re
  * their plain fallback, so the bot is only ever the second try for such a post.
  * "message is not modified" is the outcome we wanted. Never throws.
  */
-async function replaceCaption(channel, msg, payload) {
+async function replaceCaption(channel, msg, payload, { buttons } = {}) {
   if (!tg) throw new Error("channels/post not attached to a bot");
   const id = msg && msg.message_id;
   if (!id) return { ok: false, why: "nothing to edit" };
@@ -359,6 +418,7 @@ async function replaceCaption(channel, msg, payload) {
     try {
       const via = await attempt();
       log.info(`[channels] caption replaced ${channel}/${id} via ${via}`);
+      await attachButtons(channel, { message_id: id }, buttons);
       return { ok: true, via, payload: p };
     } catch (e) {
       if (/not modified/i.test(errText(e))) return { ok: true, via: "unchanged", payload: p };
@@ -383,4 +443,4 @@ async function replaceCaption(channel, msg, payload) {
 // REFUSED there (truncating two thirds of a paid broadcast is worse than losing
 // the photo). One owner for the limit, or the two disagree the day Telegram
 // moves it.
-module.exports = { attach, sendText, sendPhoto, sendMedia, replaceMedia, replaceCaption, carriesMedia, fitCaption, CAPTION_LIMIT, ensurePinned, mirrorToGroup, CHANNELS, GROUP_CHAT, isAttached: () => !!tg, telegram: () => tg };
+module.exports = { attach, attachButtons, sendText, sendPhoto, sendMedia, replaceMedia, replaceCaption, carriesMedia, fitCaption, CAPTION_LIMIT, ensurePinned, mirrorToGroup, CHANNELS, GROUP_CHAT, isAttached: () => !!tg, telegram: () => tg, _resetButtons: () => { buttonsSaid.clear(); iconsRefusedUntil = 0; } };

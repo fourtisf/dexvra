@@ -75,17 +75,57 @@ async function handleText(ctx) {
     );
   }
 
-  s.coin = {
-    chain: listing.chain,
-    address: listing.address,
-    sym: listing.sym,
-    name: listing.name,
-    website: listing.website,
-    twitter: listing.twitter,
-    telegram: listing.telegram,
-    logoUrl: listing.logoUrl,
-  };
+  s.coin = coinOf(listing);
   s.awaitingField = null;
+  return showDurations(ctx);
+}
+
+const coinOf = (listing) => ({
+  chain: listing.chain,
+  address: listing.address,
+  sym: listing.sym,
+  name: listing.name,
+  website: listing.website,
+  twitter: listing.twitter,
+  telegram: listing.telegram,
+  logoUrl: listing.logoUrl,
+});
+
+/**
+ * The 🔥 Trending button under a channel post (channels/postButtons.js) lands
+ * here: t.me/<bot>?start=tr_<chain>_<address>. The token is already named, so
+ * the buyer goes straight to the durations — no "send me the CA" step.
+ *
+ * The address came from a link anybody can type, so it is only a KEY: the
+ * listing row is what is booked, and an address no approved listing carries
+ * gets the ordinary "not listed" card. EVM matches whatever the spelling (the
+ * same rule a typed CA has); base58 must match exactly — a mint is
+ * case-sensitive.
+ */
+async function entryTrendingFor(ctx, chain, address) {
+  await answer(ctx);
+  if (ctx.chat && ctx.chat.type !== "private") return;
+  freshSession(ctx, { type: "trend" });
+  let all = null;
+  try {
+    all = await api.getListings();
+  } catch (e) {
+    return toast(ctx, tpl.render("trending_service_down"));
+  }
+  const evm = /^0x[0-9a-fA-F]{40}$/.test(String(address));
+  const same = (a) => (evm ? String(a).toLowerCase() === String(address).toLowerCase() : String(a) === String(address));
+  const listing = (all || []).find((r) => r.chain === chain && same(r.address) && r.status === "approved");
+  if (!listing) {
+    return sendCard(
+      ctx,
+      tpl.render("trending_not_found"),
+      Markup.inlineKeyboard([
+        [Markup.button.callback("⚡ Xpress Listing", "submit_coin")],
+        [Markup.button.callback("🏠 Home", "home")],
+      ]),
+    );
+  }
+  ctx.session.coin = coinOf(listing);
   return showDurations(ctx);
 }
 
@@ -160,4 +200,4 @@ async function extendPick(ctx) {
   });
 }
 
-module.exports = { entryTrending, durationPick, handleText, extendPick };
+module.exports = { entryTrending, entryTrendingFor, durationPick, handleText, extendPick };

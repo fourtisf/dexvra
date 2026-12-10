@@ -19,6 +19,7 @@ const market = require("../marketdata"); // called as market.fetchPrice — a se
 const postids = require("../channels/postids");
 const fmt = require("../channels/format");
 const post = require("../channels/post");
+const postButtons = require("../channels/postButtons");
 const bannerTemplate = require("../bannerTemplate");
 const pumpMotion = require("../pumpMotion"); // called as pumpMotion.render — a seam the tests can stub
 // the ONE logo fetch (proxy, IPFS failover, our own uploads read locally),
@@ -485,7 +486,7 @@ async function sweepOnce(now) {
     let posted = null;
     try {
       for (const t of targets) {
-        const msg = await post.sendMedia(t.channel, media, card, { replyTo: t.replyTo });
+        const msg = await post.sendMedia(t.channel, media, card, { replyTo: t.replyTo, buttons: postButtons.forCoin(coin) });
         if (msg) posted = posted || msg;
       }
     } catch (e) {

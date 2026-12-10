@@ -22,6 +22,7 @@ const { confirmListed } = require("../helpers/stillListed");
 const { fetchMarket } = require("../marketdata");
 const fmt = require("../channels/format");
 const post = require("../channels/post");
+const postButtons = require("../channels/postButtons");
 const postids = require("../channels/postids");
 const x = require("../twitter");
 const { postMedia } = require("../fulfillment");
@@ -125,7 +126,7 @@ async function scanOnce(tg) {
       // means something with the token's own card underneath it.
       await tweetRankUp(coin, a, media);
       const payload = fmt.rankupPost(coin, a.rank, a.change);
-      await post.sendMedia(CHANNELS.trending, media, payload);
+      await post.sendMedia(CHANNELS.trending, media, payload, { buttons: postButtons.forCoin(coin) });
       log.info(`[rankup] ${a.r.sym || a.r.address} climbed to #${a.rank} (+${a.change.toFixed(1)}% 24h)`);
     } catch (e) {
       log.debug(`[rankup] post failed: ${e.message}`);

@@ -42,6 +42,7 @@ const { loadJSONSync, readJSONSync, saveJSON } = require("../helpers/persist");
 const ds = require("../discovery");
 const api = require("../api/dexvra");
 const post = require("../channels/post");
+const postButtons = require("../channels/postButtons");
 const fmt = require("../channels/format");
 const postids = require("../channels/postids");
 const x = require("../twitter");
@@ -2284,7 +2285,7 @@ async function announce(tg, c, info, input, cfg = get()) {
     // channel post by at most X_POST_TIMEOUT_MS, and the tweet id is still
     // recorded whenever it lands, so a later pump/rank-up alert can quote it.
     await tweetListing(coin, c, input, media, logoBytes);
-    const msg = await post.sendMedia(CHANNELS.listing, media, fmt.listingPost(coin), { pin: true });
+    const msg = await post.sendMedia(CHANNELS.listing, media, fmt.listingPost(coin), { pin: true, buttons: postButtons.forCoin(coin) });
     if (msg) log.info(`[autolist] posted ${input.sym} → ${CHANNELS.listing}/${msg.message_id}`);
     await post.mirrorToGroup(CHANNELS.listing, msg, { label: "auto-listing" });
     // @dexvraio — the announcement channel. A PAID listing only reaches it on
@@ -2302,7 +2303,7 @@ async function announce(tg, c, info, input, cfg = get()) {
     // apart either, so `state.listed` is the only record of which is which.
     const annMsg =
       isTrending && cfg.announceChannel
-        ? await post.sendMedia(CHANNELS.announce, media, fmt.listingPost(coin), { pin: true })
+        ? await post.sendMedia(CHANNELS.announce, media, fmt.listingPost(coin), { pin: true, buttons: postButtons.forCoin(coin) })
         : null;
     if (annMsg) log.info(`[autolist] announced ${input.sym} → ${CHANNELS.announce}/${annMsg.message_id}`);
     await postids.set(c.chain, c.address, {
@@ -2315,7 +2316,7 @@ async function announce(tg, c, info, input, cfg = get()) {
     let tMsg = null;
     if (isTrending) {
       const tMedia = await postMediaFor("trending", c, info, input, logoBytes).catch(() => null);
-      tMsg = await post.sendMedia(CHANNELS.trending, tMedia, fmt.trendingPost(coin));
+      tMsg = await post.sendMedia(CHANNELS.trending, tMedia, fmt.trendingPost(coin), { buttons: postButtons.forCoin(coin) });
       if (tMsg) log.info(`[autolist] posted ${input.sym} → ${CHANNELS.trending}/${tMsg.message_id}`);
     }
     // ⚠️ A LISTING THAT HAS A LOGO AND WENT OUT WITHOUT IT IS REPAIRED, NOT LEFT.

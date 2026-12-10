@@ -19,6 +19,7 @@ const { chainOf } = require("../config/chains");
 const { listingBadge } = require("../config/packages");
 const fmt = require("../channels/format");
 const post = require("../channels/post");
+const postButtons = require("../channels/postButtons");
 const tokenEmoji = require("../tokenEmoji");
 const { postMedia, readPostMarket, bannerFigures } = require("../fulfillment");
 const log = require("../helpers/logger");
@@ -100,7 +101,7 @@ const KINDS = {
       const coin = await coinOf({ ...row, tier: "XPRESS" });
       await ensureEmoji(coin, row);
       const media = await mediaFor("listing", coin, row);
-      return [await deliver(CHANNELS.listing, media, fmt.listingPost(coin), { pin: true })];
+      return [await deliver(CHANNELS.listing, media, fmt.listingPost(coin), { pin: true, coin })];
     },
   },
   listing_trending: {
@@ -111,9 +112,9 @@ const KINDS = {
       await ensureEmoji(coin, row);
       const listMedia = await mediaFor("listing", coin, row);
       const trendMedia = await mediaFor("trending", coin, row);
-      const out = [await deliver(CHANNELS.listing, listMedia, fmt.listingPost(coin), { pin: true })];
-      out.push(await deliver(CHANNELS.announce, listMedia, fmt.listingPost(coin), { pin: true }));
-      out.push(await deliver(CHANNELS.trending, trendMedia, fmt.trendingPost(coin)));
+      const out = [await deliver(CHANNELS.listing, listMedia, fmt.listingPost(coin), { pin: true, coin })];
+      out.push(await deliver(CHANNELS.announce, listMedia, fmt.listingPost(coin), { pin: true, coin }));
+      out.push(await deliver(CHANNELS.trending, trendMedia, fmt.trendingPost(coin), { coin }));
       return out;
     },
   },
@@ -124,7 +125,7 @@ const KINDS = {
       const coin = await coinOf(row);
       await ensureEmoji(coin, row);
       const media = await mediaFor("trending", coin, row);
-      return [await deliver(CHANNELS.trending, media, fmt.trendingPost(coin))];
+      return [await deliver(CHANNELS.trending, media, fmt.trendingPost(coin), { coin })];
     },
   },
   rankup: {
@@ -136,7 +137,7 @@ const KINDS = {
       // (the live one when the token really is up).
       const change = coin.change24h > 0 ? coin.change24h : 42;
       const media = await mediaFor("rankup", coin, row, { rank: 1, change });
-      return [await deliver(CHANNELS.trending, media, fmt.rankupPost(coin, 1, change))];
+      return [await deliver(CHANNELS.trending, media, fmt.rankupPost(coin, 1, change), { coin })];
     },
   },
   pump: {
@@ -149,7 +150,7 @@ const KINDS = {
       // A real pump alert REPLIES to the token's listing post; a forced one has
       // no thread to reply to, so it posts stand-alone. That's the one way this
       // differs from production — the caption itself is identical.
-      return [await deliver(CHANNELS.listing, media, fmt.pumpPost(coin, 100, mc / 2, mc))];
+      return [await deliver(CHANNELS.listing, media, fmt.pumpPost(coin, 100, mc / 2, mc), { coin })];
     },
   },
   banner: {
@@ -195,8 +196,10 @@ async function mediaFor(kind, coin, row, opts = {}) {
   });
 }
 
-async function deliver(channel, media, payload, { pin = false } = {}) {
-  const msg = await post.sendMedia(channel, media, payload, { pin });
+async function deliver(channel, media, payload, { pin = false, coin = null } = {}) {
+  // The buttons a real post carries (channels/postButtons.js), so the preview
+  // shows the operator the card a real post produces.
+  const msg = await post.sendMedia(channel, media, payload, { pin, buttons: coin ? postButtons.forCoin(coin) : null });
   // The one choke-point every force-post kind goes through, so mirroring here
   // covers Xpress AND Listing+Trending without either remembering to. Only the
   // listing post is mirrored: the group wants new listings, not a second copy

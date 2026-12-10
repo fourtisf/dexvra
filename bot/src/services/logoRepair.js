@@ -254,7 +254,11 @@ async function attempt(job, deps) {
       continue;
     }
     // The NEWEST caption, never the stored one alone — see `recaption`.
-    const r = await deps.replaceMedia(p.channel, { message_id: p.message_id, via: p.via }, media, captionFor(p));
+    // The post's buttons go back on after the edit (an edit with no keyboard
+    // removes the one it had) — channels/postButtons.js.
+    const r = await deps.replaceMedia(p.channel, { message_id: p.message_id, via: p.via }, media, captionFor(p), {
+      buttons: require("../channels/postButtons").forCoin({ chain: job.chain, address: job.address }),
+    });
     if (r && r.ok) repaired++;
     else failed.push(`${p.channel}/${p.message_id}: ${(r && r.why) || "edit refused"}`);
   }

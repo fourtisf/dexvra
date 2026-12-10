@@ -339,6 +339,7 @@ let _announcer = null; // test seam: swap the channel post for a recorder
 async function announceOne(row, hours) {
   if (_announcer) return _announcer(row, hours);
   const post = require("../channels/post");
+  const postButtons = require("../channels/postButtons");
   const fmt = require("../channels/format");
   const { CHANNELS, SITE_URL } = require("../config/constants");
   const { postMedia, bannerFigures } = require("../fulfillment");
@@ -382,7 +383,7 @@ async function announceOne(row, hours) {
   ).catch(() => null);
   // Never pinned (the Trending board owns that pin) and never @dexvraio (the
   // announcement headline is a 24H/48H paid inclusion).
-  return post.sendMedia(CHANNELS.trending, media, fmt.trendingPost(coin));
+  return post.sendMedia(CHANNELS.trending, media, fmt.trendingPost(coin), { buttons: postButtons.forCoin(coin) });
 }
 
 /**

@@ -19605,6 +19605,83 @@ per-row bound. `bot/` only, so `npm run deploy` does the ecosystem restart. The
 board edits itself within a minute or two of the restart: the stored `lastText`
 holds the old pack's ids, so the first cycle that finishes publishes Dexvra's.
 
+## "bagaimana cara bisa punya fitur di gambar ke-2" — buttons under every token post
+
+Asked with a Moontok listing post whose buttons carry premium emoji icons.
+Every single-token channel post (listing, announcement, trending, pump alert,
+rank-up, and the admin force-post) now carries:
+
+| button | goes to |
+| --- | --- |
+| 🔥 Trending | `t.me/<bot>?start=tr_<chain>_<address>`: the bot opens straight on the trending durations for THAT token |
+| 🌐 Website | the token's page on dexvra.io |
+| 🚀 List your token | `t.me/<bot>`, the bot's ordinary /start |
+
+`bot/src/channels/postButtons.js` builds them; the labels are the
+`post_buttons` template (Channel Posts, `Trending|Website|List your token`,
+field by field). The icons are Dexvra pack emoji (`icon_custom_emoji_id`,
+Bot API 9.4: fire, globe, rocket).
+
+- ⚠️ **ONLY A BOT CAN PUT BUTTONS ON A MESSAGE.** The premium userbot (GramJS)
+  that posts our premium-emoji posts cannot attach a keyboard, Premium or not.
+  So every post goes out exactly as before, and the BOT then adds the buttons
+  with `editMessageReplyMarkup` (`post.attachButtons`), before the pin. In a
+  channel an admin with "Edit messages of others" may edit another admin's
+  post.
+- ⚠️ **NEVER INSIDE THE SEND.** A keyboard the Bot API refused inside a send
+  would cost the post; an edit that fails costs only the buttons. A failure is
+  a WARN per channel and reason, naming the right to check.
+- ⚠️ **The icons need the bot's @BotFather OWNER on Telegram Premium** (or a
+  Fragment username). A refusal naming the emoji or the icon re-sends the
+  keyboard with the plain emoji in each label and uses plain labels for an
+  hour, with one WARN. With no Dexvra ids published the labels carry the plain
+  emoji from the start.
+- ⚠️ **A repair edit puts the buttons back.** An edit that carries no keyboard
+  removes the one the post had, so `replaceMedia` and `replaceCaption` take
+  `buttons` and re-attach after a successful edit (logoRepair, figuresRepair).
+- ⚠️ **The trending link is read RAW.** `start.js` lowercases every other
+  payload, and a base58 mint is case-sensitive, so `parseTrendingPayload` reads
+  `ctx.startPayload` before that. The address is only a KEY:
+  `trending.entryTrendingFor` books the approved listing row (EVM any spelling,
+  base58 exact), and a token no approved listing carries gets the ordinary
+  "not listed" card. An address a start payload cannot carry (over 64
+  characters, or a Sui type with `::`) falls back to `?start=trending`.
+- `POST_BUTTONS=0` in `bot/.env` turns them off; blank is ON.
+- Gainers posts, the trending board and banner ads carry no buttons: none of
+  them is about one token.
+
+⚠️ **Not measured from here:** whether Telegram lets a bot ADD a keyboard to a
+post the userbot sent. The first post after the deploy answers it:
+
+```bash
+pm2 logs dexvra-bot --lines 3000 --nostream | grep -F '[buttons]'
+```
+
+`[buttons] added to …` means it works. `[buttons] could not add the buttons …`
+carries Telegram's reason.
+
+```bash
+cd bot && node scripts/run-tests.js test/postButtons.test.js   # 20 tests, no network
+```
+
+Twenty-two guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and three tests:
+- **attach:** the userbot's post never given buttons, the pin before the
+  buttons, the keyboard inside the send, the photo fallback dropping them,
+  either repair dropping them, logoRepair passing none;
+- **icons:** a refusal not retried plain, not remembered, every refusal
+  retried, the icon dropped;
+- **the link:** the payload or its parse lowercased, the 64-character guard
+  dropped, `/start` reading the lowercased payload, base58 case-folded, EVM
+  matched exactly, an unapproved row booked;
+- **the rest:** the switch ignored, the template ignored, List your token not
+  the plain /start, rank-up dropping the buttons.
+
+**Config a fix depends on:** the bot must be an admin in each channel with
+"Edit messages of others" (it already edits posts for the repairs). For the
+icons, the bot's @BotFather owner needs Telegram Premium. `bot/` only, so
+`npm run deploy` does the ecosystem restart.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

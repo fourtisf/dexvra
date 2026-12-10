@@ -201,7 +201,10 @@ async function attempt(job, deps) {
     let r;
     try {
       const payload = p.tpl === "trending" ? deps.trendingPost(coin) : deps.listingPost(coin);
-      r = await deps.replaceCaption(p.channel, { message_id: p.message_id, via: p.via, media: p.media }, payload);
+      r = await deps.replaceCaption(p.channel, { message_id: p.message_id, via: p.via, media: p.media }, payload, {
+        // An edit with no keyboard removes the post's buttons; they go back on.
+        buttons: require("../channels/postButtons").forCoin(coin),
+      });
       // What the post says NOW — cut exactly as it was sent — so an artwork
       // repair queued for the same post re-sends this and not the old "TBA".
       if (r && r.ok && deps.recaption) await deps.recaption(p.channel, p.message_id, r.payload || payload);
