@@ -74,8 +74,8 @@ test("every alias points at an emoji that exists", () => {
 // The sixth set: lines the main bot builds in CODE, not in a template, so the
 // template scans above cannot see them — the Mass DM receipt and report, and
 // the buy bot's setup reply. The audit of bot/src that found them left out
-// button labels (no custom emoji on a button), the ops channel (none in a
-// channel) and the admin bot.
+// button labels (their leading emoji is an icon, held by buttonIcons.test.js),
+// the ops channel (none in a channel) and the admin bot.
 test("the emoji the bot builds in code are in the pack (the Mass DM receipt, the setup reply)", () => {
   // every emoji in these files' MESSAGE text — a button label is skipped, it
   // cannot carry a custom emoji anyway — and comments, which quote, not print
@@ -101,7 +101,8 @@ test("the emoji the bot builds in code are in the pack (the Mass DM receipt, the
 // (helpers/premiumOut.js) turns it into the Dexvra emoji only if there is one.
 // ⚠️ Every TEMPLATE, not only the public ones: the operator screens animate too.
 // Left out, each for its reason:
-//   • a button label: a button carries no custom emoji, whatever the pack holds;
+//   • a button label: its LEADING emoji becomes the button's icon, and that is
+//     held to the pack by buttonIcons.test.js; the rest of a label carries none;
 //   • the internal tables (tokenEmoji's letters, the premium-id config, the
 //     template defaults, which the template scan reads through their own API);
 //   • NOT_PRINTED: a character that stands for something that is not ours.

@@ -200,7 +200,10 @@ async function tg(method, body) {
   // Dexvra's premium emoji in the text, where they apply (premiumEmoji.js): the
   // body itself when nothing is published, and the PLAIN body again if Telegram
   // refuses the custom emoji — a receipt must never be lost to its decoration.
-  let payload = premiumEmoji.decorate(method, body);
+  // The buttons get Dexvra's icons the same way (buttonIcons.js), and Telegram's
+  // echo is read: custom emoji that came back stripped mean the owner has no
+  // Premium, and the message gets its plain button labels back.
+  let payload = premiumEmoji.decorateAll(method, body);
   for (let http429 = 0, netTries = 0; ; ) {
     let r;
     try {
@@ -223,7 +226,15 @@ async function tg(method, body) {
     // throws away.
     try { j = await r.json(); }
     catch (_) { const err = new Error(`Telegram returned a non-JSON ${r.status} response`); err.offline = true; err.host = 'api.telegram.org'; throw err; }
-    if (j && j.ok) return j;
+    if (j && j.ok) {
+      if (payload !== body && premiumEmoji.afterSend(payload, j.result) === 'dropped' && payload.reply_markup !== body.reply_markup) {
+        const m = j.result;
+        // awaited: the caller may edit this message as soon as we return, and a
+        // late revert would put this keyboard back over its newer one
+        if (m && m.chat && m.message_id != null) await tg('editMessageReplyMarkup', { chat_id: m.chat.id, message_id: m.message_id, reply_markup: body.reply_markup }).catch(() => {});
+      }
+      return j;
+    }
     if (payload !== body && premiumEmoji.isEmojiRefusal(j)) { premiumEmoji.pause(j); payload = body; continue; }
     const wait = (j && j.error_code === 429 && j.parameters && Number(j.parameters.retry_after) > 0)
       ? Math.min(RETRY_429_CAP_MS, Math.ceil(Number(j.parameters.retry_after) * 1000))
@@ -280,11 +291,16 @@ async function sendPhotoBuffer(chatId, buf, caption, kb) {
     const fd = new FormData();
     fd.append('chat_id', String(chatId));
     if (caption) { fd.append('caption', caption); fd.append('parse_mode', 'HTML'); }
-    if (kb) fd.append('reply_markup', JSON.stringify(kb));
+    // the card's buttons get their icons like every other message's (tg() above)
+    const sent = kb ? premiumEmoji.decorateButtons('sendPhoto', { chat_id: chatId, reply_markup: kb }) : null;
+    if (kb) fd.append('reply_markup', JSON.stringify(sent.reply_markup));
     fd.append('photo', new Blob([buf], { type: 'image/png' }), 'pnl.png');
     const r = await fetch(`${API}/sendPhoto`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60000) });
     const j = await r.json().catch(() => null);
     if (!j || j.ok !== true) { console.error('[pnl] sendPhoto failed:', (j && j.description) || r.status); return false; }
+    if (kb && sent.reply_markup !== kb && premiumEmoji.afterSend(sent, j.result) === 'dropped' && j.result && j.result.chat) {
+      await tg('editMessageReplyMarkup', { chat_id: j.result.chat.id, message_id: j.result.message_id, reply_markup: kb }).catch(() => {});
+    }
     return true;
   } catch (e) { console.error('[pnl] sendPhoto failed:', (e && e.message) || e); return false; }
 }
@@ -6036,5 +6052,5 @@ async function start() {
   }
 }
 
-module.exports = { start, _test: { tg, parseUsd, usdShort, orderPrompt, cardSide, doSell, doBuy, walletLine, marketLine, _shouldAnswerInGroup, walletScreen, walletsScreen, removeWalletScreen, exportKeyMsg, wdWalletLine, destHint, onCallback, normalizeCommand, onMessage, registerCommands, wdSweepChainScreen, wdSweepPickScreen, wdSweepResultText, tokensScreen, depositScreen, settingsScreen, notifyScreen, securityScreen, ordersScreen, dcaScreen, portfolioScreen, helpText, statsText, walletPickScreen, tradeTargets, tokenCard, sellMenu, monitorPayload, startMonitor, stopMonitor, adoptMonitor, resumeMonitors, _monitors, _monitorByToken, MON_EVERY_MS, MON_WINDOW_MS, gasScreen, langScreen, monitorListScreen, friendlyError, copyScreen, snipeScreen, caSnipeScreen, snipeSetupScreen, snwChainScreen, snwWalletScreen, snwAmountScreen, snwSlipScreen, snwTpslScreen, snwTtlScreen, parseSnipeLine, snipeArmedText, quickSym, walletLabelFor, PRICES, isCa, fmtNat, wAddr, isAddrFor, _placeAutoExit, parseAmt, _sendQ, resolvePending, isAddrFor } };
+module.exports = { start, _test: { tg, sendPhotoBuffer, parseUsd, usdShort, orderPrompt, cardSide, doSell, doBuy, walletLine, marketLine, _shouldAnswerInGroup, walletScreen, walletsScreen, removeWalletScreen, exportKeyMsg, wdWalletLine, destHint, onCallback, normalizeCommand, onMessage, registerCommands, wdSweepChainScreen, wdSweepPickScreen, wdSweepResultText, tokensScreen, depositScreen, settingsScreen, notifyScreen, securityScreen, ordersScreen, dcaScreen, portfolioScreen, helpText, statsText, walletPickScreen, tradeTargets, tokenCard, sellMenu, monitorPayload, startMonitor, stopMonitor, adoptMonitor, resumeMonitors, _monitors, _monitorByToken, MON_EVERY_MS, MON_WINDOW_MS, gasScreen, langScreen, monitorListScreen, friendlyError, copyScreen, snipeScreen, caSnipeScreen, snipeSetupScreen, snwChainScreen, snwWalletScreen, snwAmountScreen, snwSlipScreen, snwTpslScreen, snwTtlScreen, parseSnipeLine, snipeArmedText, quickSym, walletLabelFor, PRICES, isCa, fmtNat, wAddr, isAddrFor, _placeAutoExit, parseAmt, _sendQ, resolvePending, isAddrFor } };
 if (require.main === module) start();

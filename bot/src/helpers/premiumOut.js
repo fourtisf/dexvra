@@ -26,7 +26,12 @@
 //   • a payload marked `dexvraPlainEmoji` — a template render (payloadArgs,
 //     already promoted at render; its {vars} are never rewritten). The marker
 //     is always stripped before the request goes out;
-//   • button labels: Telegram draws no custom emoji on a button;
+//   • a button LABEL's own text (a label carries no entities). What a button gets
+//     instead is an ICON: its leading emoji becomes `icon_custom_emoji_id`
+//     (shared/emoji/buttonIcons.js), in the same chats and with the same owner
+//     rule as the text — and if Telegram's echo says the custom emoji were not
+//     kept, that message gets its plain labels back and buttons stay plain for an
+//     hour (BOT_BUTTON_ICONS=0 turns the icons off);
 //   • ✖ and 🔢, which this code means as "close" and "a number" while the pack
 //     draws the X logo and the number 11 (MAIN_BOT in scripts/emoji/emoji.js,
 //     the one owner of what the main bot means by a character).
@@ -48,6 +53,7 @@
 const dexvra = require("../../../shared/emoji/dexvraIds");
 const { premiumize, MAX_PER_MESSAGE } = require("../../../shared/emoji/premiumize");
 const premium = require("../premium");
+const bi = require("../../../shared/emoji/buttonIcons");
 
 const MARK = "dexvraPlainEmoji";
 const CONTENT = "dexvraContent";
@@ -62,6 +68,13 @@ const off = () => /^(0|false|off|no)$/i.test(String(process.env.BOT_PREMIUM_EMOJ
 let pausedUntil = 0;
 let warned = false;
 const groups = new Set();
+// a pause per BOT (the admin process holds two: the admin bot and the main bot's
+// client) for the icons on buttons, closed when a bot's echo says it may not use
+// custom emoji — its owner has no Premium
+const buttons = bi.gate({ warn: (m) => { try { require("./logger").warn(m); } catch { console.warn(m); } } });
+// the bot's numeric id, the part of a token before the colon: public (it is the
+// bot's user id), so it may name the bot in a log line — the secret never does
+const botKey = (telegram) => String((telegram && telegram.token) || "").split(":")[0];
 
 /** The main bot's meaning of a character (MAIN_BOT, then the first upload), or null.
  *  ✖ and 🔢 are null there (MAIN_BOT): this code means "close" and "a number". */
@@ -89,9 +102,24 @@ function chatAllows(chatId) {
 
 /**
  * Pure apart from the published ids: what to send for (method, payload).
- * `{ body, plain, decorated }` — `plain` is the caller's payload less the marker.
+ * `{ body, plain, decorated, icons }` — `plain` is the caller's payload less the
+ * marker (its buttons as the caller wrote them), `decorated` says the TEXT was
+ * given custom emoji, `icons` how many buttons were given one. A template render
+ * (`dexvraPlainEmoji`) keeps its text, and its buttons still get their icons:
+ * the marker is about the {vars} in the text, and a label is our own words.
  */
-function prepare(method, payload) {
+function prepare(method, payload, key = "") {
+  const t = prepareText(method, payload);
+  const b = t.body;
+  if (!b || typeof b !== "object" || b.reply_markup == null) return { ...t, icons: 0 };
+  if (off() || bi.off("BOT_BUTTON_ICONS") || Date.now() < pausedUntil || !buttons.open(key) || !chatAllows(b.chat_id)) return { ...t, icons: 0 };
+  const r = bi.decorateMarkup(b.reply_markup, idFor);
+  if (!r.n) return { ...t, icons: 0 };
+  return { body: { ...b, reply_markup: r.markup }, plain: t.plain, decorated: t.decorated, icons: r.n };
+}
+
+// the text half: what to send for (method, payload) before any button is looked at
+function prepareText(method, payload) {
   if (!payload || typeof payload !== "object") return { body: payload, plain: payload, decorated: false };
   let plain = payload;
   const content = payload[CONTENT] === true;
@@ -128,10 +156,11 @@ const describe = (err) => {
   const r = (err && err.response) || err || {};
   return { code: r.error_code || (err && err.code), text: String(r.description || (err && err.message) || "") };
 };
-/** A 400 about the custom emoji or the entities we added (not about the message itself). */
-const isRefusal = (err) => {
+/** A 400 about the custom emoji or the entities we added (not about the message itself);
+ *  with icons on the buttons, one that names the icon too. */
+const isRefusal = (err, icons = false) => {
   const d = describe(err);
-  return d.code === 400 && /emoji|entit/i.test(d.text);
+  return d.code === 400 && (/emoji|entit/i.test(d.text) || (icons && /icon/i.test(d.text)));
 };
 
 function pause(err) {
@@ -146,16 +175,33 @@ function pause(err) {
 function install(telegram) {
   if (!telegram || typeof telegram.callApi !== "function" || telegram[INSTALLED]) return telegram;
   const orig = telegram.callApi.bind(telegram);
+  const key = botKey(telegram);
   telegram.callApi = async function (method, payload, opts) {
-    const p = prepare(method, payload);
-    if (!p.decorated) return orig(method, p.body, opts);
+    const p = prepare(method, payload, key);
+    // a send that carries custom emoji of any origin (a template's, or ours) is
+    // read back: Telegram's echo is the one place that says whether the owner
+    // has Premium, and the icons on buttons follow the same rule
+    const carries = p.icons > 0 || bi.customCount(p.body) > 0;
+    if (!p.decorated && !p.icons && !carries) return orig(method, p.body, opts);
+    let res;
     try {
-      return await orig(method, p.body, opts);
+      res = await orig(method, p.body, opts);
     } catch (err) {
-      if (!isRefusal(err)) throw err;
-      if (/emoji/i.test(describe(err).text)) pause(err);
+      if (!(p.decorated || p.icons) || !isRefusal(err, p.icons > 0)) throw err;
+      const text = describe(err).text;
+      if (/emoji/i.test(text)) pause(err);
+      else if (p.icons) buttons.close(key, `bot ${key}: ${text}`);
       return orig(method, p.plain, opts);
     }
+    if (carries && bi.verdict(p.body, res) === "dropped") {
+      buttons.close(key, `bot ${key}: Telegram's echo came back without the custom emoji`);
+      // ⚠️ AWAITED: the caller may edit this message as soon as we return, and a
+      // late revert would put this keyboard back over its newer one
+      if (p.icons && res && res.chat && res.message_id != null) {
+        await orig("editMessageReplyMarkup", { chat_id: res.chat.id, message_id: res.message_id, reply_markup: p.plain.reply_markup }, opts).catch(() => {});
+      }
+    }
+    return res;
   };
   telegram[INSTALLED] = true;
   return telegram;
@@ -177,4 +223,4 @@ const keepPlain = (extra = {}) => ({ ...extra, [MARK]: true });
 /** Mark an extra as the operator's own composition: its emoji all become Dexvra's. */
 const dexvraContent = (extra = {}) => ({ ...extra, [CONTENT]: true });
 
-module.exports = { install, middleware, prepare, noteChat, chatAllows, keepPlain, dexvraContent, idFor, MARK, CONTENT, isRefusal, _reset: () => { pausedUntil = 0; warned = false; groups.clear(); } };
+module.exports = { install, middleware, prepare, noteChat, chatAllows, keepPlain, dexvraContent, idFor, MARK, CONTENT, isRefusal, buttons, _reset: () => { pausedUntil = 0; warned = false; groups.clear(); buttons._reset(); } };

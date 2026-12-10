@@ -19778,6 +19778,131 @@ a separator had one label per line. The sentence fixture is what kills it.
 row; the next receipt carries the links. `bot/` only, so `npm run deploy` does
 the ecosystem restart.
 
+## "saya ingin semua fitur bot kaya gni emojinya juga harus premium" — Dexvra icons on every button
+
+The request came with two screenshots. One was our raid panel, whose buttons
+start with plain emoji ("🤝 Crew +10", "🚀 Launch raid"). The other was the
+Fourtis bot's menu, which draws a premium emoji in front of each label.
+
+That is Bot API 9.4's `icon_custom_emoji_id` on an inline button. A bot may use
+it on the same terms as a custom emoji in a message's text: in a private chat,
+a group or a supergroup, when the bot's **owner** (@BotFather) has Telegram
+Premium. A channel is in neither half of that rule, which is why the channel
+post buttons stay plain (see `channels/postButtons.js`).
+
+**`shared/emoji/buttonIcons.js` is the one owner, for all three bots.** When a
+button's label STARTS with an emoji the pack has, that emoji becomes the
+button's icon and leaves the text:
+
+    { text: "🤝 Crew +10" }  →  { text: "Crew +10", icon_custom_emoji_id: <Dexvra's 🤝> }
+
+- If the emoji stayed in the text, a reader would see the icon with the same
+  emoji beside it.
+- **Left alone:**
+  - a label that is only an emoji ("◀", "🔼"). A button must carry text, and
+    an icon over a copy of itself is the same doubling.
+  - a trailing emoji ("Next ▶"). The icon is drawn in front.
+  - a button that already has an icon.
+- **Which emoji:**
+  - `BUTTON_KEYS` first, for what a character means on a button:
+    - `✖ Close` / `✖ Cancel` → the red cross. In a sentence both bots keep ✖
+      plain, because the pack's ✖ is the X logo.
+    - `◀ Prev` → back.
+    - `🕘` → clock.
+    - `🙋 Count me in` → crew.
+    - `↕️ H±` → the ruler.
+  - Then the calling bot's own meaning: the main bot's `idInContext`, the trade
+    bot's `tradeIdForChar`. So 🟢 is a status dot and ⬜ the trade bot's
+    "not selected" box, exactly as in text.
+  - `BUTTON_KEYS` resolves through `dexvra.idOf`, by pack key. A new entry is
+    live after a deploy with no `npm run emoji:ids`.
+
+**Where it applies:**
+
+| bot | where | chats |
+| --- | --- | --- |
+| main + admin | `helpers/premiumOut.js`, the transport: every method with a `reply_markup` (send, edit, edit markup, copy) | private chats, and groups an update said are groups |
+| trade bot | `tg()`, plus the PnL card's multipart `sendPhotoBuffer` | private chats |
+
+- **A template render's buttons get icons too.** The `dexvraPlainEmoji` marker
+  is about the `{vars}` in the TEXT, and a label is our own words.
+- `BOT_BUTTON_ICONS=0` (`bot/.env`) and `TRADEBOT_BUTTON_ICONS=0`
+  (`tradebot/.env`) turn the icons off. The existing `BOT_PREMIUM_EMOJI=0`,
+  `TRADEBOT_PREMIUM_EMOJI=0` and `DEXVRA_EMOJI=0` turn them off too.
+
+#### ⚠️ A button that lost its icon has lost its emoji too
+
+If the owner has no Premium, Telegram strips the icon, or keeps it and draws
+nothing. Either way the label then reads "Crew +10" with nothing in front of
+it, which is worse than today's plain 🤝. So the transport reads the message
+Telegram ECHOES (`buttonIcons.verdict`):
+
+- **`dropped`:** custom emoji the TEXT carried came back stripped, or every
+  icon came back missing.
+  - The text signal is the important one. It is the one Telegram is known to
+    strip, and the Mass DM report already relies on it (`notePremium`).
+  - The echo of a template that carries its own custom emoji counts too. A
+    plain-text message with a template's entities tells the bot whether its
+    owner has Premium before any keyboard has been decorated.
+- **Then:**
+  - **That message gets its plain labels back**, through
+    `editMessageReplyMarkup` with the caller's own markup.
+  - ⚠️ **The revert is AWAITED.** The caller may edit that message as soon as
+    the send returns, and a late revert would put the old keyboard back over
+    the newer one.
+  - **Buttons go out plain for an hour**, per BOT. The gate is keyed by the
+    bot's numeric id, the part of the token before the colon. That id is
+    public, so it may name the bot in the one warning; the secret never
+    appears. The admin process holds two bots (the admin bot and the main
+    bot's client), and their owners may differ.
+- **A refusal naming the icon** re-sends the caller's payload and stops only the
+  icons. One naming the text's emoji pauses everything, as before. Any other
+  error (`BUTTON_DATA_INVALID`) is thrown exactly as before.
+
+**Coverage is counted.** All 118 distinct leading emoji on the bots' buttons
+have an icon. `bot/test/buttonIcons.test.js` and `tradebot/premiumEmoji.test.js`
+scan every button line, and fail on a label whose leading emoji has neither a
+pack counterpart nor a `BUTTON_KEYS` meaning. Each scan has a vacuity check.
+The comments in `emojiPackCoverage.test.js` claimed "a button carries no custom
+emoji"; they now say where the icons are held.
+
+```bash
+cd bot && node scripts/run-tests.js test/buttonIcons.test.js      # 11 tests, no network
+cd tradebot && SKIP_DOTENV=1 node --test premiumEmoji.test.js      # 12 tests, no network
+pm2 logs dexvra-bot --lines 3000 --nostream | grep -F 'icons on buttons were not kept'
+```
+
+Thirty-one guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and three tests:
+- **the rule:** the emoji kept in the text, `BUTTON_KEYS` ignored, an
+  emoji-only label decorated, an existing icon overwritten, 🙋 dropped from
+  `BUTTON_KEYS`;
+- **the echo:** the text signal or the icon signal removed from `verdict`;
+- **main and admin bots:** the chat check dropped, the switch ignored, the gate
+  ignored, the gate shared by every bot, the revert not awaited, the revert
+  sending the decorated markup, a drop not closing the gate, the template
+  signal ignored, an icon refusal not recognised or pausing the text too, a
+  template render's buttons left plain;
+- **trade bot:** a group decorated, the main bot's meaning used, the revert
+  removed, not awaited or sending the decorated markup, a drop not closing the
+  gate, an icon refusal not recognised or pausing the text, the switch ignored,
+  `tg()` back to text only, the PnL card not decorated or not reverted.
+
+⚠️ Two survived their first run:
+- **The revert-not-awaited mutant was a test gap.** The fake revert answered at
+  once, so an un-awaited call still landed before the return. It now takes 15
+  ms, and both bots' tests assert it finishes first.
+- **The `loaded()` check in `decorateMarkup` is behaviour-neutral.** With
+  nothing published every lookup already answers null. It stays as a cheap
+  exit, and the code says it is not the guarantee.
+
+**Config a fix depends on:** the **owner** of each bot in @BotFather must have
+Telegram Premium. There are three bots: the main bot, @dexvraadminbot and the
+trade bot. Without it, each bot's first decorated message reverts to plain
+labels and the warning names that bot's id. No `npm run emoji:ids` is needed.
+⚠️ `shared/`, `bot/` and `tradebot/` changed, so `npm run deploy` restarts all
+three bot processes. There is no web rebuild.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

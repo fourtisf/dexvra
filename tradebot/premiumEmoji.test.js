@@ -63,14 +63,14 @@ test('the trade bot\'s meanings: 🟢 its status dot, 🔷 Arbitrum, ✖ plain',
   assert.ok(out.includes('✖ Cancel') && !out.includes(id('x')), '✖ is the Cancel button, never the X logo');
 });
 
-test('only a private chat, only HTML, only text: a channel, a group and a button are untouched', () => {
+test('the TEXT half: only a private chat, only HTML; it leaves the buttons to decorateButtons', () => {
   const base = { parse_mode: 'HTML', text: '✅ done', reply_markup: { inline_keyboard: [[{ text: '✅ Yes', callback_data: 'y' }]] } };
   for (const chat_id of [-1001234567890, -42, 'abc']) assert.strictEqual(pe.decorate('sendMessage', { ...base, chat_id }).text, '✅ done', `chat ${chat_id}`);
   assert.strictEqual(pe.decorate('sendMessage', { ...base, chat_id: 7, parse_mode: undefined }).text, '✅ done', 'not HTML');
   assert.strictEqual(pe.decorate('answerCallbackQuery', { chat_id: 7, parse_mode: 'HTML', text: '✅ done' }).text, '✅ done', 'a toast');
   const out = pe.decorate('sendMessage', { ...base, chat_id: 7 });
   assert.ok(out.text.includes('<tg-emoji'));
-  assert.deepEqual(out.reply_markup, base.reply_markup, 'button labels are never touched');
+  assert.deepEqual(out.reply_markup, base.reply_markup, 'decorate() is the text: a label carries no entities (its icon is decorateButtons\'s)');
   assert.ok(pe.decorate('sendPhoto', { chat_id: 7, parse_mode: 'HTML', caption: '✅ done' }).caption.includes('<tg-emoji'), 'a caption is text too');
 });
 
@@ -109,4 +109,122 @@ test('nothing published, or switched off: the body is the body', () => {
   try { assert.strictEqual(pe.decorate('sendMessage', body), body); } finally { delete process.env.TRADEBOT_PREMIUM_EMOJI; }
   process.env.DEXVRA_EMOJI = '0';
   try { assert.strictEqual(pe.decorate('sendMessage', body), body); } finally { delete process.env.DEXVRA_EMOJI; }
+});
+
+// "saya ingin semua fitur bot kaya gni emojinya juga harus premium": the trade
+// bot's buttons carry Dexvra's icon (shared/emoji/buttonIcons.js), in the trade
+// bot's own meaning, and come back plain when Telegram does not keep them.
+const KB = { inline_keyboard: [
+  [{ text: '🟢 Auto-buy ON', callback_data: 'a' }, { text: '⬜ Wallet 2', callback_data: 'w' }],
+  [{ text: '✖ Cancel', callback_data: 'x' }, { text: '🔄 Refresh', callback_data: 'r' }],
+] };
+
+test('buttons: the leading emoji becomes the icon, in the trade bot\'s meaning; a group or a channel is untouched', () => {
+  pe._reset();
+  const out = pe.decorateButtons('sendMessage', { chat_id: 7, text: 'x', reply_markup: KB });
+  const b = out.reply_markup.inline_keyboard;
+  assert.deepEqual(b[0][0], { text: 'Auto-buy ON', callback_data: 'a', icon_custom_emoji_id: id('dot-on') });
+  assert.equal(b[0][1].icon_custom_emoji_id, id('sq-off'), '⬜ is its "not selected" box, not the raid bar');
+  assert.equal(b[1][0].icon_custom_emoji_id, id('cross'), '✖ Cancel is the red cross on a button, never the X logo');
+  assert.notEqual(b[1][0].icon_custom_emoji_id, id('x'));
+  assert.strictEqual(KB.inline_keyboard[0][0].text, '🟢 Auto-buy ON', 'the caller\'s keyboard is not mutated');
+  const grp = { chat_id: -1002, text: 'x', reply_markup: KB };
+  assert.strictEqual(pe.decorateButtons('sendMessage', grp), grp, 'a private chat only');
+  process.env.TRADEBOT_BUTTON_ICONS = '0';
+  try { const body = { chat_id: 7, reply_markup: KB }; assert.strictEqual(pe.decorateButtons('sendMessage', body), body); } finally { delete process.env.TRADEBOT_BUTTON_ICONS; }
+});
+
+test('⚠️ an echo without the custom emoji puts the plain labels back, before tg() returns, and closes the icons', async () => {
+  pe._reset();
+  const tg = require('./telegram')._test.tg;
+  const seen = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop();
+    const b = JSON.parse(init.body);
+    seen.push([method, b]);
+    // the revert takes its time: only an AWAITED revert finishes before tg() returns
+    if (method === 'editMessageReplyMarkup') { await new Promise((r) => setTimeout(r, 15)); seen.push(['edit-done']); }
+    // Telegram kept the message and stripped every custom emoji: the owner has no Premium
+    return { status: 200, json: async () => ({ ok: true, result: method === 'editMessageReplyMarkup' ? true : { message_id: 9, chat: { id: b.chat_id }, text: 'Bought', reply_markup: KB } }) };
+  };
+  try {
+    const r = await tg('sendMessage', { chat_id: 7, parse_mode: 'HTML', text: '✅ Bought', reply_markup: KB });
+    assert.equal(r.ok, true);
+    assert.deepEqual(seen.map(([m]) => m), ['sendMessage', 'editMessageReplyMarkup', 'edit-done'], 'the revert is awaited inside tg()');
+    assert.ok(seen[0][1].reply_markup.inline_keyboard[0][0].icon_custom_emoji_id, 'the send carried the icons');
+    assert.deepEqual(seen[1][1], { chat_id: 7, message_id: 9, reply_markup: KB }, 'the caller\'s own labels, emoji and all');
+    await tg('sendMessage', { chat_id: 7, parse_mode: 'HTML', text: '✅ Sold', reply_markup: KB });
+    assert.deepEqual(seen[3][1].reply_markup, KB, 'closed: the next keyboard goes out plain');
+    assert.equal(seen.length, 4, 'and needs no revert');
+  } finally { globalThis.fetch = orig; pe._reset(); }
+});
+
+test('an echo that kept the icons changes nothing; a refusal naming the icon re-sends plain', async () => {
+  pe._reset();
+  const tg = require('./telegram')._test.tg;
+  const seen = [];
+  const orig = globalThis.fetch;
+  let refuse = false;
+  globalThis.fetch = async (url, init) => {
+    const b = JSON.parse(init.body);
+    seen.push(b);
+    const iconed = JSON.stringify(b.reply_markup || {}).includes('icon_custom_emoji_id');
+    if (refuse && iconed) return { status: 400, json: async () => ({ ok: false, error_code: 400, description: 'Bad Request: BUTTON_ICON_INVALID' }) };
+    return { status: 200, json: async () => ({ ok: true, result: { message_id: 1, chat: { id: b.chat_id }, reply_markup: b.reply_markup } }) };
+  };
+  try {
+    await tg('sendMessage', { chat_id: 7, text: 'pick', reply_markup: KB });
+    assert.equal(seen.length, 1, 'kept → no revert');
+    pe._reset();
+    refuse = true;
+    const r = await tg('sendMessage', { chat_id: 7, parse_mode: 'HTML', text: '✅ pick', reply_markup: KB });
+    assert.equal(r.ok, true, 'the message still went out');
+    assert.deepEqual(seen[2].reply_markup, KB, 'the retry is the caller\'s body');
+    await tg('sendMessage', { chat_id: 7, parse_mode: 'HTML', text: '✅ again', reply_markup: KB });
+    assert.deepEqual(seen[3].reply_markup, KB, 'the icons stopped');
+    assert.ok(seen[3].text.includes('<tg-emoji'), 'the text\'s emoji did not');
+  } finally { globalThis.fetch = orig; pe._reset(); }
+});
+
+test('every trade-bot button label that starts with an emoji has a Dexvra icon', () => {
+  const bi = require('../shared/emoji/buttonIcons');
+  const strip = (s) => String(s).replace(/️/g, '');
+  const BY_CHAR = new Set(MANIFEST.emoji.map((e) => strip(e.emoji)));
+  const ALIAS = new Set(Object.keys(ALIASES).map(strip));
+  const TRADE = new Set(Object.entries(TRADE_BOT).filter(([, v]) => v).map(([k]) => strip(k)));
+  const has = (g) => strip(g) in bi.BUTTON_KEYS || TRADE.has(strip(g)) || BY_CHAR.has(strip(g)) || ALIAS.has(strip(g));
+  const BUTTON_LINE = /btn\(|rows\(|callback_data|\burl:|inline_keyboard|\{ text: /;
+  const found = [];
+  for (const f of fs.readdirSync(__dirname).filter((f) => f.endsWith('.js') && !f.endsWith('.test.js'))) {
+    fs.readFileSync(path.join(__dirname, f), 'utf8').split('\n').forEach((line, i) => {
+      if (!BUTTON_LINE.test(line)) return;
+      for (const m of line.matchAll(/(["'`])((?:\\.|(?!\1).)*)\1/g)) { const l = bi.lead(m[2]); if (l) found.push({ g: l.g, at: `${f}:${i + 1}` }); }
+    });
+  }
+  assert.ok(found.length > 100, `only ${found.length} button labels found — the scanner is blind`);
+  assert.ok(found.some((f) => strip(f.g) === '✖'), 'no ✖ Cancel button found — re-check the scan');
+  const missing = found.filter((f) => !has(f.g)).map((f) => `${f.g} ${f.at}`);
+  assert.deepEqual(missing, [], 'draw it, alias it in ALIASES, or give it a meaning in BUTTON_KEYS');
+});
+
+test('the PnL card (a photo sent as multipart) gets its icons too, and its plain labels back if they are dropped', async () => {
+  pe._reset();
+  const { sendPhotoBuffer } = require('./telegram')._test;
+  const seen = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    const method = String(url).split('/').pop();
+    if (method === 'sendPhoto') {
+      seen.push(['sendPhoto', JSON.parse(init.body.get('reply_markup'))]);
+      return { status: 200, json: async () => ({ ok: true, result: { message_id: 4, chat: { id: 7 }, reply_markup: KB } }) };
+    }
+    seen.push([method, JSON.parse(init.body)]);
+    return { status: 200, json: async () => ({ ok: true, result: true }) };
+  };
+  try {
+    assert.equal(await sendPhotoBuffer(7, Buffer.from('png'), 'PnL', KB), true);
+    assert.equal(seen[0][1].inline_keyboard[0][0].icon_custom_emoji_id, id('dot-on'), 'the card\'s buttons carried icons');
+    assert.deepEqual(seen[1], ['editMessageReplyMarkup', { chat_id: 7, message_id: 4, reply_markup: KB }], 'dropped → the plain labels back');
+  } finally { globalThis.fetch = orig; pe._reset(); }
 });
