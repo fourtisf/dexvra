@@ -1390,6 +1390,11 @@ function tbRefreshText(job) {
   if (!r) return `⚠️ <b>No answer from the main bot</b>\n\n<code>${escapeHtml((job && job.error) || "unknown")}</code>`;
   const head = `🔄 <b>Trending board</b>\n`;
   if (r.how === "failed") return `${head}\n❌ The refresh FAILED.\n<code>${escapeHtml(r.why || "")}</code>`;
+  // A cycle that is still running is not joined (trendingPoster runOnce), so a
+  // tap during one is answered with that — never with the PLAIN branch below,
+  // which would blame the premium account for a board nobody tried to send.
+  if (r.how === "busy")
+    return `${head}\n⏳ A board refresh is already running (<code>${escapeHtml(r.why || "")}</code>). Tap again in a minute.`;
   if (r.how === "empty")
     return `${head}\nℹ️ No token is trending right now, so there is no board to publish. Sell a trending slot (or force one) and refresh again.`;
   const where = r.messageId ? ` → <code>#${r.messageId}</code>` : "";

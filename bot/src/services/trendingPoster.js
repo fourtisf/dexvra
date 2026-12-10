@@ -40,6 +40,60 @@ function warnOnce(key, msg) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// ── A BOOKED ROW'S READING MAY NOT HOLD THE BOARD ───────────────────────────
+//
+// "saya ingin semuanya d rubah dengan emoji premium yang baru d buat": the
+// Dexvra emoji were live in every post and the pinned board still showed the old
+// pack — because the board had not been EDITED since 06:45, across two restarts,
+// with nothing in pm2 saying so. Each booked row was priced GT-first, and a GT
+// read waits on `gtSlot(PRIO_BACKGROUND)`, which has NO DEADLINE OF ITS OWN: on
+// the keyless budget, behind nine background pipelines, one row can wait for
+// many minutes and a board of thirty rows for hours. A cycle that never finishes
+// edits nothing — not the figures, not the emoji.
+//
+// So a row is asked DexScreener-first (it publishes the change and the cap this
+// board prints, for free) and the read is BOUNDED. A row whose read runs out
+// shows the last reading this process took for it (younger than ROW_GOOD_MS),
+// or "—" — never a board that does not go out at all.
+const { bounded } = require("../helpers/bounded");
+const envMs = (v, dflt, lo, hi) => {
+  const s = String(v == null ? "" : v).trim();
+  const n = s === "" ? NaN : Number(s);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : dflt;
+};
+const ROW_MS = envMs(process.env.TRENDING_ROW_MS, 6000, 1000, 30000);
+const ROW_GOOD_MS = 2 * 60 * 60 * 1000;
+const BOARD_MARKET = Object.freeze({ cheap: true, need: ["change24h", "mcap"] });
+const ROW_TIMED_OUT = Symbol("row-timed-out");
+const rowGood = new Map(); // exact `${chain}:${address}` → { at, change, mcap } (base58 is case-sensitive)
+async function readRow(chain, address) {
+  const key = `${chain}:${address}`;
+  const m = await bounded(
+    Promise.resolve()
+      .then(() => market.fetchMarket(chain, address, { ...BOARD_MARKET, budgetMs: ROW_MS }))
+      .catch(() => null),
+    ROW_MS,
+    () => ROW_TIMED_OUT,
+  );
+  const live = m && m !== ROW_TIMED_OUT ? m : null;
+  const change = live && Number.isFinite(live.change24h) ? live.change24h : null;
+  const mcap = live && Number.isFinite(live.mcap) ? live.mcap : null;
+  if (change != null || mcap != null) {
+    rowGood.set(key, { at: Date.now(), change, mcap });
+    return { change, mcap, why: live.changeWhy || null };
+  }
+  const prev = rowGood.get(key);
+  if (prev && Date.now() - prev.at < ROW_GOOD_MS) return { change: prev.change, mcap: prev.mcap, why: null };
+  // WHY there is no reading. Recorded, not rendered: the board may not explain
+  // itself to its subscribers, but `trending:check --rows` reads it.
+  if (m === ROW_TIMED_OUT) return { change: null, mcap: null, why: `the market read did not answer within ${ROW_MS}ms` };
+  return {
+    change: null,
+    mcap: null,
+    why: (live && live.changeWhy) || (live ? null : "no market anywhere — no GeckoTerminal pool and no DexScreener pair"),
+  };
+}
+
 /**
  * ⚠️ HOW MANY ROWS THIS CHAIN SHOWS — rolled inside [min, max], not pinned to
  * the minimum.
@@ -318,18 +372,11 @@ async function buildText() {
         enriched.push({ r, change: r._fromSite.change24h, mcap: r._fromSite.mcap, why: null });
         continue;
       }
-      const m = await market.fetchMarket(r.chain, r.address).catch(() => null);
+      // Bounded and DexScreener-first (readRow, above): a row that cannot be
+      // read in time costs that row, never the whole board.
+      const got = await readRow(r.chain, r.address);
       await sleep(300);
-      enriched.push({
-        r,
-        change: m && Number.isFinite(m.change24h) ? m.change24h : null,
-        mcap: m && Number.isFinite(m.mcap) ? m.mcap : null,
-        // WHY there is no reading, carried from marketdata. Recorded, not
-        // rendered: the board may not explain itself to 10,593 subscribers,
-        // but the operator has now asked this question twice and the answer
-        // was thrown away both times.
-        why: (m && m.changeWhy) || (m ? null : "no market anywhere — no GeckoTerminal pool and no DexScreener pair"),
-      });
+      enriched.push({ r, change: got.change, mcap: got.mcap, why: got.why });
     }
     // Rank by PACKAGE tier first (top-tier buyers on top), then by 24h performance.
     enriched.sort((a, b) => {
@@ -544,9 +591,50 @@ async function watchRows() {
   }
 }
 
+// ⚠️ ONE CYCLE AT A TIME, AND A STUCK ONE SAYS SO.
+//
+// setInterval fires whether or not the last cycle finished, so a slow cycle
+// used to be joined by another every five minutes, each queueing its own reads
+// behind the last — and the board went silent for hours with not one line in
+// pm2. A cycle that is still running is not joined; one running past STUCK_MS
+// is reported (hourly), and a quiet board that is fine says so too (hourly), so
+// `grep '[trendposter]'` can always tell "alive and unchanged" from "stuck".
+const STUCK_MS = 15 * 60 * 1000;
+const ALIVE_MS = 60 * 60 * 1000;
+let cycle = null; // { since }
+let lastAliveAt = 0;
+let lastEditAt = 0;
+
 // One refresh cycle. Exported so the premium / degrade paths are testable
 // without waiting on the interval. Never throws — a bad cycle just skips.
 async function runOnce(tg) {
+  if (cycle) {
+    const mins = Math.round((Date.now() - cycle.since) / 60000);
+    if (Date.now() - cycle.since >= STUCK_MS) {
+      warnOnce(
+        "cycle-stuck",
+        `[trendposter] a board cycle has been running for ${mins} min and has not finished — the board is NOT being edited. ` +
+          `A market read is the likeliest wait (TRENDING_ROW_MS bounds each row).`,
+      );
+    }
+    return { how: "busy", mode: null, premium: 0, why: `a board cycle is already running (${mins} min)` };
+  }
+  cycle = { since: Date.now() };
+  try {
+    const r = await runCycle(tg);
+    if (r && (r.how === "edited" || r.how === "posted")) lastEditAt = Date.now();
+    if (r && r.how === "unchanged" && Date.now() - lastAliveAt >= ALIVE_MS) {
+      lastAliveAt = Date.now();
+      const ago = lastEditAt ? `${Math.round((Date.now() - lastEditAt) / 60000)} min ago` : "not since this process started";
+      log.info(`[trendposter] board unchanged — the cycle runs; last edit ${ago} (${r.mode}, ${r.premium} premium emoji)`);
+    }
+    return r;
+  } finally {
+    cycle = null;
+  }
+}
+
+async function runCycle(tg) {
   try {
     const markup = await buildText();
     if (!markup) return { how: "empty", mode: null, premium: 0 };
@@ -637,7 +725,7 @@ function start(tg) {
   };
 }
 
-module.exports = { start, runOnce, buildText, lastRender: getLastRender, _rolledTarget: rolledTarget };
+module.exports = { start, runOnce, buildText, lastRender: getLastRender, _rolledTarget: rolledTarget, _rowGood: rowGood, _ROW_MS: ROW_MS };
 // Exposed for tests: reset the in-memory post state between cases.
 module.exports._resetState = () => {
   lastRender = null;
@@ -645,4 +733,8 @@ module.exports._resetState = () => {
   premiumBlockedUntil = 0;
   pinnedThisRun = false;
   warnedAt.clear();
+  rowGood.clear();
+  cycle = null;
+  lastAliveAt = 0;
+  lastEditAt = 0;
 };

@@ -19549,6 +19549,62 @@ between one and two tests:
 `npm run deploy` does the ecosystem restart. A post already published keeps
 its red cross; the next post shows the X logo.
 
+###### "saya ingin semuanya d rubah dengan emoji premium yang bru d buat" — the board had not been edited for hours
+
+Every post carried the new Dexvra emoji, and the pinned trending board still
+showed the old pack: a blue ⚡ title, white chain marks, blue rank keycaps and
+green candles for "newly entered". The board code already picked Dexvra's
+emoji (`emoji:audit`: 18 of 18 board slots). The board message was never
+edited. The operator's pm2 log showed the last `[trendposter] board edited`
+at 06:45, and nothing after it, across two restarts.
+
+**One cycle never finished, and nothing said so.**
+- Each booked row was priced GT-first (`market.fetchMarket` with no opts). A GT
+  read waits on `gtSlot(PRIO_BACKGROUND)`, which has no deadline of its own. On
+  the keyless budget, behind nine background pipelines, one row can wait many
+  minutes and a board of thirty rows hours.
+- `setInterval` started another cycle every five minutes on top of the stuck
+  one, each queuing its own reads.
+- A cycle that never ends edits nothing: not the figures, not the emoji.
+- The only sign was the absence of a line.
+
+**The fix (`trendingPoster.js`):**
+- **A booked row is read DexScreener-first** (`cheap`, `need: change24h,
+  mcap`, the two fields the board prints), with `budgetMs`, and **bounded** at
+  `TRENDING_ROW_MS` (6s, clamped 1–30s, blank is the default).
+  - A row whose read runs out shows the last reading this process took for it,
+    if younger than 2h. Otherwise it shows "—", with the reason recorded for
+    `trending:check --rows`.
+  - The cache key is exact: base58 is case-sensitive.
+- **One cycle at a time.** A tick during a running cycle returns `busy` and
+  starts nothing. A cycle running past 15 min is reported (hourly):
+  `[trendposter] a board cycle has been running for N min…`.
+- **A quiet board says it is alive** once an hour:
+  `[trendposter] board unchanged — the cycle runs; last edit N min ago`. So
+  `grep '[trendposter]'` tells "alive and unchanged" from "stuck".
+- @dexvraadminbot's 🔄 Refresh board now answers a tap during a running cycle as
+  busy, never through the PLAIN branch, which would blame the premium account.
+
+```bash
+cd bot && node scripts/run-tests.js test/boardCycle.test.js   # 6 tests, no network
+pm2 logs dexvra-bot --lines 20000 --nostream | grep -F '[trendposter]' | tail -5
+```
+
+Fourteen guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and six tests:
+- **the read:** unbounded again (the reported hang), GT-first again, the change
+  dropped from `need`, no budget handed down;
+- **the fallback:** the last good reading never served, or served stale; the
+  timeout's reason dropped;
+- **the cycle:** cycles stacking again, never released, a stuck cycle never
+  reported or reported at once, the heartbeat removed or printed every cycle;
+- **the admin bot:** the busy answer removed.
+
+**Config a fix depends on:** nothing. `TRENDING_ROW_MS` in `bot/.env` widens the
+per-row bound. `bot/` only, so `npm run deploy` does the ecosystem restart. The
+board edits itself within a minute or two of the restart: the stored `lastText`
+holds the old pack's ids, so the first cycle that finishes publishes Dexvra's.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`
