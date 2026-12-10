@@ -34,7 +34,7 @@ let cache = null;
 const said = new Set();
 
 function empty() {
-  return { byKey: new Map(), byChar: new Map(), tradeByChar: new Map(), tradePlain: new Set(), sets: [] };
+  return { byKey: new Map(), byChar: new Map(), tradeByChar: new Map(), tradePlain: new Set(), mainPlain: new Set(), ids: new Set(), sets: [] };
 }
 
 // keep only {key: {id, char}} whose id is digits; a value that is not is dropped
@@ -59,8 +59,10 @@ function load() {
     take(out.byChar, j.byChar, false);
     take(out.tradeByChar, j.tradeByChar, false);
     for (const ch of Array.isArray(j.tradePlain) ? j.tradePlain : []) out.tradePlain.add(strip(ch));
+    for (const ch of Array.isArray(j.mainPlain) ? j.mainPlain : []) out.mainPlain.add(strip(ch));
     if (Array.isArray(j.sets)) out.sets.push(...j.sets);
   }
+  for (const v of out.byKey.values()) out.ids.add(v.id);
   cache = out;
   return out;
 }
@@ -70,7 +72,14 @@ const idOf = (key) => (off() || !key ? null : (load().byKey.get(String(key)) || 
 /** The character a pack emoji was uploaded under, or "". */
 const charOf = (key) => (off() || !key ? "" : (load().byKey.get(String(key)) || {}).char || "");
 /** The custom-emoji id for a character as the MAIN bot means it (the first pack emoji uploaded under it, or an alias). */
-const idForChar = (ch) => (off() ? null : load().byChar.get(strip(ch)) || null);
+const idForChar = (ch) => {
+  if (off()) return null;
+  const k = strip(ch), d = load();
+  if (d.mainPlain.has(k)) return null; // the main bot means something else by it (✖ is "Close", 🔢 "a number")
+  return d.byChar.get(k) || null;
+};
+/** Is this custom-emoji id one of the published Dexvra emoji? (Anything else is another pack's.) */
+const isDexvraId = (id) => !off() && load().ids.has(String(id || ""));
 /** The same, as the TRADE bot means it: 🟢 🔴 ⚪ are its status dots, its chain emoji are matched by chain. */
 const tradeIdForChar = (ch) => {
   if (off()) return null;
@@ -107,4 +116,4 @@ const markupOf = (key, plain = "") => {
   return `[${shown}](emoji/${id})`;
 };
 
-module.exports = { idOf, charOf, idForChar, tradeIdForChar, markupOf, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };
+module.exports = { idOf, charOf, idForChar, isDexvraId, tradeIdForChar, markupOf, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };

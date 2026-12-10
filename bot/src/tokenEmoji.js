@@ -295,6 +295,13 @@ function getEmojiId(chain, address) {
   return (rec && rec.emojiId) || null;
 }
 
+/** Is this custom-emoji id one of the per-token logo emoji this bot made? Those
+ *  are a token's own artwork, never "an old premium emoji" to swap for Dexvra's. */
+function isTokenEmojiId(id) {
+  const s = String(id || "");
+  return !!s && Object.values(store).some((r) => r && String(r.emojiId) === s);
+}
+
 /** Premium-markup tag `[💠](emoji/123…)` + trailing space, or "" — safe to
  *  interpolate unconditionally into channel-post templates. */
 /**
@@ -337,6 +344,7 @@ function emojiTag(chain, address, symbol) {
 }
 
 module.exports = {
+  isTokenEmojiId,
   ensureTokenEmoji,
   ensureFromUrl,
   getEmojiId,

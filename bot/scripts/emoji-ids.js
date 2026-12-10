@@ -55,7 +55,11 @@ function buildIds({ manifest, stickers, setNames, aliases = {}, tradeBot = {}, t
   // not the BUY badge), else the FIRST pack emoji uploaded under it (the icon it
   // stands for, as scripts/emoji/usage.js reads it), then the aliases
   const byChar = {};
-  for (const [ch, key] of Object.entries(mainBot || {})) if (byKey[key]) byChar[strip(ch)] = byKey[key].id;
+  const mainPlain = [];
+  for (const [ch, key] of Object.entries(mainBot || {})) {
+    if (key === null) mainPlain.push(strip(ch)); // the main bot means something else: keep it plain
+    else if (byKey[key]) byChar[strip(ch)] = byKey[key].id;
+  }
   for (const e of manifest.emoji) if (byKey[e.id] && !byChar[strip(e.emoji)]) byChar[strip(e.emoji)] = byKey[e.id].id;
   for (const [ch, key] of Object.entries(aliases)) if (byKey[key] && !byChar[strip(ch)]) byChar[strip(ch)] = byKey[key].id;
   // the trade bot: its status dots, and its chains matched by chain, not character
@@ -69,7 +73,7 @@ function buildIds({ manifest, stickers, setNames, aliases = {}, tradeBot = {}, t
   const file = {
     source: "npm run emoji:ids (bot/scripts/emoji-ids.js) — Telegram getStickerSet",
     sets: report.map((r) => ({ n: r.set, name: r.name, matched: r.matched, of: r.want })),
-    byKey, byChar, tradeByChar, tradePlain,
+    byKey, byChar, tradeByChar, tradePlain, mainPlain,
   };
   return { file, report };
 }

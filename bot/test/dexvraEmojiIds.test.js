@@ -90,8 +90,12 @@ test("the board's chains are Dexvra's — every chain the pack draws — with th
 });
 
 test("a chain the pack added promotes only in its own chain: a 🔴 badge is not Optimism's logo", () => {
-  assert.equal(pe.promote("🔴"), "🔴");
-  assert.equal(pe.promote("⚪"), "⚪");
+  // a plain board emoji now animates as Dexvra's of that character — as the MAIN
+  // bot means it: 🔴 a red status dot, ⚪ a hollow one, never a chain's logo
+  assert.equal(pe.idOf(pe.promote("🔴")), fakeId(byId("dot-off").n));
+  assert.equal(pe.idOf(pe.promote("⚪")), fakeId(byId("dot-none").n));
+  assert.notEqual(pe.idOf(pe.promote("🔴")), fakeId(byId("chain-optimism").n));
+  assert.equal(pe.idOf(pe.promote("🚀")), fakeId(byId("rocket").n), "any plain emoji Dexvra has");
   assert.equal(pe.idOf(pe.promoteChain("optimism", "🔴")), fakeId(byId("chain-optimism").n));
 });
 
@@ -133,7 +137,7 @@ test("the trade bot's lookups: ⬜ its unselected box, ✖ never premium (the pa
   const [box, cancelTrade, xMain, greenTrade, greenMain] = JSON.parse(out);
   assert.equal(box, fakeId(byId("sq-off").n));
   assert.equal(cancelTrade, null, "✖ stays plain in the trade bot");
-  assert.equal(xMain, fakeId(byId("x").n), "…while the main bot's ✖ is the X logo");
+  assert.equal(xMain, null, "…and in the main bot: its code means ✖ as 'Close' (MAIN_BOT), never the X logo");
   assert.equal(greenTrade, fakeId(byId("dot-on").n));
   assert.equal(greenMain, fakeId(byId("dot-on").n), "the main bot's 🟢 is a status dot too (MAIN_BOT)");
 });
@@ -254,14 +258,20 @@ test("not published: every slot default and every template is exactly what it wa
 });
 
 // ── the old built-in ids (another project's pack) give way to Dexvra's ────────
-test("a saved template still holding an OLD built-in id takes Dexvra's of the same meaning; a pasted one is kept", () => {
+test("every premium emoji from another pack takes Dexvra's: the old built-ins by meaning, anything else by character", () => {
   const E = tpl.EMOJI;
-  const old = `[🚨](emoji/${E.sirenHead}) New [❌](emoji/${E.cross}) [X]({twitter}) · [❌](emoji/${E.cross}) nope [🦄](emoji/777) [1️⃣](emoji/${pe.LEGACY_RANK_IDS[1]})`;
+  const old = `[🚨](emoji/${E.sirenHead}) New [❌](emoji/${E.cross}) [X]({twitter}) · [❌](emoji/${E.cross}) nope [🐸](emoji/777) [1️⃣](emoji/${pe.LEGACY_RANK_IDS[1]})`;
   const up = tpl.upgradeLegacy(old);
   assert.ok(up.includes(mk("🚨", "siren")), "an old icon id → Dexvra's");
   assert.ok(up.includes(`${mk("❌", "x")} [X]`), "the old ❌ in front of an X link → the X logo");
   assert.ok(up.includes(`${mk("❌", "cross")} nope`), "…elsewhere → the red cross");
-  assert.ok(up.includes("[🦄](emoji/777)"), "an emoji the operator pasted is never touched");
+  assert.ok(up.includes("[🐸](emoji/777)"), "another pack's emoji Dexvra has nothing for is left as it was");
+  const pasted = tpl.upgradeLegacy("[🔥](emoji/777) hot · [❌](emoji/778) [X]({twitter}) · " + mk("🚀", "rocket"));
+  assert.ok(pasted.includes(mk("🔥", "fire")), "an emoji pasted from another pack → Dexvra's of its character");
+  assert.ok(pasted.includes(`${mk("❌", "x")} [X]`), "…❌ before an X link → the X logo");
+  assert.ok(pasted.includes(mk("🚀", "rocket")), "a Dexvra emoji the operator chose is kept");
+  const html = tpl.upgradeLegacy('<b>hi</b> <tg-emoji emoji-id="777">🔥</tg-emoji>');
+  assert.equal(html, `<b>hi</b> <tg-emoji emoji-id="${idFor("fire")}">🔥</tg-emoji>`, "the HTML shape too");
   assert.ok(up.includes(mk("1️⃣", "n1")), "an old rank id → Dexvra's rank");
   const ent = tpl.upgradeLegacy({ text: "🚨 hi", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: E.sirenHead }] });
   assert.equal(ent.entities[0].custom_emoji_id, idFor("siren"), "the same in an admin-pasted {text, entities} template");
@@ -277,7 +287,7 @@ test("…and it reaches the message: a saved copy of a post renders with Dexvra'
   }
 });
 
-test("a board store holding the OLD premium rank and chain defaults gives way to Dexvra's", async () => {
+test("a board store holding the OLD premium rank and chain defaults — or any other pack's emoji — gives way to Dexvra's", async () => {
   const { saveJSON } = require("../src/helpers/persist");
   try {
     // setRankEmoji once saved the whole resolved set — the old pack's badges included
@@ -286,7 +296,7 @@ test("a board store holding the OLD premium rank and chain defaults gives way to
     assert.equal(idIn(tb.rankBadge(1)), idFor("n1"));
     assert.equal(idIn(tb.rankBadge(3)), idFor("n3"));
     assert.equal(idIn(tb.chainLogo("solana")), idFor("chain-solana"));
-    assert.equal(idIn(tb.chainLogo("base")), "777", "a logo the operator chose stays theirs");
+    assert.equal(idIn(tb.chainLogo("base")), idFor("chain-base"), "another pack's logo gives way to Dexvra's mark for that chain");
   } finally {
     await tb.reset();
   }

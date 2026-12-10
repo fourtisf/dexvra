@@ -128,15 +128,27 @@ const SLOT_MAPS = {
  * A line of a saved slot map that still holds the PLAIN character the default
  * shipped with is not an operator's choice — it is the old default, saved along
  * with the rest of the map — so it takes Dexvra's emoji of that meaning, the
- * LEGACY_RANK_DEFAULTS rule on the board. Anything else the operator wrote,
- * premium or plain, is kept exactly.
+ * LEGACY_RANK_DEFAULTS rule on the board. Another pack's premium emoji takes
+ * Dexvra's of the slot's meaning; any other plain emoji, Dexvra's of its
+ * character. A Dexvra emoji the operator chose is kept exactly.
  */
 function slotValue(mapKey, k, v) {
   const m = SLOT_MAPS[mapKey];
-  if (!m || premium.hasPremiumMarkup(v)) return v;
+  if (!m) return v;
+  if (premium.hasPremiumMarkup(v)) {
+    // another pack's emoji in a slot takes Dexvra's of the SLOT's meaning (a 💎
+    // tier is the Diamond badge, not the gem); anything else, by its character
+    const pe = require("./config/premiumEmoji");
+    const one = /^\[([^\]]+)\]\(emoji\/(\d+)\)$/.exec(String(v).trim());
+    const key = m.key(k);
+    if (one && key && pe.isForeign(one[2]) && dexvra.idOf(key)) return dx(key, one[1]);
+    return upgradeLegacy(v);
+  }
   const strip = (x) => String(x || "").replace(/\uFE0F/g, "").trim();
   const plain = m.plain[k];
-  if (plain == null || strip(v) !== strip(plain)) return v;
+  // any other plain emoji the operator wrote animates as Dexvra's of that
+  // character, where Dexvra has one ("semua emoji non premium … diganti")
+  if (plain == null || strip(v) !== strip(plain)) return dexvra.loaded() ? premium.promoteEmoji(v, dexvra.idForChar) : v;
   return dx(m.key(k), plain);
 }
 
@@ -1798,34 +1810,46 @@ function baseVars() {
 const promoteOff = () => /^(0|false|off|no)$/i.test(String(process.env.PREMIUM_EMOJI_PROMOTE || "").trim());
 function promoteTemplate(val) {
   if (promoteOff() || !dexvra.loaded()) return val;
-  if (typeof val === "string" && !premium.hasPremiumMarkup(val) && premium.looksLikeHtml(val)) return val;
+  // a legacy HTML template: another pack's <tg-emoji> still becomes Dexvra's (the
+  // tag stays a tag), but its plain emoji are not promoted — markup would flip it
+  // out of the HTML path, and such a post may go to a channel through the Bot API
+  if (typeof val === "string" && !premium.hasPremiumMarkup(val) && premium.looksLikeHtml(val)) return upgradeLegacy(val);
   return premium.promoteEmoji(upgradeLegacy(val), dexvra.idForChar);
 }
 
 /**
- * The Dexvra id for an OLD built-in id (another project's pack, shipped before
- * the Dexvra sets): the icons in E, the board's ranks and chain logos. `after`
- * is the text following the emoji, which decides an id em() used for two
- * meanings. Null when it is not an old built-in, or the meaning is unclear.
+ * The Dexvra id for any emoji from ANOTHER pack ("semua emoji … premium lama
+ * diganti dengan emoji dexvra"): first the old built-ins this code shipped (the
+ * icons in E, the board's ranks and chain logos — by the meaning they had),
+ * then anything else that is not ours (pe.isForeign: an emoji an operator
+ * pasted or swapped in from someone else's pack) by its CHARACTER, as the main
+ * bot means it. `after` is the text following the emoji: ❌ before a project's
+ * X link is the X logo, elsewhere the red cross. Null when it is already ours,
+ * a token's own logo emoji, or Dexvra has nothing for that character — then the
+ * emoji stays as it was.
  */
-function dexvraForLegacy(id, after) {
+const X_AFTER = (after) => /^\s*\[?X\b/.test(String(after || ""));
+function dexvraForLegacy(id, after, ch) {
   const pe = require("./config/premiumEmoji");
   const k = pe.legacyKey(id);
   if (k) return dexvra.idOf(k);
   const to = LEGACY_TO.get(String(id));
-  if (!to) return null;
-  if (to.size === 1) return [...to][0];
+  if (to && to.size === 1) return [...to][0];
   const x = dexvra.idOf("x");
   const cross = dexvra.idOf("cross");
-  if (to.size === 2 && to.has(x) && to.has(cross)) return /^\s*\[?X\b/.test(String(after || "")) ? x : cross;
-  return null;
+  if (to && to.size === 2 && to.has(x) && to.has(cross)) return X_AFTER(after) ? x : cross;
+  if (!ch || !pe.isForeign(id)) return null;
+  if (/^[❌✖]/u.test(String(ch)) && X_AFTER(after) && x) return x;
+  return dexvra.idForChar(ch);
 }
 
 /**
- * A saved template, or an emoji swap, still holding an OLD built-in id is the old
- * default saved along with the operator's words — not a choice of that emoji —
- * so it takes Dexvra's of the same meaning. An id that is not one of ours (an
- * emoji the operator pasted) is never touched.
+ * Every premium emoji from another pack in a stored value — a saved template,
+ * an emoji swap, a slot, an admin's broadcast — takes Dexvra's of the same
+ * meaning (dexvraForLegacy). All three stored shapes: an admin-pasted
+ * {text, entities} value, a markup string's "[🔥](emoji/<id>)", and an HTML
+ * string's <tg-emoji emoji-id="<id>">🔥</tg-emoji>. The character stays, so a
+ * reader without Premium sees what they always saw.
  */
 function upgradeLegacy(val) {
   if (val && typeof val === "object" && val.text != null) {
@@ -1833,7 +1857,7 @@ function upgradeLegacy(val) {
     let changed = false;
     const entities = (val.entities || []).map((e) => {
       if (e.type !== "custom_emoji") return e;
-      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(e.offset + e.length));
+      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(e.offset + e.length), text.slice(e.offset, e.offset + e.length));
       if (!to || to === e.custom_emoji_id) return e;
       changed = true;
       return { ...e, custom_emoji_id: to };
@@ -1841,10 +1865,15 @@ function upgradeLegacy(val) {
     return changed ? { ...val, entities } : val;
   }
   if (typeof val !== "string") return val;
-  return val.replace(/\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g, (m, ch, id, at, all) => {
-    const to = dexvraForLegacy(id, all.slice(at + m.length));
-    return to ? `[${ch}](emoji/${to})` : m;
-  });
+  return val
+    .replace(/\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g, (m, ch, id, at, all) => {
+      const to = dexvraForLegacy(id, all.slice(at + m.length), ch);
+      return to ? `[${ch}](emoji/${to})` : m;
+    })
+    .replace(/<tg-emoji\s+emoji-id="(\d+)"\s*>([^<]*)<\/tg-emoji>/g, (m, id, ch, at, all) => {
+      const to = dexvraForLegacy(id, all.slice(at + m.length), ch);
+      return to ? `<tg-emoji emoji-id="${to}">${ch}</tg-emoji>` : m;
+    });
 }
 
 function renderValue(rawVal0, varsIn, opts) {
@@ -2403,6 +2432,7 @@ const groups = () => {
 };
 
 module.exports = {
+  dexvraFor: dexvraForLegacy,
   missingPlaceholders,
   mangledPlaceholders,
   baseValue,

@@ -18904,7 +18904,9 @@ one would have left emoji plain after publishing:
   `templates.js` `E` takes Dexvra's of the same meaning (`upgradeLegacy`,
   recorded by `em()` as it resolves each call site). ⚠️ `E.cross` is two
   meanings — the red cross, and the X logo in front of a project's X link — so
-  the text after it decides. An id that is not one of ours is never touched.
+  the text after it decides. ~~An id that is not one of ours is never touched.~~
+  Superseded: every other pack's emoji is replaced too (the "premium lama"
+  section below).
 - **No file is rewritten** — it all happens on read, so `DEXVRA_EMOJI=0` undoes
   it, and there is no write racing the two bot processes on `templates.json`.
 
@@ -18966,9 +18968,9 @@ was removed rather than kept as a line claiming cover it did not provide.
 
 **Config a fix depends on:** run `npm run emoji:publish` once on the box (the
 owner account must have pressed Start on the main bot first), then restart all
-three bot processes. ⚠️ An operator's own premium emoji pasted into a slot
-(from another pack) stays theirs — ♻️ Reset default in @dexvraadminbot takes
-Dexvra's. ⚠️ Custom emoji animate in DMs and groups only while the BotFather
+three bot processes. ~~⚠️ An operator's own premium emoji pasted into a slot
+(from another pack) stays theirs~~ — superseded: another pack's emoji is now
+replaced as well (the "premium lama" section below). ⚠️ Custom emoji animate in DMs and groups only while the BotFather
 owner has Telegram Premium; channel posts go through the GramJS account.
 ⚠️ This touches `shared/`, `bot/`, `scripts/` and a test in `src/`, so
 `npm run deploy` restarts all three bot processes and rebuilds the web app.
@@ -19013,7 +19015,7 @@ address is not valid`, every @dexvraadminbot screen) stayed plain.
     own text;
   - **a payload marked `dexvraPlainEmoji`**: every `payloadArgs` template render
     (its `{vars}` are never rewritten — the standing rule) and CONTENT (the paid
-    Mass DM's `jobExtra`, the admin broadcast's, the Mass DM preview, which must
+    Mass DM's `jobExtra`, the Mass DM preview, which must
     show exactly what goes out). The marker is always stripped before the
     request;
   - **button labels**, which carry no custom emoji.
@@ -19063,6 +19065,99 @@ cd /opt/dexvra/bot && npm run emoji:publish
 only while each bot's @BotFather OWNER has Telegram Premium (the main bot and
 @dexvraadminbot are two bots). ⚠️ `shared/`, `bot/` and `tradebot/` changed, so
 `npm run deploy` restarts all three bot processes.
+
+#### "semua emoji non premium atau premium lama d ganti dega emoji dexvra animated yang baru"
+
+Asked straight after the transport decorator. Until now only the OLD BUILT-IN
+ids this code shipped (fourtis's, in `templates.js` `E` and the board's ranks
+and chain logos) gave way to Dexvra's. An emoji an operator had pasted or
+swapped in from any other pack was kept as a choice, and a plain emoji they
+typed into a slot or onto the board stayed plain. The ask reverses that, on the
+operator's call: **every premium emoji from another pack, and every plain emoji
+Dexvra has a twin for, goes out as the Dexvra emoji.**
+
+- **`pe.isForeign(id)` is the ONE definition of "old premium"**
+  (`config/premiumEmoji.js`): not a published Dexvra id, and not a token's own
+  logo emoji (`tokenEmoji.isTokenEmojiId` — that per-token artwork is a feature,
+  never "old"). False while nothing is published: there is nothing to replace
+  it with.
+- **`templates.dexvraFor` (was `dexvraForLegacy`) decides what it becomes:**
+  the old built-ins by the meaning they had, then any foreign emoji by its
+  CHARACTER as the main bot means it. ❌ before a project's X link is the X logo.
+  Dexvra has nothing for that character → it stays as it was (and the audit
+  names it).
+- **`upgradeLegacy` reads all three stored shapes:** `{text, entities}`, a
+  markup string's `[🔥](emoji/<id>)`, and an HTML string's `<tg-emoji>`.
+- **Where it applies, each read-time — no saved file is rewritten:**
+  - templates and 😀 swaps (`promoteTemplate`, render and `markup()`);
+  - a legacy HTML template: its `<tg-emoji>` are upgraded, its plain emoji still
+    are not (a Bot API channel post may carry it);
+  - slot maps (`slotValue`): another pack's emoji takes Dexvra's of the SLOT's
+    meaning (💎 as a tier is the Diamond badge, not the gem), and any other plain
+    emoji, Dexvra's of its character;
+  - the liquidity icon (`format.liqEmoji`): another pack's → Dexvra's drop;
+  - the raid row and the buy row: through `markup()`, by character;
+  - the trending board: a foreign emoji in any slot reads as built-in, so
+    Dexvra's default for that slot wins. `pe.promote` falls back to
+    `dexvra.idForChar`, so a plain 🚀 title animates;
+  - **the admin broadcast** (the operator's own composition):
+    `premiumOut.dexvraContent` replaces `keepPlain` there. The transport
+    upgrades its foreign emoji and promotes its plain ones around the entities
+    it already has.
+- **Still left exactly as written:**
+  - a buyer's paid Mass DM and its preview (their words);
+  - a token's logo emoji;
+  - button labels;
+  - template `{vars}`.
+- **`MAIN_BOT` is now the one owner of "the main bot keeps this plain"**
+  (`"✖": null, "🔢": null`, written as `mainPlain` by `emoji:ids`, honoured by
+  `dexvra.idForChar`). `premiumOut`'s private set is gone.
+
+**`npm run emoji:audit`** (bot/) reports from the box's own data, read-only:
+- templates every emoji of which is Dexvra's;
+- old-pack emoji replaced at render;
+- another pack's emoji with no Dexvra twin, and plain emoji with no Dexvra twin,
+  each with its template;
+- legacy HTML templates;
+- saved board slots.
+
+It says first when nothing is published. In the shipped templates the only
+character Dexvra lacks is 📐 (`banner_image_prompt`).
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js test/dexvraEmojiIds.test.js test/premiumOut.test.js
+cd /opt/dexvra/bot && npm run emoji:audit
+```
+
+Twenty-five guarantees are MUTATION-TESTED rather than argued, and each fails
+between one and six tests:
+- **`dexvraFor` and `upgradeLegacy`:** the character fallback dropped, the X
+  context dropped, the HTML shape dropped, the entity's character not passed;
+- **slots and the liquidity icon:** the slot's key ignored, a plain choice kept,
+  another pack's 💦 not becoming the drop, a plain 🌊 kept;
+- **legacy HTML templates:** not upgraded, or promoted;
+- **`isForeign`:** blind to a token's emoji, to our own ids, or true while
+  unpublished;
+- **the board:** `promote` without the Dexvra fallback, a foreign slot kept;
+- **content:** the admin broadcast left plain, its foreign emoji not upgraded,
+  its entities skipped, the marker reaching Telegram;
+- **MAIN_BOT's nulls:** removed, not written, or ignored;
+- **the token store:** never recognising its ids;
+- **the audit:** calling everything replaced, or promoting a legacy HTML
+  template's plain emoji.
+
+Five older tests changed RULE, not spelling, and say so:
+- a pasted emoji from another pack is now replaced;
+- a board logo from another pack gives way;
+- a plain 🔴 board badge is Dexvra's red dot, still never Optimism's logo;
+- the main bot's ✖ is plain, not the X logo;
+- the admin broadcast is `dexvraContent`.
+
+**Config a fix depends on:** nothing new. The emoji are published with
+`npm run emoji:publish`; until then this changes nothing. ⚠️ The admin preview
+of a broadcast still shows the emoji as typed; the sends carry Dexvra's.
+⚠️ `shared/`, `bot/` and `scripts/` changed, so `npm run deploy` restarts all
+three bot processes.
 
 ## Conventions
 

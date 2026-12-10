@@ -183,11 +183,12 @@ test("a template render and a buyer's broadcast are marked; code-written strings
   assert.equal(sender._jobExtra({ text: "🔥 buy", entities: [] }, true)[po.MARK], true);
 });
 
-test("the admin broadcast and the Mass DM preview are marked as content", () => {
+test("the admin broadcast is the operator's content (Dexvra emoji); the Mass DM preview is the buyer's (kept)", () => {
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const bc = strip(fs.readFileSync(path.join(__dirname, "../src/broadcast/sender.js"), "utf8"));
-  assert.match(bc, /const jobExtra = \(job, forCaption\) => keepPlain\(jobExtraRaw\(job, forCaption\)\)/);
-  assert.match(bc, /keepPlain\(ents\.length \? \{ caption_entities: ents \}/, "the edit path too");
+  assert.match(bc, /const jobExtra = \(job, forCaption\) => dexvraContent\(jobExtraRaw\(job, forCaption\)\)/);
+  assert.match(bc, /dexvraContent\(ents\.length \? \{ caption_entities: ents \}/, "the edit path too");
+  assert.ok(!/keepPlain/.test(bc));
   const md = strip(fs.readFileSync(path.join(__dirname, "../src/handlers/massdm.js"), "utf8"));
   const prev = md.slice(md.indexOf("async function showPreview"), md.indexOf("async function showPreview") + 1500);
   assert.equal((prev.match(/keepPlain\(/g) || []).length, 2, "both the text and the media preview");

@@ -966,7 +966,9 @@ const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "⬜
 // dot, not the BUY badge; 🔴 "Buy bot off" a red dot, not the SELL badge; ⚪ a
 // hollow dot, not Sonic's mark; and 🌀 "Verifying your payment…" the hourglass,
 // not Elysium's mark. A slot that means a chain or a tier is resolved by KEY,
-// never through here (templates.js dx).
-const MAIN_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "🌀": "hourglass" };
+// never through here (templates.js dx). null = the main bot means something
+// else entirely, so it stays plain: ✖ is "Close" (the pack's ✖ is the X logo)
+// and 🔢 is "a number" ("🔢 Max 5/day"; the pack's 🔢 is the rank 11).
+const MAIN_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "🌀": "hourglass", "✖": null, "🔢": null };
 
 module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, CHAIN_IDS: CHAINS.map((c) => c[0]) };

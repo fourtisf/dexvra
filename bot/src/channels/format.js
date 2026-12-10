@@ -14,6 +14,7 @@ const premium = require("../premium");
 const tpl = require("../templates");
 const tokenEmoji = require("../tokenEmoji");
 const dexvraIds = require("../../../shared/emoji/dexvraIds");
+const pe = require("../config/premiumEmoji");
 
 const { EMOJI: E, em } = tpl;
 
@@ -137,7 +138,12 @@ function liqEmoji() {
   // the plain 💧 the default shipped with, saved as is, is not a choice: it takes
   // Dexvra's drop once the sets are published (the default, which is that)
   if (!isEntity && line.replace(/\uFE0F/g, "") === "💧") return String(tpl.DEFAULTS.liq_emoji || "💧");
-  return line && line.length <= 64 ? line : "💧";
+  if (!line || line.length > 64) return "💧";
+  // another pack's premium emoji here takes Dexvra's DROP (the slot's meaning);
+  // any other emoji, Dexvra's of its character — as every slot does
+  const one = /^\[([^\]]+)\]\(emoji\/(\d+)\)$/.exec(line);
+  if (one && pe.isForeign(one[2]) && dexvraIds.idOf("drop")) return dexvraIds.markupOf("drop", one[1]);
+  return dexvraIds.loaded() ? premium.promoteEmoji(tpl.upgradeLegacy(line), dexvraIds.idForChar) : line;
 }
 
 const liqStr = (n) => (n && Number(n) > 0 ? "$" + formatNumber(n) : "—");

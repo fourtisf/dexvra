@@ -1,0 +1,146 @@
+// "semua emoji non premium atau premium lama d ganti dega emoji dexvra animated
+// yang baru": every premium emoji from ANOTHER pack, and every plain emoji Dexvra
+// has, goes out as the Dexvra emoji — in templates and swaps, slots, the board,
+// the liquidity icon and the admin's broadcast — while a token's own logo emoji
+// and a buyer's text are left exactly as they are.
+const test = require("node:test");
+const assert = require("node:assert");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+
+const REPO = path.join(__dirname, "..", "..");
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(REPO, "public", "brand", "emoji", "manifest.json"), "utf8"));
+const { ALIASES, TRADE_BOT, MAIN_BOT } = require(path.join(REPO, "scripts", "emoji", "emoji.js"));
+const { buildIds, tradeChainsFrom } = require("../scripts/emoji-ids");
+
+// a box of its own: a published pack, and one token whose logo emoji this bot made
+const data = fs.mkdtempSync(path.join(os.tmpdir(), "dx-all-data-"));
+process.env.BOT_DATA_DIR = data;
+const TOKEN_EMOJI_ID = "6100000000000000123";
+fs.writeFileSync(path.join(data, "tokenemoji.json"), JSON.stringify({ "solana:pepe": { emojiId: TOKEN_EMOJI_ID, pack: "pepe_by_x" } }));
+const fakeId = (n) => String(5000000000000000000n + BigInt(n));
+const stickers = {};
+for (const e of MANIFEST.emoji) (stickers[e.set] = stickers[e.set] || []).push({ emoji: e.emoji, custom_emoji_id: fakeId(e.n) });
+const { file } = buildIds({
+  manifest: MANIFEST, stickers, setNames: ["dexvra", "dexvratrade"], aliases: ALIASES, tradeBot: TRADE_BOT,
+  tradeChains: tradeChainsFrom(fs.readFileSync(path.join(REPO, "tradebot", "chains.js"), "utf8")), mainBot: MAIN_BOT,
+});
+const ids = fs.mkdtempSync(path.join(os.tmpdir(), "dx-all-ids-"));
+fs.writeFileSync(path.join(ids, "ids.local.json"), JSON.stringify(file));
+process.env.DEXVRA_EMOJI_DIR = ids;
+
+const dexvra = require("../../shared/emoji/dexvraIds");
+const pe = require("../src/config/premiumEmoji");
+const tpl = require("../src/templates");
+const fmt = require("../src/channels/format");
+const tb = require("../src/services/trendingBoard");
+const po = require("../src/helpers/premiumOut");
+const idOf = (key) => file.byKey[key].id;
+const mk = (ch, key) => `[${ch}](emoji/${idOf(key)})`;
+const FOREIGN = "5368324170671202286"; // another project's pack (premium.js's own example id)
+
+test.beforeEach(() => { dexvra._reset(); po._reset(); delete process.env.DEXVRA_EMOJI; });
+
+test("isForeign: another pack's id yes; a Dexvra id, a token's own logo emoji, or nothing published, no", () => {
+  assert.equal(pe.isForeign(FOREIGN), true);
+  assert.equal(pe.isForeign(idOf("fire")), false, "ours");
+  assert.equal(pe.isForeign(TOKEN_EMOJI_ID), false, "a token's own logo emoji is never 'old premium'");
+  process.env.DEXVRA_EMOJI = "0";
+  assert.equal(pe.isForeign(FOREIGN), false, "nothing to replace it with");
+});
+
+test("a token's logo emoji in a stored value is never swapped, even when its character has a Dexvra twin", () => {
+  const v = `[🔥](emoji/${TOKEN_EMOJI_ID}) $PEPE · [🔥](emoji/${FOREIGN})`;
+  assert.equal(tpl.upgradeLegacy(v), `[🔥](emoji/${TOKEN_EMOJI_ID}) $PEPE · ${mk("🔥", "fire")}`);
+  // a Dexvra emoji is never re-picked by its character: 💎 as the Diamond tier
+  // badge must not become the gem uploaded first under 💎
+  assert.equal(tpl.upgradeLegacy(mk("💎", "tier-diamond")), mk("💎", "tier-diamond"));
+});
+
+test("a slot holding another pack's emoji takes Dexvra's of the SLOT's meaning; a plain choice, of its character", async (t) => {
+  t.after(() => tpl.resetTemplate("tier_emojis"));
+  await tpl.setTemplate("tier_emojis", `diamond = [💎](emoji/${FOREIGN})\ngold = 🚀\nsilver = ${mk("🔥", "fire")}`);
+  const map = fmt.emojiMapTemplate("tier_emojis");
+  assert.equal(map.diamond, mk("💎", "tier-diamond"), "💎 as a tier is the Diamond badge, not the gem");
+  assert.equal(map.gold, mk("🚀", "rocket"), "a plain emoji the operator wrote animates as Dexvra's");
+  assert.equal(map.silver, mk("🔥", "fire"), "a Dexvra emoji the operator chose is kept");
+});
+
+test("the liquidity icon: another pack's emoji → Dexvra's drop; a plain one → Dexvra's of its character", async (t) => {
+  t.after(() => tpl.resetTemplate("liq_emoji"));
+  await tpl.setTemplate("liq_emoji", `[💦](emoji/${FOREIGN})`);
+  assert.equal(fmt.liqEmoji(), mk("💦", "drop"));
+  await tpl.setTemplate("liq_emoji", "🌊");
+  assert.equal(fmt.liqEmoji(), mk("🌊", "wave"));
+});
+
+test("a saved template, and a 😀 swap, holding another pack's emoji render as Dexvra's of that character", async (t) => {
+  t.after(() => tpl.resetTemplate("buybot_on"));
+  await tpl.setTemplate("buybot_on", `[🔥](emoji/${FOREIGN}) Buy bot is on`);
+  const ce = (r) => r.entities.filter((e) => e.type === "custom_emoji").map((e) => e.custom_emoji_id);
+  assert.deepEqual(ce(tpl.render("buybot_on", {})), [idOf("fire")]);
+  await tpl.resetTemplate("buybot_on");
+  // a 😀 swap, through the admin bot's own path (templates.emoji.json overlay)
+  await tpl.replaceEmojiAt("buybot_on", 0, `[🔥](emoji/${FOREIGN})`);
+  assert.ok(require("fs").readFileSync(path.join(data, "templates.emoji.json"), "utf8").includes(FOREIGN), "the swap is stored as given");
+  assert.ok(ce(tpl.render("buybot_on", {})).includes(idOf("fire")), "the swap's foreign 🔥 is Dexvra's fire");
+  assert.ok(!ce(tpl.render("buybot_on", {})).includes(FOREIGN));
+});
+
+test("a legacy HTML template: another pack's <tg-emoji> becomes Dexvra's, its plain emoji stay plain", async (t) => {
+  t.after(() => tpl.resetTemplate("buybot_on"));
+  await tpl.setTemplate("buybot_on", `<b>On</b> <tg-emoji emoji-id="${FOREIGN}">🔥</tg-emoji> 🚀`);
+  const r = tpl.render("buybot_on", {});
+  assert.ok(r.html.includes(`<tg-emoji emoji-id="${idOf("fire")}">🔥</tg-emoji>`), r.html);
+  assert.ok(r.html.endsWith(" 🚀"), "plain stays plain on the HTML path");
+});
+
+test("the board: another pack's emoji in any slot gives way to Dexvra's; a plain title animates", async (t) => {
+  const { saveJSON } = require("../src/helpers/persist");
+  t.after(() => tb.reset());
+  await saveJSON("trendingBoard.json", { rankEmojis: [`[🏅](emoji/${FOREIGN})`], chainLogos: {}, titleEmoji: `[🔥](emoji/${FOREIGN})`, newEmoji: `[⚡](emoji/${FOREIGN})` });
+  assert.equal(pe.idOf(tb.rankBadge(1)), idOf("n1"), "rank 1 is Dexvra's 1");
+  assert.equal(pe.idOf(tb.titleEmoji()), idOf("fire"));
+  assert.equal(pe.idOf(tb.newEmoji()), idOf("newmark"));
+  await saveJSON("trendingBoard.json", { rankEmojis: [], chainLogos: {}, titleEmoji: "🚀" });
+  assert.equal(pe.idOf(tb.titleEmoji()), idOf("rocket"));
+});
+
+test("the admin broadcast (operator content): another pack's emoji and plain emoji become Dexvra's around its own entities", () => {
+  const text = "🔥 Big news 🚀";
+  const extra = po.dexvraContent({ entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN }, { type: "bold", offset: 3, length: 8 }] });
+  const { body, decorated } = po.prepare("sendMessage", { chat_id: 42, text, ...extra });
+  assert.ok(decorated);
+  assert.ok(!(po.CONTENT in body), "the marker never reaches Telegram");
+  const ce = body.entities.filter((e) => e.type === "custom_emoji").map((e) => [e.offset, e.custom_emoji_id]);
+  assert.deepEqual(ce, [[0, idOf("fire")], [text.indexOf("🚀"), idOf("rocket")]]);
+  assert.ok(body.entities.some((e) => e.type === "bold"), "the operator's formatting is kept");
+  const html = po.prepare("sendMessage", { chat_id: 42, text: `<tg-emoji emoji-id="${FOREIGN}">🔥</tg-emoji> <b>hi</b>`, ...po.dexvraContent({ parse_mode: "HTML" }) });
+  assert.equal(html.body.text, `<tg-emoji emoji-id="${idOf("fire")}">🔥</tg-emoji> <b>hi</b>`);
+});
+
+test("a buyer's paid Mass DM is NOT the operator's: its emoji go out exactly as written", () => {
+  const sender = require("../src/massdm/sender");
+  const job = { text: "🔥 buy", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN }] };
+  const { body, decorated } = po.prepare("sendMessage", { chat_id: 42, text: job.text, ...sender._jobExtra(job, false) });
+  assert.equal(decorated, false);
+  assert.equal(body.entities[0].custom_emoji_id, FOREIGN);
+});
+
+test("emoji:audit names what is replaced, what has no Dexvra twin, and leaves a token's logo emoji alone", () => {
+  const { classify, emojiIn } = require("../scripts/emoji-audit");
+  const c = classify(`[🔥](emoji/${FOREIGN}) [🐸](emoji/${FOREIGN}) [🔥](emoji/${TOKEN_EMOJI_ID}) ${mk("🚀", "rocket")} 🌊 📐`);
+  assert.deepEqual(c.replaced, ["🔥"], "another pack's 🔥 → Dexvra's fire");
+  assert.deepEqual(c.kept, ["🐸"], "Dexvra has no 🐸: it stays, and is named");
+  assert.equal(c.token, 1, "a token's logo emoji is its own thing");
+  assert.equal(c.ours, 1);
+  assert.equal(c.promoted, 1, "🌊 animates as Dexvra's wave");
+  assert.deepEqual(c.plain, ["📐"]);
+  const ent = classify({ text: "🔥 hi 🚀", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN }] });
+  assert.deepEqual([ent.replaced, ent.promoted], [["🔥"], 1], "the {text, entities} shape, and its plain emoji around the entity");
+  const html = classify(`<b>x</b> <tg-emoji emoji-id="${FOREIGN}">🔥</tg-emoji> 🚀`);
+  assert.equal(html.html, true);
+  assert.deepEqual([html.replaced, html.plain], [["🔥"], ["🚀"]], "a legacy HTML template's plain emoji never animate, and it says so");
+  assert.equal(emojiIn("no emoji here").length, 0);
+});

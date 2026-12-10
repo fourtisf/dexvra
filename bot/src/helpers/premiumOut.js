@@ -23,18 +23,25 @@
 //     has said it is a group (`noteChat`); anything else is left alone;
 //   • a payload that already carries entities, or Markdown — a template or a
 //     project's own text, which keep the emoji they were given;
-//   • a payload marked `dexvraPlainEmoji` — a template render (payloadArgs),
-//     or CONTENT somebody else wrote (a paid Mass DM, an admin broadcast). The
-//     standing rule is that a project's text is never rewritten. The marker is
-//     always stripped before the request goes out;
+//   • a payload marked `dexvraPlainEmoji` — a template render (payloadArgs,
+//     already promoted at render), or CONTENT somebody else wrote (a paid Mass
+//     DM and its preview). The standing rule is that a buyer's text is never
+//     rewritten. The marker is always stripped before the request goes out;
 //   • button labels: Telegram draws no custom emoji on a button;
 //   • ✖ and 🔢, which this code means as "close" and "a number" while the pack
-//     draws the X logo and the number 11.
+//     draws the X logo and the number 11 (MAIN_BOT in scripts/emoji/emoji.js,
+//     the one owner of what the main bot means by a character).
 //
 // ⚠️ A REFUSAL MAY NEVER COST THE MESSAGE. A 400 that names emoji or entities is
 // answered by sending the payload exactly as the caller gave it; one that names
 // EMOJI pauses the decoration for an hour, with one warning. Anything else is
 // thrown exactly as before.
+//
+// A payload marked `dexvraContent` is the OPERATOR's own composition (the
+// admin broadcast): its entities are not left alone — another pack's premium
+// emoji in it takes Dexvra's of the same character (templates.upgradeLegacy),
+// and its plain emoji are promoted around the entities it already has.
+// ("semua emoji non premium atau premium lama d ganti dengan emoji dexvra")
 //
 // Nothing published (shared/emoji/dexvraIds.js), DEXVRA_EMOJI=0 or
 // BOT_PREMIUM_EMOJI=0 → every payload goes out exactly as given (less the marker).
@@ -44,26 +51,22 @@ const { premiumize, MAX_PER_MESSAGE } = require("../../../shared/emoji/premiumiz
 const premium = require("../premium");
 
 const MARK = "dexvraPlainEmoji";
+const CONTENT = "dexvraContent";
 const INSTALLED = Symbol.for("dexvra.premiumOut");
 const TEXT_METHODS = new Set(["sendMessage", "editMessageText"]);
 const CAPTION_METHODS = new Set(["sendPhoto", "sendAnimation", "sendVideo", "sendDocument", "sendAudio", "sendVoice", "editMessageCaption"]);
-// what the code means by these is not what the pack draws under them
-const PLAIN = new Set(["✖", "🔢"]);
 const PAUSE_MS = 60 * 60 * 1000;
 const MAX_GROUPS = 5000;
 
 const off = () => /^(0|false|off|no)$/i.test(String(process.env.BOT_PREMIUM_EMOJI || "").trim());
-const strip = (s) => String(s).replace(/️/g, "");
 
 let pausedUntil = 0;
 let warned = false;
 const groups = new Set();
 
-/** The main bot's meaning of a character (MAIN_BOT, then the first upload), or null. */
-function idFor(g) {
-  if (PLAIN.has(strip(g))) return null;
-  return dexvra.idForChar(g);
-}
+/** The main bot's meaning of a character (MAIN_BOT, then the first upload), or null.
+ *  ✖ and 🔢 are null there (MAIN_BOT): this code means "close" and "a number". */
+const idFor = (g) => dexvra.idForChar(g);
 
 /** Remember a chat an update came from, when it is a group (a channel never is). */
 function noteChat(chat) {
@@ -90,10 +93,12 @@ function chatAllows(chatId) {
 function prepare(method, payload) {
   if (!payload || typeof payload !== "object") return { body: payload, plain: payload, decorated: false };
   let plain = payload;
-  if (MARK in payload) {
+  const content = payload[CONTENT] === true;
+  if (MARK in payload || CONTENT in payload) {
     plain = { ...payload };
     delete plain[MARK];
-    return { body: plain, plain, decorated: false };
+    delete plain[CONTENT];
+    if (MARK in payload) return { body: plain, plain, decorated: false };
   }
   const isText = TEXT_METHODS.has(method), isCap = CAPTION_METHODS.has(method);
   if (!isText && !isCap) return { body: plain, plain, decorated: false };
@@ -103,17 +108,19 @@ function prepare(method, payload) {
   const entField = isText ? "entities" : "caption_entities";
   const value = payload[field];
   if (typeof value !== "string" || !value) return { body: plain, plain, decorated: false };
-  const mode = payload.parse_mode;
+  const mode = plain.parse_mode;
+  const upgrade = (v) => (content ? require("../templates").upgradeLegacy(v) : v);
   if (mode === "HTML") {
-    const next = premiumize(value, idFor, MAX_PER_MESSAGE);
-    return next === value ? { body: plain, plain, decorated: false } : { body: { ...payload, [field]: next }, plain, decorated: true };
+    const next = premiumize(upgrade(value), idFor, MAX_PER_MESSAGE);
+    return next === value ? { body: plain, plain, decorated: false } : { body: { ...plain, [field]: next }, plain, decorated: true };
   }
   if (mode) return { body: plain, plain, decorated: false }; // Markdown / MarkdownV2
-  const ents = payload[entField];
-  if (Array.isArray(ents) ? ents.length : ents != null) return { body: plain, plain, decorated: false };
-  const r = premium.promoteEmoji({ text: value, entities: [] }, idFor, MAX_PER_MESSAGE);
-  if (!r || !Array.isArray(r.entities) || !r.entities.length) return { body: plain, plain, decorated: false };
-  return { body: { ...payload, [entField]: r.entities }, plain, decorated: true };
+  const ents = plain[entField];
+  const has = Array.isArray(ents) ? ents.length > 0 : ents != null;
+  if (has && !content) return { body: plain, plain, decorated: false };
+  const r = premium.promoteEmoji(upgrade({ text: value, entities: has ? ents : [] }), idFor, MAX_PER_MESSAGE);
+  if (!r || !Array.isArray(r.entities) || !r.entities.length || r.entities === ents) return { body: plain, plain, decorated: false };
+  return { body: { ...plain, [entField]: r.entities }, plain, decorated: true };
 }
 
 const describe = (err) => {
@@ -166,5 +173,7 @@ function middleware() {
 
 /** Mark an extra as content the decorator must leave alone. */
 const keepPlain = (extra = {}) => ({ ...extra, [MARK]: true });
+/** Mark an extra as the operator's own composition: its emoji all become Dexvra's. */
+const dexvraContent = (extra = {}) => ({ ...extra, [CONTENT]: true });
 
-module.exports = { install, middleware, prepare, noteChat, chatAllows, keepPlain, idFor, MARK, isRefusal, _reset: () => { pausedUntil = 0; warned = false; groups.clear(); } };
+module.exports = { install, middleware, prepare, noteChat, chatAllows, keepPlain, dexvraContent, idFor, MARK, CONTENT, isRefusal, _reset: () => { pausedUntil = 0; warned = false; groups.clear(); } };

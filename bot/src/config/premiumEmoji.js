@@ -149,7 +149,9 @@ function chainDefault(chain) {
 function promote(frag) {
   const s = String(frag == null ? "" : frag).trim();
   if (!s || !PROMOTE_ENABLED || isPremium(s)) return s;
-  const id = CANONICAL_BY_CHAR.get(s);
+  // the board's own ranks and chain logos first, then any Dexvra emoji of that
+  // character (as the main bot means it) — a plain 🚀 title animates too
+  const id = CANONICAL_BY_CHAR.get(s) || dexvra.idForChar(s);
   return id ? markup(s, id) : s;
 }
 
@@ -172,7 +174,26 @@ function legacyKey(id) {
   return null;
 }
 
+/**
+ * Another pack's custom emoji: not one of the published Dexvra emoji, and not a
+ * token's own logo emoji (tokenEmoji — its own feature, never "old premium").
+ * Every place a stored premium emoji is read asks this, so "replace every old
+ * premium emoji with Dexvra's" has one definition. False while nothing is
+ * published: there is nothing to replace it with.
+ */
+function isForeign(id) {
+  const s = String(id || "");
+  if (!s || !dexvra.loaded() || dexvra.isDexvraId(s)) return false;
+  try {
+    if (require("../tokenEmoji").isTokenEmojiId(s)) return false;
+  } catch {
+    /* no token store in this process: nothing of ours to protect */
+  }
+  return true;
+}
+
 module.exports = {
+  isForeign,
   LEGACY_RANK_IDS,
   LEGACY_CHAIN_IDS,
   legacyKey,

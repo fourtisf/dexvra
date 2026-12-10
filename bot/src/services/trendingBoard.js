@@ -84,13 +84,18 @@ function defaultChainLogo(chain) {
 // then-current defaults into ranks 2–10, and those plain chars would otherwise
 // look like 10 deliberate overrides forever.
 const LEGACY_RANK_DEFAULTS = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+// A saved board emoji from ANOTHER pack (pe.isForeign) is not kept either: once
+// the Dexvra sets are published, every old premium emoji on the board gives way
+// to Dexvra's of that slot's meaning — rank N, the chain's mark, the title fire,
+// the new-entry mark. ("semua emoji … premium lama diganti dengan emoji dexvra")
+const foreignFrag = (v) => pe.isForeign(pe.idOf(v));
 function isBuiltinRank(pos, value) {
   const v = String(value || "").trim();
   if (!v) return true;
   const d = defaultRank(pos);
   // …and the PREMIUM default of the day before the Dexvra sets (pe.LEGACY_RANK_IDS)
   const old = pe.LEGACY_RANK_IDS[pos];
-  return v === d || v === pe.charOf(d) || v === LEGACY_RANK_DEFAULTS[pos - 1] || (!!old && pe.idOf(v) === old);
+  return v === d || v === pe.charOf(d) || v === LEGACY_RANK_DEFAULTS[pos - 1] || (!!old && pe.idOf(v) === old) || foreignFrag(v);
 }
 // The plain characters these two defaults were before the Dexvra sets are
 // built-in too: a value saved as the old default is not operator intent, and
@@ -98,21 +103,21 @@ function isBuiltinRank(pos, value) {
 const strip = (v) => String(v || "").replace(/\uFE0F/g, "").trim();
 function isBuiltinNewEmoji(value) {
   const v = String(value || "").trim();
-  return v === DEFAULT_NEW_EMOJI || strip(v) === strip(NEW_PLAIN);
+  return v === DEFAULT_NEW_EMOJI || strip(v) === strip(NEW_PLAIN) || foreignFrag(v);
 }
 function isBuiltinTitleEmoji(value) {
   const v = String(value || "").trim();
   // (a saved plain 🔥 is caught by the charOf clause: the markup default's
   // character IS the plain one — a strip(TITLE_PLAIN) clause here was dead, and
   // a mutation run said so; the new-entry mark below has no charOf clause)
-  return !v || v === DEFAULT_TITLE_EMOJI || v === pe.charOf(DEFAULT_TITLE_EMOJI);
+  return !v || v === DEFAULT_TITLE_EMOJI || v === pe.charOf(DEFAULT_TITLE_EMOJI) || foreignFrag(v);
 }
 function isBuiltinChainLogo(chain, value) {
   const v = String(value || "").trim();
   if (!v) return true;
   const d = defaultChainLogo(chain);
   const old = pe.LEGACY_CHAIN_IDS[chain];
-  return v === d || v === pe.charOf(d) || v === DEFAULT_CHAIN_LOGOS[chain] || (!!old && pe.idOf(v) === old);
+  return v === d || v === pe.charOf(d) || v === DEFAULT_CHAIN_LOGOS[chain] || (!!old && pe.idOf(v) === old) || foreignFrag(v);
 }
 
 function load() {
