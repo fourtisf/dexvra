@@ -19505,6 +19505,50 @@ changes nothing, because the rule replaces it at render.
 **Config a fix depends on:** nothing. Deploy and restart. ⚠️ `shared/` and
 `bot/` changed, so `npm run deploy` restarts all three bot processes.
 
+###### "announce on x harusnya logo x bukan logo silangg" — the link is attached AFTER render
+
+Deployed on `1c68a48` and verified (all four processes on it). The next Xpress
+post (`$VCITY`) proved the new code had rendered it: "Network: Solana" now led
+with Solana's own mark. But "Announce On X" was still followed by the red cross.
+
+**The operator's saved post is a PASTED template: "Announce On X ❌" with no
+link at all.** Admin-edited templates are usually pasted as plain text, so
+`format.js` `autoSocialLinks` links the LABEL "Announce On X" to the tweet
+after the render. The emoji is promoted before that, so the rule from the round
+above saw no link anywhere near the cross: not around it, not before it, not
+after it. A test reproduced the exact post through `fmt.listingPost` before any
+code changed.
+
+- **The label is the X link**, so `X_AFTER` reads it like one:
+  - `X_LABEL_BEFORE`: a cross right after "Announce On X" or a standalone
+    capital "X" (bold or not) on the same line;
+  - `X_LABEL_AFTER`: a cross right before "Announce On X" or "X".
+  - Case-insensitive for the label only, as `autoSocialLinks` matches it. A
+    lowercase standalone "x" is not taken.
+  - It is still the same line only; a label on the line before never reaches the
+    cross.
+- **Dexvra's own red cross saved beside an X link or the label becomes the X
+  logo** (`dexvraForLegacy`). It is the same wrong meaning, whether it came from
+  an earlier swap or from a promotion made before this rule. Everywhere else
+  Dexvra's cross is kept.
+- A cross on an error line stays the red cross.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js   # 20 tests, no network
+```
+
+Eight guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and two tests:
+- the label-before rule removed, crossing newlines, or not anchored at the end;
+- a bold label not allowed;
+- the label-after rule back to a bare "X";
+- a lowercase label not seen;
+- Dexvra's cross rule removed, or applied everywhere.
+
+**Config a fix depends on:** nothing. Deploy and restart. `bot/` only, so
+`npm run deploy` does the ecosystem restart. A post already published keeps
+its red cross; the next post shows the X logo.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

@@ -1887,10 +1887,18 @@ const isXTarget = (t) => X_TARGET.test(String(t || "")) || X_VAR.test(String(t |
 // So the link the emoji is IN, and the link that ends right BEFORE it, count too.
 // `before` is the text preceding the emoji; `url` the url of an admin-pasted
 // text_link around, after or before it (an array of them is fine).
+// "announce on x harusnya logo x bukan logo silangg", round three: an operator's
+// PASTED post carries "Announce On X ❌" with NO link at all — format.js
+// autoSocialLinks links the label "Announce On X" to the tweet AFTER render —
+// so no link stands near the cross when it is promoted. The label IS the X
+// link, so a cross beside it (or beside a standalone "X") is the X logo.
+const EMPH = "(?:\\*\\*|__|\\*|_)?";
+const X_LABEL_AFTER = new RegExp(`^[ \\t]*${EMPH}\\[?(?:X\\b|[Aa]nnounce [Oo]n [Xx]\\b)`);
+const X_LABEL_BEFORE = new RegExp(`(?:\\b[Aa]nnounce [Oo]n [Xx]|(?:^|[^A-Za-z0-9_])X)${EMPH}[ \\t]*$`);
 function X_AFTER(after, url, before) {
   const a = String(after || "");
   // on the SAME line: a cross ending one line is not about a link opening the next
-  if (/^[ \t]*\[?X\b/.test(a)) return true;
+  if (X_LABEL_AFTER.test(a)) return true;
   const urls = (Array.isArray(url) ? url : [url]).filter(Boolean);
   if (urls.some(isXTarget)) return true;
   const md = /^[ \t]*(?:\*\*|__|\*|_)?\[[^\]\n]*\]\(([^)\s]+)\)/.exec(a);
@@ -1902,6 +1910,8 @@ function X_AFTER(after, url, before) {
   const inLabel = /^[^[\]\n]*\]\(([^)\s]+)\)/.exec(a);
   if (inLabel && isXTarget(inLabel[1])) return true;
   const b = String(before || "").slice(-400);
+  // right after the label the post links to X: "Announce On X ❌", "**on X** ❌"
+  if (X_LABEL_BEFORE.test(b)) return true;
   // right after a link: "[Announce On X]({xUrl}) ❌", bold or not
   const mdBefore = /\]\(([^)\s]+)\)(?:\*\*|__|\*|_)?[ \t]*$/.exec(b);
   if (mdBefore && isXTarget(mdBefore[1])) return true;
@@ -1926,6 +1936,10 @@ function idInContext(g, after, url, before) {
 }
 function dexvraForLegacy(id, after, ch, url, before) {
   const pe = require("./config/premiumEmoji");
+  // Dexvra's OWN red cross saved beside an X link or the "Announce On X" label
+  // (an earlier swap, or a promotion made before this rule) means the X logo
+  const crossId = dexvra.idOf("cross");
+  if (crossId && String(id) === String(crossId) && X_AFTER(after, url, before)) return dexvra.idOf("x") || null;
   const k = pe.legacyKey(id);
   if (k) return dexvra.idOf(k);
   const to = LEGACY_TO.get(String(id));

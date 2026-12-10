@@ -303,6 +303,45 @@ test("a cross inside an X link's label, or right after an X link, is the X logo 
   assert.deepEqual(ceIds(tpl.upgradeLegacy(failedThenX)), [CROSS], "an X link opening the next line is not this cross's link");
 });
 
+// "announce on x harusnya logo x bukan logo silangg": an operator's PASTED post
+// template carries "Announce On X ❌" with NO link at all — format.js
+// autoSocialLinks links the label to the tweet AFTER render, so at promotion
+// time no link stands near the cross. The label is the X link, so the cross
+// beside it is the X logo; everywhere else a cross stays the red cross.
+test("a cross beside the 'Announce On X' label is the X logo even when the link is attached after render", async (t) => {
+  t.after(() => tpl.resetTemplate("post_listing_xpress"));
+  const X = idOf("x"), CROSS = idOf("cross");
+  const coin = { tier: "XPRESS", chain: "solana", address: "12hGLWRaBgUNCXwLH76Ky6TMieatjvLSayLduoAopump", symbol: "VCITY", name: "Vice City Estates", links: {}, xUrl: "https://x.com/listingdexvra/status/123", priceUsd: 0.000391, mcap: 391100, liq: 52500 };
+  const crossAt = (v, word) => {
+    const at = v.text.indexOf(word);
+    const le = v.text.indexOf("\n", at) === -1 ? v.text.length : v.text.indexOf("\n", at);
+    return v.entities.filter((x) => x.type === "custom_emoji" && x.offset > at && x.offset < le).map((x) => x.custom_emoji_id);
+  };
+  // the entity shape, as pasted: another pack's ❌ after the bare label, a red cross on an error line
+  const text = "Xpress — {name}\n\nAnnounce On X ❌\n\nFailed ❌";
+  await tpl.setTemplate("post_listing_xpress", { text, entities: [
+    { type: "custom_emoji", offset: text.indexOf("❌"), length: 1, custom_emoji_id: FOREIGN },
+    { type: "custom_emoji", offset: text.lastIndexOf("❌"), length: 1, custom_emoji_id: FOREIGN },
+  ] });
+  const p = fmt.listingPost(coin);
+  const link = p.entities.find((x) => x.type === "text_link" && x.url === coin.xUrl);
+  assert.ok(link, "the label is linked to the tweet after render");
+  assert.deepEqual(crossAt(p, "Announce On X"), [X], "another pack's cross beside the label → the X logo");
+  assert.deepEqual(crossAt(p, "Failed"), [CROSS], "a cross on an error line stays the red cross");
+  // a PLAIN ❌ pasted the same way, and a saved markup copy with no link
+  await tpl.setTemplate("post_listing_xpress", { text: "Announce On X ❌\n\nFailed ❌", entities: [] });
+  const q = fmt.listingPost(coin);
+  assert.deepEqual(crossAt(q, "Announce On X"), [X]);
+  assert.deepEqual(crossAt(q, "Failed"), [CROSS]);
+  assert.equal(tpl.upgradeLegacy(`**Announce On X** [❌](emoji/${FOREIGN})`), `**Announce On X** ${mk("❌", "x")}`, "bold label, saved markup");
+  assert.equal(tpl.upgradeLegacy(`[❌](emoji/${FOREIGN}) Announce on X`), `${mk("❌", "x")} Announce on X`, "the cross in front of the label");
+  // Dexvra's OWN red cross saved beside the label (an earlier swap) is the X logo too
+  assert.equal(tpl.upgradeLegacy(`Announce On X ${mk("❌", "cross")}`), `Announce On X ${mk("❌", "x")}`);
+  assert.equal(tpl.upgradeLegacy(`Payment failed ${mk("❌", "cross")}`), `Payment failed ${mk("❌", "cross")}`, "elsewhere Dexvra's cross is kept");
+  // a label on the line before never reaches across the newline
+  assert.equal(tpl.upgradeLegacy(`Announce On X\n[❌](emoji/${FOREIGN}) failed`), `Announce On X\n${mk("❌", "cross")} failed`);
+});
+
 // "chainnya kalo solana harus ada logo chain solananya": the emoji leading a
 // "Chain: {chain}" / "Network: {chain}" line is the network's own mark.
 test("the emoji leading a Chain or Network line is the token's chain logo — the default, a saved copy and the entity shape", async (t) => {
