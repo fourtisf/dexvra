@@ -255,14 +255,14 @@ const BAR_DEFAULT = String(tpl.DEFAULTS.group_buy_style).split("|");
  *  A premium icon here is the fragment "[🟢](emoji/id)" — repeat() multiplies
  *  the fragment, and the card's parse turns each copy into its own entity. */
 function buyBarStyle() {
-  let raw = "";
+  // position by position, by the meaning of each position (normal buy | whale):
+  // another pack's 🐳 is Dexvra's whale even though Dexvra has nothing under
+  // 🐳 itself (templates.slotRowParts — the raid row's rule)
   try {
-    raw = String(tpl.markup("group_buy_style") || "");
+    return tpl.slotRowParts("group_buy_style", tpl.BUY_STYLE_SLOTS);
   } catch {
     return BAR_DEFAULT.slice();
   }
-  const parts = raw.split("|").map((s) => s.trim());
-  return BAR_DEFAULT.map((d, i) => parts[i] || d);
 }
 
 /**

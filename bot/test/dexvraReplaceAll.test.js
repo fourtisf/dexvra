@@ -155,3 +155,39 @@ test("emoji:audit names what is replaced, what has no Dexvra twin, and leaves a 
   assert.deepEqual([html.replaced, html.plain], [["🔥"], ["🚀"]], "a legacy HTML template's plain emoji never animate, and it says so");
   assert.equal(emojiIn("no emoji here").length, 0);
 });
+
+test("the raid row and the buy row: another pack's emoji take Dexvra's of their POSITION, even with no Dexvra twin for the character", async (t) => {
+  t.after(async () => { await tpl.resetTemplate("raid_style"); await tpl.resetTemplate("group_buy_style"); });
+  const card = require("../src/raid/card");
+  const mon = require("../src/group/buyMonitor");
+  await tpl.setTemplate("raid_style", `[❤️](emoji/${FOREIGN})|[💬](emoji/${FOREIGN})|[⏩](emoji/${FOREIGN})|🤝|▰|${mk("🔥", "fire")}`);
+  assert.deepEqual(card.raidStyle().map(pe.idOf), [idOf("heart"), idOf("chat"), idOf("repost"), idOf("crew"), idOf("bar-on"), idOf("fire")],
+    "⏩ in the reposts field is the repost icon; the old plain defaults take Dexvra's; a Dexvra emoji the operator chose is kept");
+  await tpl.setTemplate("group_buy_style", `[🟢](emoji/${FOREIGN})|[🐳](emoji/${FOREIGN})`);
+  assert.deepEqual(mon.buyBarStyle().map(pe.idOf), [idOf("dot-on"), idOf("whale")], "another pack's 🐳 in the whale field is Dexvra's whale");
+  await tpl.setTemplate("group_buy_style", "🚀|🐋");
+  assert.deepEqual(mon.buyBarStyle().map(pe.idOf), [idOf("rocket"), idOf("whale")], "a plain emoji the operator typed animates as Dexvra's");
+  // an admin-pasted {text, entities} row keeps its premium emoji (markup() used to drop them)
+  // (the HOT badge is uploaded under 🔥 but is not what 🔥 promotes to — the fire —
+  // so only a reader that keeps the entity can answer with it)
+  await tpl.setTemplate("group_buy_style", { text: "🔥|🐋", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: idOf("t-hot") }] });
+  assert.equal(pe.idOf(mon.buyBarStyle()[0]), idOf("t-hot"));
+});
+
+test("the characters another pack's emoji used where Dexvra draws the same meaning are aliases", () => {
+  for (const [ch, key] of [["🐳", "whale"], ["🔐", "lockkey"], ["🔏", "lock"], ["🤍", "heart"], ["💚", "heart"], ["😜", "face-wink"], ["🆗", "check"], ["⏩", "next"], ["📲", "mobile"], ["📞", "telephone"], ["🎤", "mic"]]) {
+    assert.equal(tpl.upgradeLegacy(`[${ch}](emoji/${FOREIGN})`), mk(ch, key), `${ch} → ${key}`);
+  }
+  for (const [ch, key] of [["🏹", "bow"], ["🎙️", "mic"], ["☎️", "telephone"], ["📱", "mobile"]]) {
+    assert.equal(tpl.upgradeLegacy(`[${ch}](emoji/${FOREIGN})`), mk(ch, key), `${ch} is drawn now (set 7) → ${key}`);
+  }
+});
+
+test("emoji:audit reads a slot the way the bot does: by the slot's meaning, not its character", async (t) => {
+  t.after(() => tpl.resetTemplate("chain_emojis"));
+  const { auditTemplate } = require("../scripts/emoji-audit");
+  await tpl.setTemplate("chain_emojis", `solana = [🟠](emoji/${FOREIGN})\nbase = [🟦](emoji/${FOREIGN})`);
+  const a = auditTemplate("chain_emojis");
+  assert.deepEqual(a.kept, [], "another pack's 🟠 on Solana's line goes out as Solana's mark — nothing is left");
+  assert.equal(a.replaced.length, 2);
+});

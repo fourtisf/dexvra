@@ -85,11 +85,39 @@ function classify(val) {
   return r;
 }
 
+// The slot templates are not read by CHARACTER but by the meaning of each slot
+// (a chain's line is that chain's mark, the raid row's third field is the
+// repost icon), so the audit reads them through the bot's own readers — or it
+// would report another pack's 🟠 in chain_emojis as "stays as it is" over a
+// post that draws Solana's mark there. ("liat ini mengapa seperti ini")
+const SLOT_READERS = {
+  chain_emojis: () => Object.values(require("../src/channels/format").emojiMapTemplate("chain_emojis")),
+  tier_emojis: () => Object.values(require("../src/channels/format").emojiMapTemplate("tier_emojis")),
+  social_emojis: () => Object.values(require("../src/channels/format").emojiMapTemplate("social_emojis")),
+  liq_emoji: () => [require("../src/channels/format").liqEmoji()],
+  raid_style: () => tpl.slotRowParts("raid_style", tpl.RAID_STYLE_SLOTS),
+  group_buy_style: () => tpl.slotRowParts("group_buy_style", tpl.BUY_STYLE_SLOTS),
+};
+
+/** What one template goes out as: a slot through its reader, anything else by classify(). */
+function auditTemplate(key) {
+  const raw = classify(tpl.getRawValue(key));
+  const read = SLOT_READERS[key];
+  if (!read) return raw;
+  const out = classify(read().join(" "));
+  // what the reader resolved is what goes out; the foreign emoji it replaced are
+  // the stored ones it no longer shows
+  return { ...out, replaced: [...raw.replaced, ...raw.kept].slice(out.kept.length), html: false };
+}
+
 function main() {
   const build = require("../src/helpers/build");
   const tty = process.stdout.isTTY;
   const G = tty ? "\x1b[32m" : "", R = tty ? "\x1b[31m" : "", Y = tty ? "\x1b[33m" : "", D = tty ? "\x1b[2m" : "", X = tty ? "\x1b[0m" : "";
-  const uniq = (a) => [...new Set(a)].join(" ");
+  // each character with its code points: 🔐 and 🔏 look alike at terminal size,
+  // and a fix for the wrong one is no fix (the first run of this was read that way)
+  const cp = (ch) => [...String(ch)].filter((c) => c !== "\uFE0F").map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase()).join("+");
+  const uniq = (a) => [...new Set(a)].map((ch) => `${ch} (${cp(ch)})`).join(" ");
   console.log(`\nIs every emoji the bots send a Dexvra emoji?   ${D}build ${build.stamp()}${X}\n`);
   if (!dexvra.loaded()) {
     console.log(`${R}✗${X} The Dexvra emoji sets are not published on this box (no shared/emoji/ids*.json with ids).`);
@@ -102,7 +130,7 @@ function main() {
   let clean = 0, replaced = 0, replacedIn = 0, promoted = 0;
   const notes = [];
   for (const key of tpl.keys()) {
-    const c = classify(tpl.getRawValue(key));
+    const c = auditTemplate(key);
     promoted += c.promoted;
     if (c.replaced.length) { replaced += c.replaced.length; replacedIn++; }
     const label = (tpl.meta(key) || {}).label || key;
@@ -137,4 +165,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { emojiIn, classify };
+module.exports = { emojiIn, classify, auditTemplate, SLOT_READERS };

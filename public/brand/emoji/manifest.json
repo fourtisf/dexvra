@@ -15,7 +15,7 @@
       "n": 1,
       "name": "Dexvra",
       "short": "Dexvra",
-      "count": 181
+      "count": 185
     },
     {
       "n": 2,
@@ -2144,6 +2144,46 @@
       "emoji": "📃",
       "use": "the token row of the buy bot's setup reply (a page)",
       "file": "page.webm"
+    },
+    {
+      "n": 213,
+      "id": "bow",
+      "set": 1,
+      "group": "icon",
+      "label": "Bow",
+      "emoji": "🏹",
+      "use": "a bow and arrow (the raid panel, the welcome card)",
+      "file": "bow.webm"
+    },
+    {
+      "n": 214,
+      "id": "mic",
+      "set": 1,
+      "group": "icon",
+      "label": "Microphone",
+      "emoji": "🎙️",
+      "use": "a microphone (the welcome card)",
+      "file": "mic.webm"
+    },
+    {
+      "n": 215,
+      "id": "telephone",
+      "set": 1,
+      "group": "icon",
+      "label": "Telephone",
+      "emoji": "☎️",
+      "use": "a telephone (the welcome card)",
+      "file": "telephone.webm"
+    },
+    {
+      "n": 216,
+      "id": "mobile",
+      "set": 1,
+      "group": "icon",
+      "label": "Phone",
+      "emoji": "📱",
+      "use": "a phone (the banner title prompt)",
+      "file": "mobile.webm"
     }
   ]
 }

@@ -19194,6 +19194,95 @@ cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js test/premiumOu
 **Config a fix depends on:** nothing new. `bot/` only, so the deploy is the
 ecosystem restart.
 
+##### "liat ini mengapa seperti ini" — the first live audit: slot rows read by character, and a few characters Dexvra lacked
+
+The emoji were published on the box: "Dexvra Emoji" 181/181, "Dexvra Trade
+Emoji" 31/31, the Dexbot stickers 24/24, and 212 ids matched. The first
+`npm run emoji:audit` then showed:
+- 157 of 174 templates entirely Dexvra's;
+- 290 old-pack emoji replaced in 84 templates;
+- 17 templates still holding another pack's emoji, each reported as "Dexvra has
+  none for it, so it stays as it is".
+
+Two causes, and the first was mine.
+
+**1. Three of those were SLOTS, and two of them were read by character.** A
+slot's emoji means its position, not its picture:
+- in `group_buy_style`, another pack's 🐳 is the whale field;
+- in `raid_style`, ⏩ is the reposts field;
+- in `chain_emojis`, 🟠 is Solana's line.
+
+The `key = emoji` maps (`chain_emojis` and its siblings) already went through
+`slotValue` by key, so the bot posted Solana's mark there and only the AUDIT was
+wrong about it. The raid row and the buy row went through `markup()` by
+character, and Dexvra has nothing under ⏩ or 🐳, so they really did go out
+foreign.
+
+- **`templates.slotRowParts(key, slots)` reads a row position by position**, by
+  the meaning of each position. It is the `slotValue` rule for `a|b|c` rows:
+  - another pack's emoji → Dexvra's of that position;
+  - the old plain default or an empty field → the default;
+  - another plain emoji → Dexvra's of its character;
+  - a Dexvra emoji or a token's own logo emoji → kept.
+  `raidStyle` and `buyBarStyle` call it.
+- ⚠️ **`markup()` DROPPED an admin-pasted `{text, entities}` row's premium
+  emoji.** It returns `val.text`, so a premium icon pasted into either row went
+  out as its bare character. `templates.asMarkupText` keeps them as fragments,
+  and `liqEmoji` uses it instead of its inline copy.
+- **The audit reads the slots through the bot's own readers** (`SLOT_READERS`):
+  the three maps, the liquidity icon and the two rows. A guard measuring a stack
+  the bot does not use is `fonts:check`'s lesson, on the tool written to stop
+  exactly that.
+
+**2. Characters the pack really lacked.** Where Dexvra already draws the
+meaning, the character is an ALIAS (`emoji.js`):
+- 🐳 → the whale;
+- 🔏 → the lock;
+- a heart of any colour → the heart;
+- 😜 🤪 😝 → Dexbot's wink;
+- 🆗 → the check;
+- ⏩ ⏭ → next;
+- 📲 📞 🎤 → set 7's drawings.
+
+Where it does not, **set 7 draws it** (`scripts/emoji/set7.js`, in the
+"Dexvra" set as 213–216):
+- 🏹 a bow, drawn and loosed;
+- 🎙 a microphone, speaking;
+- ☎️ a telephone, ringing;
+- 📱 a phone, buzzing with a notification.
+
+- ⚠️ **🔐 was aliased first and was already in the pack** (`lockkey`, set 5).
+  The terminal screenshot was read as 🔐, and 🔐 and 🔏 are one glyph at that
+  size. **The audit now prints each character's code points** beside it
+  (`🔏 (U+1F50F)`), so the next fix is aimed at the character that is really
+  there.
+- ⚠️ **kit.rr() BEGINS A PATH.** Three of them in one build drew only the last,
+  so the telephone's handset came out as one lone earpiece. It was found by
+  looking at the frames, and fixed with a local `rrAdd`.
+- The bow's flying arrow is clipped to the tile, never drawn over the rim.
+
+Eleven guarantees are MUTATION-TESTED, and each fails between one and two tests:
+- **the rows:** the position's meaning ignored, the old default kept, a plain
+  emoji kept, an empty field not defaulted, `asMarkupText` dropping entities,
+  either reader bypassing `slotRowParts`;
+- **the audit:** reading slots by character again;
+- **the aliases:** two of them removed.
+
+⚠️ `asMarkupText`'s mutant SURVIVED its first fixture. A pasted 🚀 whose entity
+was Dexvra's rocket promotes to the same rocket by character, so the test could
+not tell a kept entity from a re-promoted character. The fixture is the HOT
+badge under 🔥 now, which 🔥 does not promote to.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js test/raidCard.test.js test/buyMonitor.test.js
+```
+
+**Config a fix depends on:** the four new emoji have to reach Telegram.
+`npm run emoji:publish` on the box resumes ("181 there, 4 to add"), reads the
+ids back, and is followed by the restart it prints. ⚠️ `scripts/`, `public/` and
+`bot/` changed, so `npm run deploy` rebuilds the web app once and restarts both
+bots.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

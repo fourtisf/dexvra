@@ -918,7 +918,8 @@ const { FACE_LIST } = require("./face");
 const { SET4 } = require("./set4");
 const { SET5 } = require("./set5");
 const { SET6 } = require("./set6");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5, ...SET6];
+const { SET7 } = require("./set7");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5, ...SET6, ...SET7];
 
 // ⚠️ TELEGRAM TAKES AT MOST 200 EMOJI IN ONE SET, and the fifth set took the
 // pack to 209. So it is a pack of two sets: "Dexvra" (the first four sets,
@@ -950,6 +951,20 @@ const ALIASES = {
   "❔": "question",
   "🕒": "clock",
   "🕐": "clock",
+  // another pack's emoji the operator's saved templates carry (npm run
+  // emoji:audit on the box), whose meaning Dexvra already draws: the spouting
+  // whale is the whale, a heart of any colour the heart, 😜 Dexbot's own wink,
+  // 🆗 the check, ⏩ ⏭ the next arrow, and the near-twins of set 7's drawings.
+  // (🔐 is not here: the pack draws it, as "lockkey".)
+  "🐳": "whale",
+  "🔏": "lock",
+  "🤍": "heart", "💚": "heart", "💙": "heart", "💜": "heart", "🧡": "heart", "🖤": "heart", "🩵": "heart", "🩷": "heart", "💛": "heart",
+  "😜": "face-wink", "🤪": "face-wink", "😝": "face-wink",
+  "🆗": "check",
+  "⏩": "next", "⏭": "next",
+  "📲": "mobile",
+  "📞": "telephone",
+  "🎤": "mic",
 };
 // What the TRADE BOT means by a character that the pack carries more than once.
 // It prints 🟢 🔴 ⚪ as a state (ON/OFF, profit/loss, healthy/stale), so those
@@ -971,4 +986,4 @@ const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "⬜
 // and 🔢 is "a number" ("🔢 Max 5/day"; the pack's 🔢 is the rank 11).
 const MAIN_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "🌀": "hourglass", "✖": null, "🔢": null };
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, SET7, CHAIN_IDS: CHAINS.map((c) => c[0]) };

@@ -277,9 +277,7 @@ async function main(argv = process.argv.slice(2)) {
   for (const d of done.filter((x) => x.plan.kind === "emoji")) console.log(`Emoji set: t.me/addemoji/${d.name}`);
   const st = done.find((d) => d.plan.kind === "sticker");
   if (st) console.log(`Dexbot's stickers: t.me/addstickers/${st.name}`);
-  // The ids are read at boot, so nothing animates until every bot restarts.
-  // A complete line, with this checkout's real path (never a placeholder).
-  console.log(`\nNow restart every bot so they load the ids:\n  cd ${path.resolve(__dirname, "..")} && pm2 restart ecosystem.config.js --update-env && pm2 restart dexvra-tradebot --update-env`);
+  // (the restart line is printed once, by fetchIds above — it was printed twice)
 }
 
 if (require.main === module) main().catch((err) => { console.error(err.message || err); process.exit(1); });

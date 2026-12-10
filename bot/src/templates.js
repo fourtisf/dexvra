@@ -152,6 +152,48 @@ function slotValue(mapKey, k, v) {
   return dx(m.key(k), plain);
 }
 
+/** A stored value as markup text: an admin-pasted {text, entities} value keeps
+ *  its premium emoji as "[🔥](emoji/<id>)" fragments rather than losing them. */
+function asMarkupText(val) {
+  if (!(val && typeof val === "object" && val.text != null)) return String(val == null ? "" : val);
+  let text = String(val.text);
+  const ents = (val.entities || []).filter((e) => e.type === "custom_emoji" && e.custom_emoji_id).sort((x, y) => y.offset - x.offset);
+  for (const e of ents) text = text.slice(0, e.offset) + `[${text.slice(e.offset, e.offset + e.length)}](emoji/${e.custom_emoji_id})` + text.slice(e.offset + e.length);
+  return text;
+}
+
+/**
+ * The raid row and the buy row (`a|b|c`), POSITION BY POSITION, each by the
+ * meaning of its position — the rule the `key = emoji` maps follow in
+ * slotValue. ("liat ini mengapa seperti ini": the audit showed another pack's
+ * ⏩ and 🐳 standing in these two rows, because they were read by CHARACTER,
+ * and Dexvra has nothing under ⏩ or 🐳 — but the position says what they mean.)
+ *
+ *  • another pack's premium emoji → Dexvra's of that position (likes → the
+ *    heart, reposts → repost, whale → the whale);
+ *  • the plain character the default shipped with, or an empty field → the
+ *    default (Dexvra's, once published);
+ *  • any other plain emoji → Dexvra's of its character, where Dexvra has one;
+ *  • a Dexvra emoji, or a token's own logo emoji → kept.
+ * An admin-pasted {text, entities} value keeps its premium emoji (asMarkupText):
+ * reading it through markup() used to drop them and send the bare characters.
+ */
+function slotRowParts(key, slots) {
+  const pe = require("./config/premiumEmoji");
+  const all = loadAll();
+  const parts = asMarkupText(all[key] != null ? all[key] : DEFAULTS[key] || "").split("|").map((s) => s.trim());
+  const strip = (x) => String(x || "").replace(/\uFE0F/g, "").trim();
+  return slots.map(([k, plain], i) => {
+    const def = dx(k, plain);
+    const p = parts[i];
+    if (!p) return def;
+    const one = /^\[([^\]]+)\]\(emoji\/(\d+)\)$/.exec(p);
+    if (one) return pe.isForeign(one[2]) && dexvra.idOf(k) ? dx(k, one[1]) : upgradeLegacy(p);
+    if (strip(p) === strip(plain)) return def;
+    return dexvra.loaded() && !promoteOff() ? premium.promoteEmoji(p, dexvra.idForChar) : p;
+  });
+}
+
 // ── Channel-post building blocks (code-level only, NOT separate templates) ──
 // Inlined into every channel-post DEFAULT below so each stored template is the
 // FULL post. Editing stays per-template; these constants only keep the code DRY
@@ -2433,6 +2475,8 @@ const groups = () => {
 
 module.exports = {
   dexvraFor: dexvraForLegacy,
+  asMarkupText,
+  slotRowParts,
   missingPlaceholders,
   mangledPlaceholders,
   baseValue,

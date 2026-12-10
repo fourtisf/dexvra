@@ -125,15 +125,7 @@ const tierBadgeChar = (key) => premium.parse(String(tierBadge(key) || "")).text;
 function liqEmoji() {
   const val = tpl.getRawValue("liq_emoji");
   const isEntity = val && typeof val === "object" && val.text != null;
-  let text = isEntity ? String(val.text) : String(val || "");
-  if (isEntity) {
-    const ents = (val.entities || [])
-      .filter((e) => e.type === "custom_emoji" && e.custom_emoji_id)
-      .sort((x, y) => y.offset - x.offset);
-    for (const e of ents) {
-      text = text.slice(0, e.offset) + `[${text.slice(e.offset, e.offset + e.length)}](emoji/${e.custom_emoji_id})` + text.slice(e.offset + e.length);
-    }
-  }
+  const text = tpl.asMarkupText(val);
   const line = text.split("\n").map((l) => l.trim()).find(Boolean) || "";
   // the plain 💧 the default shipped with, saved as is, is not a choice: it takes
   // Dexvra's drop once the sets are published (the default, which is that)

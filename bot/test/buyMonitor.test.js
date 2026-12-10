@@ -433,21 +433,23 @@ test("the whale CLIP follows a mega buy, while PINNING deliberately does not", (
   assert.match(opts, /pin: isWhale &&/, "pinning stays on the wallet verdict");
 });
 
-test("the row icons are admin-editable, falling back per position", () => {
-  // markup(), not t(): the icons travel as VARS into the card template and are
-  // parsed there, so a premium icon has to arrive still wearing its markup.
+test("the row icons are admin-editable, falling back per position", async () => {
+  // The icons travel as VARS into the card template and are parsed there, so a
+  // premium icon has to arrive still wearing its markup (templates.slotRowParts,
+  // which reads the saved value position by position, by each position's meaning).
   const tpl = require("../src/templates");
-  const real = tpl.markup;
+  const real = tpl.slotRowParts;
   try {
-    tpl.markup = (k) => (k === "group_buy_style" ? "🔥|🐳" : real(k));
+    await tpl.setTemplate("group_buy_style", "🔥|🐳");
     assert.strictEqual(mon.buyEmojiRow(50), "🔥 🔥 🔥");
     assert.strictEqual(mon.buyBarStyle()[1], "🐳", "whales get their own icon");
-    tpl.markup = () => "🚀|"; // half typed
+    await tpl.setTemplate("group_buy_style", "🚀|"); // half typed
     assert.deepStrictEqual(mon.buyBarStyle(), ["🚀", "🐋"], "the missing half keeps its default");
-    tpl.markup = () => { throw new Error("template layer down"); };
+    tpl.slotRowParts = () => { throw new Error("template layer down"); };
     assert.deepStrictEqual(mon.buyBarStyle(), ["🟢", "🐋"]);
   } finally {
-    tpl.markup = real;
+    tpl.slotRowParts = real;
+    await tpl.resetTemplate("group_buy_style");
   }
 });
 

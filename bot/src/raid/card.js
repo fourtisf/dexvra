@@ -30,7 +30,6 @@ const POST_CLIP = 140;
 // default shows (the Dexvra pack emoji once the sets are published, ❤️ 💬 🔁 🤝 ▰ ▱
 // before). Two literals here and in templates.js is how they drift.
 const STYLE_DEFAULT = String(tpl.DEFAULTS.raid_style).split("|");
-const RAID_STYLE_PLAIN = tpl.RAID_STYLE_SLOTS.map(([, plain]) => plain);
 
 const TEMPLATE_KEYS = {
   running: "raid_card",
@@ -47,22 +46,17 @@ const TEMPLATE_KEYS = {
  * setting on a live product.
  */
 function raidStyle() {
-  let raw = "";
+  // Read position by position, each by the meaning of its position: another
+  // pack's emoji takes Dexvra's of that position, the old plain default takes
+  // the current one (▰ ▱ are not emoji, so nothing else would ever animate
+  // them), and an admin-pasted premium emoji survives (templates.slotRowParts).
+  // NOT t(): these six glyphs are VARS spliced into raid_card and parsed there,
+  // so they have to arrive still wearing their markup.
   try {
-    // markup(), NOT t(). These six glyphs are VARS spliced into raid_card and
-    // parsed there, so they have to arrive still wearing their markup — t()
-    // resolves to clean text, which meant a premium ❤️ / 💬 / 🤝 arrived as its
-    // bare fallback char and the metric rows were the one part of the card a 💎
-    // swap silently could not reach. Exactly the bug buyBarStyle had.
-    raw = String(tpl.markup("raid_style") || "");
+    return tpl.slotRowParts("raid_style", tpl.RAID_STYLE_SLOTS);
   } catch {
     return STYLE_DEFAULT.slice();
   }
-  const parts = raw.split("|").map((s) => s.trim());
-  // a field still holding the plain character the default shipped with (saved
-  // with the rest of the row) is the old default, not a choice: it takes the
-  // current default — ▰ ▱ are not emoji, so nothing else would ever animate them
-  return STYLE_DEFAULT.map((fallback, i) => (!parts[i] || parts[i] === RAID_STYLE_PLAIN[i] ? fallback : parts[i]));
 }
 
 const clamp01 = (n) => (n < 0 ? 0 : n > 1 ? 1 : n);

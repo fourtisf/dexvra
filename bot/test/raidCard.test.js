@@ -145,22 +145,23 @@ test("the error FLAG is in the signature, its wording is not", () => {
 
 // ── Style ────────────────────────────────────────────────────────────────────
 
-test("raid_style falls back FIELD BY FIELD, so a typo can never break the card", () => {
-  // markup(), not t(): these six glyphs are VARS spliced into raid_card and
-  // parsed there, so a premium one has to arrive still wearing its markup.
-  const real = tpl.markup;
+test("raid_style falls back FIELD BY FIELD, so a typo can never break the card", async () => {
+  // These six glyphs are VARS spliced into raid_card and parsed there, so a
+  // premium one has to arrive still wearing its markup (templates.slotRowParts).
+  const real = tpl.slotRowParts;
   try {
     // An admin who types "🟩|⬛" meaning filled|empty gets odd metric icons —
     // and still gets a card.
-    tpl.markup = (k) => (k === "raid_style" ? "🟩|⬛" : real(k));
+    await tpl.setTemplate("raid_style", "🟩|⬛");
     const s = card.raidStyle();
     assert.deepStrictEqual(s, ["🟩", "⬛", "🔁", "🤝", "▰", "▱"]);
-    tpl.markup = () => "   |||||   ";
+    await tpl.setTemplate("raid_style", "   |||||   ");
     assert.deepStrictEqual(card.raidStyle(), card.STYLE_DEFAULT);
-    tpl.markup = () => { throw new Error("template layer down"); };
+    tpl.slotRowParts = () => { throw new Error("template layer down"); };
     assert.deepStrictEqual(card.raidStyle(), card.STYLE_DEFAULT);
   } finally {
-    tpl.markup = real;
+    tpl.slotRowParts = real;
+    await tpl.resetTemplate("raid_style");
   }
 });
 
