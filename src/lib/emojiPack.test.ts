@@ -15,7 +15,7 @@ const ROOT = process.cwd();
 const DIR = join(ROOT, "public", "brand", "emoji");
 const require = createRequire(import.meta.url);
 // The table and the kit load with no canvas: this suite runs where none is installed.
-const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS, MORE, BADGES, SET3, SET5, SET6, SET7, SET8, FACES, PACKS } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
+const { ALL, RANKS, ICONS, CHAINS, CHAIN_IDS, MORE, BADGES, SET3, SET5, SET6, SET7, SET8, SET9, FACES, PACKS } = require(join(ROOT, "scripts", "emoji", "emoji.js"));
 const K = require(join(ROOT, "scripts", "emoji", "kit.js"));
 const MANIFEST = JSON.parse(readFileSync(join(DIR, "manifest.json"), "utf8"));
 
@@ -79,10 +79,15 @@ const FIFTH_SET = [
 // the sixth and seventh sets (set6.js, set7.js), both back in "Dexvra"
 const SIXTH_SET = ["mailbox", "mailbox-empty", "page"];
 const SEVENTH_SET = ["bow", "mic", "telephone", "mobile"];
-const RELEASED = [...FIRST_SET, ...SECOND_SET, ...THIRD_SET, ...FOURTH_SET, ...FIFTH_SET, ...SIXTH_SET, ...SEVENTH_SET];
+// the eighth set (set8.js), "Dexvra Extra"
+const EIGHTH_SET = [
+  "palette", "magnet", "film", "abc", "minus", "free", "box", "dish", "broom", "ruler", "dice", "lights",
+  "mouse", "fishing", "swords", "cards", "puzzle", "ticket", "capsule", "planet", "mute", "news",
+];
+const RELEASED = [...FIRST_SET, ...SECOND_SET, ...THIRD_SET, ...FOURTH_SET, ...FIFTH_SET, ...SIXTH_SET, ...SEVENTH_SET, ...EIGHTH_SET];
 test("released emoji keep their numbers: new emoji are appended, never slotted in", () => {
   assert.deepEqual(ALL.slice(0, RELEASED.length).map((e: Entry) => e.id), RELEASED, "an emoji was inserted or moved inside a released set — every number after it shifts");
-  assert.ok(ALL.length > RELEASED.length, "the eighth set is missing");
+  assert.ok(ALL.length > RELEASED.length, "the ninth set is missing");
 });
 
 // ⚠️ Telegram takes at most 200 emoji in one set. The pack is uploaded as more
@@ -102,6 +107,7 @@ test("every Telegram set holds at most 200 emoji, and a released emoji never cha
   for (const e of SET7) assert.equal(e.pack, 1, `${e.id} (set 7) is not in "Dexvra"`);
   // "Dexvra" was full (185 + 22 is past 200), so set 8 is its own Telegram set
   for (const e of SET8) assert.equal(e.pack, 3, `${e.id} (set 8) is not in "Dexvra Extra"`);
+  for (const e of SET9) assert.equal(e.pack, 3, `${e.id} (set 9) is not in "Dexvra Extra"`);
   assert.deepEqual(MANIFEST.sets.map((x: { n: number; count: number }) => [x.n, x.count]), PACKS.map((p: { n: number }) => [p.n, ALL.filter((e: Entry) => e.pack === p.n).length]));
 });
 
@@ -291,7 +297,7 @@ const yellow = (h: string) => {
   return H >= 30 && H <= 70;
 };
 test("the pack is in the brand's colours: nothing gold, nothing yellow", () => {
-  for (const file of ["kit.js", "emoji.js", "more.js", "set3.js", "face.js", "set4.js", "set5.js", "set6.js", "set7.js", "set8.js"]) {
+  for (const file of ["kit.js", "emoji.js", "more.js", "set3.js", "face.js", "set4.js", "set5.js", "set6.js", "set7.js", "set8.js", "set9.js"]) {
     const src = readFileSync(join(ROOT, "scripts", "emoji", file), "utf8");
     for (const h of src.match(/#[0-9a-fA-F]{6}\b/g) || []) assert.ok(!yellow(h), `scripts/emoji/${file} draws in ${h}, which is gold`);
   }

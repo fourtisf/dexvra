@@ -27,7 +27,7 @@
       "n": 3,
       "name": "Dexvra Extra",
       "short": "DexvraExtra",
-      "count": 22
+      "count": 23
     }
   ],
   "emoji": [
@@ -2410,6 +2410,16 @@
       "emoji": "📰",
       "use": "a cover-story layout (Cover Story)",
       "file": "news.webm"
+    },
+    {
+      "n": 239,
+      "id": "desktop",
+      "set": 3,
+      "group": "icon",
+      "label": "Screen",
+      "emoji": "🖥️",
+      "use": "a screen (the banner title prompt)",
+      "file": "desktop.webm"
     }
   ]
 }

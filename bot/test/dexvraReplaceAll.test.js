@@ -181,6 +181,18 @@ test("the characters another pack's emoji used where Dexvra draws the same meani
   for (const [ch, key] of [["🏹", "bow"], ["🎙️", "mic"], ["☎️", "telephone"], ["📱", "mobile"]]) {
     assert.equal(tpl.upgradeLegacy(`[${ch}](emoji/${FOREIGN})`), mk(ch, key), `${ch} is drawn now (set 7) → ${key}`);
   }
+  // the one the audit named after set 8: the operator's saved banner title prompt
+  // carried another pack's 🖥 (U+1F5A5), written with or without its selector
+  for (const ch of ["🖥", "🖥️"]) assert.equal(tpl.upgradeLegacy(`[${ch}](emoji/${FOREIGN})`), mk(ch, "desktop"), `${ch} is drawn now (set 9)`);
+});
+
+test("emoji:audit: the operator's saved banner title prompt with another pack's 🖥 is entirely Dexvra's now", async (t) => {
+  t.after(() => tpl.resetTemplate("banner_title_prompt"));
+  const { auditTemplate } = require("../scripts/emoji-audit");
+  await tpl.setTemplate("banner_title_prompt", `[🖥](emoji/${FOREIGN}) **Campaign Title**\n\n🔹 Send a short title — or /skip:`);
+  const a = auditTemplate("banner_title_prompt");
+  assert.deepEqual(a.kept, [], "Dexvra has a 🖥 now, so nothing of the old pack is left");
+  assert.deepEqual(a.replaced, ["🖥"]);
 });
 
 test("emoji:audit reads a slot the way the bot does: by the slot's meaning, not its character", async (t) => {

@@ -19353,6 +19353,34 @@ then the new characters go out plain, exactly as before. ⚠️ `scripts/`,
 `public/` and `bot/` changed, so `npm run deploy` rebuilds the web app once and
 restarts both bots.
 
+###### "liat ini mengapa seperti ini" — 173 of 174, and the last one was the operator's own 🖥
+
+The first audit after set 8 (`f3536a8`): 173 of 174 templates entirely Dexvra's,
+316 old-pack emoji replaced in 92 templates, 18 of 18 board emoji. The one line
+left:
+
+```
+⚠ banner_title_prompt (Banner: title prompt): another pack's 🖥 (U+1F5A5) — Dexvra has none for it
+```
+
+The shipped default carries 🏷. The operator's SAVED copy carries a premium
+🖥 from another pack, put there with 😀 Swap emoji, and Dexvra had no desktop
+screen. So the scan of the code and the defaults could not have found it; only
+the box's data could. The audit is the tool written for exactly that.
+
+- **Set 9 draws it** (`scripts/emoji/set9.js`): 🖥️, a screen whose chart is
+  drawn again point by point, in "Dexvra Extra" as 239. Sets 8 and 9 share that
+  Telegram set (now 23); set 8's 22 are frozen.
+- A test drives the reported case through the audit's own `auditTemplate`: the
+  saved prompt with a foreign 🖥 reads as all Dexvra's.
+- Five guarantees are MUTATION-TESTED (set 9 in "Dexvra", slotted before set 8,
+  the drawing frozen, uploaded under 💻, gold in set9.js). Each fails a test.
+
+**Config a fix depends on:** `npm run emoji:publish` on the box adds it to
+"Dexvra Extra" (resume: "22 there, 1 to add", or the whole set if set 8 was
+never published), then the restart it prints, then `npm run emoji:audit`
+should read 174 of 174.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`
