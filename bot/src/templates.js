@@ -1810,9 +1810,28 @@ function substitute(tpl, vars) {
  *  so their links/emoji render instead of showing raw markup; in the legacy
  *  HTML mode every var is markup-stripped AND HTML-escaped so user values can
  *  neither leak markup nor break Telegram's HTML parser. */
+// keys whose SAVED copy could not be rendered, said once each
+const renderFailed = new Set();
 function render(key, vars, opts) {
-  const val = loadAll()[key] != null ? loadAll()[key] : DEFAULTS[key] || "";
-  return renderValue(val, vars, opts);
+  const all = loadAll();
+  const saved = all[key];
+  const val = saved != null ? saved : DEFAULTS[key] || "";
+  try {
+    return renderValue(val, vars, opts);
+  } catch (err) {
+    // ⚠️ A TEMPLATE THAT CANNOT RENDER COSTS THE TEMPLATE, NEVER THE ACTION.
+    // A saved copy whose shape a later change does not expect used to throw out
+    // of the handler, and the person got "Something went wrong on our side"
+    // instead of the answer — with nothing saying which template it was. The
+    // shipped default is rendered instead, and the operator is told once.
+    if (saved == null || !DEFAULTS[key]) throw err;
+    if (!renderFailed.has(key)) {
+      renderFailed.add(key);
+      const msg = `[templates] the saved "${key}" could not be rendered (${err && err.message}) — the shipped default was sent instead. Edit it or tap ♻️ Reset default in @dexvraadminbot.`;
+      try { require("./helpers/logger").warn(msg); } catch { console.warn(msg); }
+    }
+    return renderValue(enforced(key, DEFAULTS[key]), vars, opts);
+  }
 }
 
 /**

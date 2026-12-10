@@ -1407,7 +1407,7 @@ function linkLines(links) {
 // The editable {announceX} placeholder — a clean "Announce on X" link when a
 // tweet exists, empty otherwise (collapseGaps drops the blank line).
 function announceXLine(xUrl) {
-  return xUrl ? `🔔 Dexvra (X): ${xUrl}` : "";
+  return xUrl ? `${tpl.promoteTemplate("🔔")} Dexvra (X): ${xUrl}` : ""; // our copy: promoted (a var never is)
 }
 /** The buyer's receipt. Xpress and Listing & Trending are different products —
  *  one is a listing, the other adds a ranked tier and a timed Trending run — so
@@ -1501,7 +1501,7 @@ function successBanner(run, links, xUrl, queued) {
     startsAt: when(run.startsAt),
     endsAt: when(run.endsAt),
     queueNote: queued
-      ? "⏳ **Not live yet — every banner slot is taken right now.** Your run is reserved: it goes live " +
+      ? `${tpl.promoteTemplate("⏳")} **Not live yet — every banner slot is taken right now.** Your run is reserved: it goes live ` +
         `automatically on **${when(run.startsAt)}** and runs the full time you paid for — nothing else to do. ` +
         "Your announcement post is going out now."
       : "",

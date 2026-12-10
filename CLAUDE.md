@@ -19903,6 +19903,99 @@ labels and the warning names that bot's id. No `npm run emoji:ids` is needed.
 ⚠️ `shared/`, `bot/` and `tradebot/` changed, so `npm run deploy` restarts all
 three bot processes. There is no web rebuild.
 
+## "mengapa susah banget add buybot??" — every dexscreener.com link is LOWERCASE
+
+Reported with `https://dexscreener.com/solana/hdngvftyvlfetcmv5nd3g3uph4ynr5r6nlyfujtyd5mo`,
+the $TWO token: $2.5M cap and $3.8M of volume a day. The buy bot answered
+"⚡ Finding your token", then "⚠️ Something went wrong on our side".
+
+**DexScreener lowercases its URLs.** The `url` field in its own API answer uses
+that spelling, for the pair `HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo`. A
+base58 address is case-sensitive, and `pickPair` matched base58 exactly. So
+DexScreener answered with the pair, and we refused its own answer.
+**Every Solana link anybody copied** ended in "No live pool on that CA". The
+same lowercase link was refused at every door, all of which read links through
+the shared resolver: the buy bot, the listing form, Mass DM, Trending, the trade
+bot paste and the site's search.
+
+- **`pair.js` `loweredBase58` + a case-blind fallback in `pickPair`.** It is
+  only for an address with no uppercase letter that is not EVM hex. It is only
+  when the exact match found nothing. And it is only when DexScreener's answer
+  names exactly ONE account that lowercases to it. Two accounts that differ
+  only in case make the link ambiguous, and the answer is no pair.
+- **The real spelling comes back.** The pair DexScreener returns carries the
+  proper-case address, and that is what every caller stores. A lowercased
+  base58 never leaves the resolver.
+- **`sameAddress` is unchanged** (base58 exact). Token-side matching, the
+  identity checks and every other comparison keep their rule. Only the pair
+  lookup for a link-shaped address is case-blind.
+- **The site's port** (`src/lib/dsPairLink.ts`) carries the same rule, and its
+  parity test compares lowercase fixtures against the shared module.
+
+**And a template that cannot render no longer costs the action**
+(`templates.render`). This could not be reproduced from here: the resolver
+answered "No live pool" without throwing, even with the emoji ids loaded and the
+whole paste → Activate flow driven. The box threw, so something only the box has
+broke. A saved template whose stored shape a later change does not expect is
+the likeliest candidate. So:
+- a saved copy that throws is replaced by the shipped default;
+- the warning says so once per template, naming it and the fix (♻️ Reset
+  default);
+- a DEFAULT that throws still throws. That is a bug, and the fallback must not
+  hide it.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexPair.test.js test/templateRenderSafe.test.js   # 24 + 2 tests, no network
+node --test --experimental-strip-types src/lib/dsPairLink.test.ts                           # 9 tests
+pm2 logs dexvra-bot --lines 5000 --nostream | grep -F 'handler error'                      # what threw on the box
+pm2 logs dexvra-bot --lines 5000 --nostream | grep -F '[templates] the saved'              # a template replaced by its default
+```
+
+The driven test pastes the reported link into a group as an admin, taps
+Activate, and asserts what gets stored:
+- the TOKEN `7jHGjf…pump` as the CA, never the link's lowercased address;
+- the pair the link named as the watched pool;
+- no "No live pool" message, and no handler error.
+
+Nine guarantees are MUTATION-TESTED: the case-blind fallback removed (shared
+and port), the uniqueness check dropped (shared and port), mixed case loosened,
+EVM folded in, the render fallback removed, the warning repeated, and the
+fallback re-rendering the broken copy. Each fails at least one test.
+
+**Config a fix depends on:** nothing. ⚠️ `shared/`, `bot/` and `src/` changed, so
+`npm run deploy` restarts all three bot processes and rebuilds the site.
+
+#### "ada 1 emoji tidak memakai emoji dexvra" — the icon a {var} carries is ours to promote
+
+The deploy worked: "Live on Solana" for $TWO, with the ⚙️ Settings button
+already showing its icon. Every icon on the receipt was Dexvra's except one:
+the 📃 in front of "TwoStrangers $TWO".
+
+That row is built in CODE (`nameRow`) and handed to the template as a `{var}`.
+A var is never promoted, because it carries the token's own name. A template
+render is also never decorated on the way out (the `dexvraPlainEmoji` marker).
+So an icon written into a var was the one emoji nothing reached.
+
+**The code promotes the icon it writes** (`tpl.promoteTemplate("📃")`), and only
+the icon: the name beside it stays exactly as the token spells it. A sweep of
+`bot/src` for the same shape found five more, all fixed the same way:
+- the `/buybot` status's 🟢 ON / 🔴 OFF. These are the main bot's status dots,
+  never the BUY badge.
+- the review card's "🚀 Still bonding" line;
+- the receipt's "🔔 Dexvra (X)" line;
+- the banner receipt's ⏳ queue note;
+- the pay card's appended "🔗 Network" line. That is a block appended to a
+  template, so it carries its own `custom_emoji` entity, or a `<tg-emoji>` in
+  the HTML shape.
+
+```bash
+cd bot && node scripts/run-tests.js test/codeVarEmoji.test.js   # 3 tests, no network
+```
+
+Seven guarantees are MUTATION-TESTED, one per icon: each one put back as a
+plain emoji fails a test. The receipt and the `/buybot` card are driven through
+Telegraf from the reported link.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

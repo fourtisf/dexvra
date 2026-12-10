@@ -39,11 +39,17 @@ const tpl = require("../templates");
 function ensureNetwork(payload, network) {
   if (!payload || typeof payload !== "object" || !network) return payload;
   const said = `Network: ${network}`;
-  // Bold the "Network: <name>" run so it reads as the instruction it is.
+  // Bold the "Network: <name>" run so it reads as the instruction it is. The 🔗
+  // is Dexvra's premium emoji when the sets are published: a template render is
+  // never decorated on the way out, so an appended block carries its own.
+  const linkId = require("../../../shared/emoji/dexvraIds").idForChar("🔗");
   const block = {
     text: `🔗 ${said} — send on this network only.`,
-    html: `🔗 <b>${said}</b> — send on this network only.`,
-    entities: [{ type: "bold", offset: "🔗 ".length, length: said.length }],
+    html: `${linkId ? `<tg-emoji emoji-id="${linkId}">🔗</tg-emoji>` : "🔗"} <b>${said}</b> — send on this network only.`,
+    entities: [
+      ...(linkId ? [{ type: "custom_emoji", offset: 0, length: "🔗".length, custom_emoji_id: linkId }] : []),
+      { type: "bold", offset: "🔗 ".length, length: said.length },
+    ],
   };
   return premium.appendBlock(payload, block, { seen: said });
 }

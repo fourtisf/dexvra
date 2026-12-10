@@ -58,15 +58,28 @@ const liq = (p: DsPairRecord): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
+/** A base58 address as DexScreener's URLs spell it: lowercased. Every
+ *  dexscreener.com link is lowercase, and a base58 address is case-sensitive —
+ *  the exact match refused every Solana link (shared/dexscreener/pair.js). */
+export function loweredBase58(a: unknown): boolean {
+  const s = String(a ?? "");
+  return !!s && !/^0x/i.test(s) && s === s.toLowerCase() && /[a-z]/.test(s);
+}
+
 /** The pair in a DexScreener answer whose address IS `address` (exact — never
  *  "the first pair"), deepest first, or null. Reads `pairs: [...]` and the
- *  older `pair: {...}` spelling alike. */
+ *  older `pair: {...}` spelling alike. A lowercased base58 address (a link) is
+ *  matched case-blind when the answer names exactly ONE such account. */
 export function pickPair(body: unknown, address: string): DsPairRecord | null {
   const b = (body ?? {}) as { pairs?: unknown; pair?: unknown };
   const list: DsPairRecord[] = [];
   if (Array.isArray(b.pairs)) list.push(...(b.pairs as DsPairRecord[]));
   if (b.pair && typeof b.pair === "object") list.push(b.pair as DsPairRecord);
-  const hits = list.filter((p) => p && sameAddress(p.pairAddress, address) && p.baseToken?.address);
+  let hits = list.filter((p) => p && sameAddress(p.pairAddress, address) && p.baseToken?.address);
+  if (!hits.length && loweredBase58(address)) {
+    const loose = list.filter((p) => p && p.baseToken?.address && String(p.pairAddress ?? "").toLowerCase() === address);
+    if (new Set(loose.map((p) => p.pairAddress)).size === 1) hits = loose;
+  }
   if (!hits.length) return null;
   hits.sort((x, y) => liq(y) - liq(x));
   return hits[0];

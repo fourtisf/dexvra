@@ -407,7 +407,8 @@ function bondingLine(f) {
   // No percentage rather than a made-up one: some pads state a progress figure
   // and some do not, and "0%" would read as a dead launch.
   const pct = Number.isFinite(b.progressPct) ? ` — **${b.progressPct.toFixed(0)}%** to graduation` : "";
-  return `\n\n🚀 **Still bonding**${pad}${pct}\n_No DEX pool yet, so charts and liquidity stay empty until it migrates._`;
+  // the 🚀 is our copy, promoted here — a var never is (tpl.promoteTemplate)
+  return `\n\n${require("../templates").promoteTemplate("🚀")} **Still bonding**${pad}${pct}\n_No DEX pool yet, so charts and liquidity stay empty until it migrates._`;
 }
 
 /**

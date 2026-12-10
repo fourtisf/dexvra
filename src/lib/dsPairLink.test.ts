@@ -74,6 +74,22 @@ test("pickPair takes the EXACT pair, deepest first — never the first pair in t
   assert.equal(pickPair(bodies[1], PAIR)?.baseToken?.address, "0xdeeper");
 });
 
+test("a LOWERCASED base58 (every dexscreener.com link) matches its one pair case-blind — the same answer as the bot", () => {
+  const rec = (pairAddress: string, base: string) => ({ chainId: "solana", pairAddress, baseToken: { address: base }, liquidity: { usd: 1 } });
+  const lower = SOL_POOL.toLowerCase();
+  // another account that lowercases to the same string (one letter's case flipped)
+  const twin = SOL_POOL.replace(/[a-z]/, (c) => c.toUpperCase());
+  const bodies = [
+    { pairs: [rec(SOL_POOL, "MINT1")] },
+    { pairs: [rec(SOL_POOL, "MINT1"), rec(twin, "STRANGER")] },
+    { pairs: [rec("Other111111111111111111111111111111111111111", "X")] },
+  ];
+  for (const b of bodies) assert.deepEqual(pickPair(b, lower), shared.pickPair(b, lower), `diverged on ${JSON.stringify(b)}`);
+  assert.equal(pickPair(bodies[0], lower)?.pairAddress, SOL_POOL, "the real spelling comes back");
+  assert.equal(pickPair(bodies[1], lower), null, "two accounts differing only in case: ambiguous");
+  assert.equal(pickPair(bodies[0], twin), null, "a mixed-case paste still matches exactly");
+});
+
 test("dsQuery lowercases EVM hex only, exactly as the shared resolver builds its URL", () => {
   assert.equal(dsQuery("0xABCDEFabcdef0123456789012345678901234567"), "0xabcdefabcdef0123456789012345678901234567");
   assert.equal(dsQuery(SOL_POOL), SOL_POOL);

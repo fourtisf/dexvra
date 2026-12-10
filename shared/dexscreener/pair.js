@@ -108,6 +108,21 @@ function summarize(p) {
   };
 }
 
+/**
+ * A base58 address as DexScreener's URLs spell it: LOWERCASED.
+ *
+ * ⚠️ EVERY dexscreener.com link is lowercase — the site lowercases the path,
+ * and its API's own `url` field says so ("dexscreener.com/solana/hdngvfty…"
+ * for the pair HdngvFTYVLFETcmv5ND3G3upH4yNR5r6NLyFUJtYD5mo). A base58 address
+ * is case-sensitive, so the exact match below refused EVERY Solana link anybody
+ * copied, and the buy bot answered "No live pool" about a $2M token doing $3.8M
+ * a day ("mengapa susah banget add buybot").
+ */
+function loweredBase58(a) {
+  const s = String(a || '');
+  return !!s && !/^0x/i.test(s) && s === s.toLowerCase() && /[a-z]/.test(s);
+}
+
 /** The pair in a DexScreener answer whose address IS `address`, or null.
  *  The endpoint spells it `pairs: [...]` and, on older schema versions,
  *  `pair: {...}` — both are read. */
@@ -115,7 +130,15 @@ function pickPair(body, address) {
   const list = [];
   if (body && Array.isArray(body.pairs)) list.push(...body.pairs);
   if (body && body.pair && typeof body.pair === 'object') list.push(body.pair);
-  const hits = list.filter((p) => p && sameAddress(p.pairAddress, address) && p.baseToken && p.baseToken.address);
+  let hits = list.filter((p) => p && sameAddress(p.pairAddress, address) && p.baseToken && p.baseToken.address);
+  // A lowercased base58 address (a DexScreener link) is matched case-blind —
+  // but only when DexScreener's answer names exactly ONE such account. The
+  // address it then hands back is the real spelling, and that is what every
+  // caller uses from here on; a lowercased base58 never leaves this function.
+  if (!hits.length && loweredBase58(address)) {
+    const loose = list.filter((p) => p && p.baseToken && p.baseToken.address && String(p.pairAddress || '').toLowerCase() === address);
+    if (new Set(loose.map((p) => p.pairAddress)).size === 1) hits = loose;
+  }
   if (!hits.length) return null;
   hits.sort((a, b) => (num(b.liquidity && b.liquidity.usd) || 0) - (num(a.liquidity && a.liquidity.usd) || 0));
   return hits[0];
@@ -174,4 +197,4 @@ async function resolvePairX(address, { slugs = [], fetchJson = defaultFetchJson,
   return { ok: true, pair: null, why: null };
 }
 
-module.exports = { PAIRS_API, parseLink, sameAddress, pickPair, summarize, resolvePairX, defaultFetchJson };
+module.exports = { PAIRS_API, parseLink, sameAddress, loweredBase58, pickPair, summarize, resolvePairX, defaultFetchJson };
