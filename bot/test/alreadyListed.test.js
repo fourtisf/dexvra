@@ -112,7 +112,11 @@ test("the card names the token, links its page, and offers Book Trending", async
   assert.match(text, /already listed/i);
   assert.match(text, new RegExp(`dexvra\\.io/token/robinhood/${EVM}`), "the token's own page, not the home page");
   const rows = extra.reply_markup.inline_keyboard;
-  assert.strictEqual(rows[0][0].callback_data, "trend_coin", "Book Trending is the first thing offered");
+  // Book Trending is the first thing offered — and it carries THIS token, so it
+  // opens the durations instead of asking for the contract the user just gave
+  // us ("masa book trending pas di klik disuruh paste CA-nya"). It used to be
+  // the menu's "trend_coin", which asks.
+  assert.strictEqual(rows[0][0].callback_data, `tr_robinhood_${EVM}`, "Book Trending is the first thing offered, for this token");
   assert.ok(rows.some((r) => r.some((b) => b.callback_data === "home")));
 });
 

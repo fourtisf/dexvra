@@ -129,6 +129,15 @@ async function entryTrendingFor(ctx, chain, address) {
   return showDurations(ctx);
 }
 
+/** The Book Trending button on the "already listed" card: its callback data is
+ *  tr_<chain>_<address> (helpers/listedGuard.js), read RAW — base58 is
+ *  case-sensitive. Anything unreadable gets the menu's flow, which asks. */
+async function entryTrendingFromButton(ctx) {
+  const data = ctx.callbackQuery && ctx.callbackQuery.data;
+  const t = require("../channels/postButtons").parseTrendingPayload(data);
+  return t ? entryTrendingFor(ctx, t.chain, t.address) : entryTrending(ctx);
+}
+
 async function showDurations(ctx) {
   const coin = ctx.session.coin;
   const native = payNativeOf(coin.chain);
@@ -200,4 +209,4 @@ async function extendPick(ctx) {
   });
 }
 
-module.exports = { entryTrending, entryTrendingFor, durationPick, handleText, extendPick };
+module.exports = { entryTrending, entryTrendingFor, entryTrendingFromButton, durationPick, handleText, extendPick };

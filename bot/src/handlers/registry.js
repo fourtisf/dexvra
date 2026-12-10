@@ -66,6 +66,8 @@ function registerHandlers(bot) {
   bot.action("submit_coin", listing.entryXpress);
   bot.action("listing_trend_coin", listing.entryListingTrending);
   bot.action("trend_coin", trending.entryTrending);
+  // Book Trending on the "already listed" card: the token rides on the button
+  bot.action(/^tr_/, trending.entryTrendingFromButton);
   bot.action("ad_banner", banner.entryBanner);
 
   // ── Listing flow ──────────────────────────────────────────────────────────

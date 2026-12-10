@@ -104,7 +104,14 @@ function listedKeyboard(row) {
   const menu = require("../handlers/menu");
   const { Markup } = menu;
   return Markup.inlineKeyboard([
-    [Markup.button.callback("🔥 Book Trending", "trend_coin")],
+    // ⚠️ THE TOKEN RIDES ON THE BUTTON. "trend_coin" is the menu's Book
+    // Trending, which asks for the contract — and this card has just been
+    // shown BECAUSE the user gave us the contract ("masa book trending pas di
+    // klik disuruh paste CA-nya"). The callback carries the same tr_<chain>_
+    // <address> the channel post's Trending link does (case kept: a base58 mint
+    // is case-sensitive), and opens the durations for this token. An address
+    // that does not fit 64 bytes falls back to the menu's flow.
+    [Markup.button.callback("🔥 Book Trending", require("../channels/postButtons").trendingPayload(row.chain, row.address) || "trend_coin")],
     [Markup.button.url("🌐 View your token", tokenUrl(row))],
     // A URL button, NOT a callback. This used to open a how-to card whose one
     // piece of real content was another button saying "➕ Add to your group":

@@ -19660,6 +19660,17 @@ field by field). Each label starts with its plain emoji (🔥 👀 🚀).
 - **"Website" became "View Token"** ("website ganti ke view token"). A saved
   `post_buttons` still reading exactly the old default gives way; any other
   saved text is kept.
+- **Book Trending on the "already listed" card carries the token too**
+  ("masa book trending pas di klik disuruh paste CA-nya"). That card is shown
+  BECAUSE the user gave us the contract, and its button was the menu's
+  `trend_coin`, which asks for it again. Its callback is now the same
+  `tr_<chain>_<address>` the channel link uses (`listedGuard.listedKeyboard`,
+  `bot.action(/^tr_/)` → `trending.entryTrendingFromButton`), read raw, and it
+  opens the durations for that token. An address over 64 bytes falls back to
+  `trend_coin`. `alreadyListed.test.js` pinned `trend_coin` there; it pins the
+  token now. Five more guarantees are MUTATION-TESTED (the card back to
+  `trend_coin`, the data lowercased, the token ignored, no fallback, the action
+  not registered); each fails a test.
 - `POST_BUTTONS=0` in `bot/.env` turns them off; blank is ON.
 - Gainers posts, the trending board and banner ads carry no buttons: none of
   them is about one token.
@@ -19681,7 +19692,7 @@ icons re-sent anyway, the old default kept, and the label or the template
 default back to "Website".
 
 ```bash
-cd bot && node scripts/run-tests.js test/postButtons.test.js   # 25 tests, no network
+cd bot && node scripts/run-tests.js test/postButtons.test.js   # 28 tests, no network
 ```
 
 Twenty-two guarantees are MUTATION-TESTED rather than argued. Each mutant fails

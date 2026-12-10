@@ -488,3 +488,42 @@ test("/start reads the trending payload RAW, before lowercasing", () => {
   assert.match(src, /parseTrendingPayload\(ctx\.startPayload\)/);
   assert.match(src, /entryTrendingFor\(c, trend\.chain, trend\.address\)/);
 });
+
+// ── Book Trending on the "already listed" card goes straight to the token ───
+// ("masa book trending pas di klik disuruh paste CA-nya, harusnya langsung ke
+// tokennya") — the card is shown BECAUSE the user gave us the contract.
+
+test("the already-listed card's Book Trending carries the token, case kept", () => {
+  const { listedKeyboard } = require("../src/helpers/listedGuard")._test;
+  const cb = (row) => listedKeyboard(row).reply_markup.inline_keyboard[0][0].callback_data;
+  assert.strictEqual(cb({ chain: "solana", address: MINT }), `tr_solana_${MINT}`);
+  assert.strictEqual(cb({ chain: "robinhood", address: EVM }), `tr_robinhood_${EVM}`);
+  assert.strictEqual(cb({ chain: "sui", address: "0x2::sui::SUI" }), "trend_coin", "an address that cannot ride falls back to the menu's flow");
+  for (const r of [{ chain: "solana", address: MINT }, { chain: "robinhood", address: EVM }]) {
+    assert.ok(Buffer.byteLength(cb(r)) <= 64, "Telegram's 64-byte callback limit");
+  }
+});
+
+test("tapping it opens the durations for that token, not the paste-the-CA prompt", async () => {
+  const trending = require("../src/handlers/trending");
+  const rows = [{ chain: "solana", address: MINT, sym: "$HOLD", name: "HOLD Act", status: "approved" }];
+  await withListings(rows, async () => {
+    const c = fakeCtx();
+    c.callbackQuery = { data: `tr_solana_${MINT}` };
+    await trending.entryTrendingFromButton(c);
+    assert.strictEqual(c.session.coin && c.session.coin.address, MINT);
+    assert.notStrictEqual(c.session.awaitingField, "trend_ca", "nothing asks for the contract");
+    assert.match(c.replies[0].text, /HOLD/);
+
+    const bad = fakeCtx();
+    bad.callbackQuery = { data: "tr_" };
+    await trending.entryTrendingFromButton(bad);
+    assert.strictEqual(bad.session.awaitingField, "trend_ca", "an unreadable button falls back to the menu's flow");
+  });
+});
+
+test("the button's callback is registered", () => {
+  const fs = require("fs");
+  const src = fs.readFileSync(require.resolve("../src/handlers/registry"), "utf8");
+  assert.match(src, /bot\.action\(\/\^tr_\/, trending\.entryTrendingFromButton\)/);
+});
