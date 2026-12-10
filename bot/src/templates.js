@@ -347,7 +347,7 @@ const DEFAULTS = {
     "✅ **{name} (${symbol})** is already listed on [dexvra.io]({site})!\n\n" +
     "🔗 **View your token**\n" +
     "{url}\n\n" +
-    "📊 **Chain:** {chain}\n\n" +
+    "{chainEmoji} **Chain:** {chain}\n\n" +
     "🔹 A contract can only be listed once — it is already live on the site.\n\n" +
     "📈 **Want more eyes on it?**\n\n" +
     "💡 Tap **🔥 Book Trending** below to push it to the top of the board.\n\n" +
@@ -359,7 +359,7 @@ const DEFAULTS = {
   review_card:
     "📋 **Review your listing**\n\n" +
     "🪙 **Token:** {name} ({symbol})\n" +
-    "📊 **Chain:** {chain}\n" +
+    "{chainEmoji} **Chain:** {chain}\n" +
     "📂 **Contract:**\n`{address}`{bonding}\n\n" +
     "🖼 **Logo:** {logo}\n\n" +
     "💬 **Overview:**\n{overview}\n\n" +
@@ -1460,13 +1460,13 @@ const META = {
   listing_symbol_prompt: { group: "Bot Messages", label: "Prompt: token symbol", ph: [] },
   listing_logo_prompt: { group: "Bot Messages", label: "Prompt: logo", ph: [] },
   trending_ca_prompt: { group: "Bot Messages", label: "Prompt: trending CA", ph: ["site", "listing", "trending", "announce", "xlisting"] },
-  already_listed: { group: "Bot Messages", label: "Listing: token already listed", ph: ["name", "symbol", "chain", "address", "url", "site", "listing", "trending", "announce", "xlisting"] },
+  already_listed: { group: "Bot Messages", label: "Listing: token already listed", ph: ["name", "symbol", "chain", "chainEmoji", "address", "url", "site", "listing", "trending", "announce", "xlisting"] },
   trending_not_found: { group: "Bot Messages", label: "Trending: token not listed", ph: [] },
   // {bonding} carries its OWN leading blank line and is empty for a migrated
   // token, so the card has no gap where the line would be. An admin who has
   // already saved this template simply will not have the placeholder and will
   // not see the notice — ♻️ Reset default picks it up.
-  review_card: { group: "Bot Messages", label: "Listing review card", ph: ["chain", "name", "symbol", "address", "logo", "overview", "website", "twitter", "telegram", "bonding"] },
+  review_card: { group: "Bot Messages", label: "Listing review card", ph: ["chain", "chainEmoji", "name", "symbol", "address", "logo", "overview", "website", "twitter", "telegram", "bonding"] },
   review_identity_warn: { group: "Bot Messages", label: "Listing review card: the market data named another token", ph: ["indexer", "contract"] },
   edit_field_prompt: { group: "Bot Messages", label: "Edit-field prompt", ph: ["field"] },
   invalid_address: { group: "Bot Messages", label: "Error: invalid address", ph: ["chain"] },
@@ -1878,16 +1878,38 @@ function promoteTemplate(val) {
 // the X placeholders ({xlisting}, {twitter}), a raw x.com url, an HTML
 // <a href>, and an admin-pasted text_link entity (`url`).
 const X_TARGET = /^(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter)\.com(?:[/?#]|$)/i;
-const X_VAR = /^\{(?:xlisting|twitter)\}$/;
+const X_VAR = /^\{(?:xlisting|twitter|xUrl)\}$/;
 const CROSS_CHAR = /^[❌✖✕✗✘❎]/u;
-function X_AFTER(after, url) {
+const isXTarget = (t) => X_TARGET.test(String(t || "")) || X_VAR.test(String(t || ""));
+// "logo x aturan logo x bukan silang", round two: the post's "[Announce On X ❌]({xUrl})"
+// carries its cross INSIDE the link's label (or right after the link), so the
+// text AFTER it is "]({xUrl})" and the rule above never saw a link in front.
+// So the link the emoji is IN, and the link that ends right BEFORE it, count too.
+// `before` is the text preceding the emoji; `url` the url of an admin-pasted
+// text_link around, after or before it (an array of them is fine).
+function X_AFTER(after, url, before) {
   const a = String(after || "");
-  if (/^\s*\[?X\b/.test(a)) return true;
-  const md = /^\s*(?:\*\*|__|\*|_)?\[[^\]\n]*\]\(([^)\s]+)\)/.exec(a);
-  const html = /^\s*<a\s+[^>]*href=["']([^"']+)["']/i.exec(a);
-  const raw = /^\s*(\S+)/.exec(a);
-  const target = url || (md && md[1]) || (html && html[1]) || (raw && raw[1]) || "";
-  return X_TARGET.test(target) || X_VAR.test(target);
+  // on the SAME line: a cross ending one line is not about a link opening the next
+  if (/^[ \t]*\[?X\b/.test(a)) return true;
+  const urls = (Array.isArray(url) ? url : [url]).filter(Boolean);
+  if (urls.some(isXTarget)) return true;
+  const md = /^[ \t]*(?:\*\*|__|\*|_)?\[[^\]\n]*\]\(([^)\s]+)\)/.exec(a);
+  const html = /^[ \t]*<a\s+[^>]*href=["']([^"']+)["']/i.exec(a);
+  const raw = /^[ \t]*(\S+)/.exec(a);
+  const target = (md && md[1]) || (html && html[1]) || (raw && raw[1]) || "";
+  if (isXTarget(target)) return true;
+  // inside a link's label: "[Announce On X ❌]({xUrl})"
+  const inLabel = /^[^[\]\n]*\]\(([^)\s]+)\)/.exec(a);
+  if (inLabel && isXTarget(inLabel[1])) return true;
+  const b = String(before || "").slice(-400);
+  // right after a link: "[Announce On X]({xUrl}) ❌", bold or not
+  const mdBefore = /\]\(([^)\s]+)\)(?:\*\*|__|\*|_)?[ \t]*$/.exec(b);
+  if (mdBefore && isXTarget(mdBefore[1])) return true;
+  // HTML: inside an <a> still open, or right after one
+  const htmlIn = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>(?:(?!<\/a>)[^])*$/i.exec(b);
+  if (htmlIn && isXTarget(htmlIn[1])) return true;
+  const htmlBefore = /<a\s+[^>]*href=["']([^"']+)["'][^>]*>(?:(?!<\/a>)[^])*<\/a>[ \t]*$/i.exec(b);
+  return !!(htmlBefore && isXTarget(htmlBefore[1]));
 }
 /**
  * The Dexvra id for a PLAIN emoji in its context — as the main bot means the
@@ -1895,14 +1917,14 @@ function X_AFTER(after, url) {
  * the X logo (X_AFTER). Used by the template promotion and the outgoing
  * transport (helpers/premiumOut.js) alike.
  */
-function idInContext(g, after, url) {
-  if (CROSS_CHAR.test(String(g)) && X_AFTER(after, url)) {
+function idInContext(g, after, url, before) {
+  if (CROSS_CHAR.test(String(g)) && X_AFTER(after, url, before)) {
     const x = dexvra.idOf("x");
     if (x) return x;
   }
   return dexvra.idForChar(g);
 }
-function dexvraForLegacy(id, after, ch, url) {
+function dexvraForLegacy(id, after, ch, url, before) {
   const pe = require("./config/premiumEmoji");
   const k = pe.legacyKey(id);
   if (k) return dexvra.idOf(k);
@@ -1910,9 +1932,9 @@ function dexvraForLegacy(id, after, ch, url) {
   if (to && to.size === 1) return [...to][0];
   const x = dexvra.idOf("x");
   const cross = dexvra.idOf("cross");
-  if (to && to.size === 2 && to.has(x) && to.has(cross)) return X_AFTER(after, url) ? x : cross;
+  if (to && to.size === 2 && to.has(x) && to.has(cross)) return X_AFTER(after, url, before) ? x : cross;
   if (!ch || !pe.isForeign(id)) return null;
-  return idInContext(ch, after, url);
+  return idInContext(ch, after, url, before);
 }
 
 /**
@@ -1930,7 +1952,7 @@ function upgradeLegacy(val) {
     const entities = (val.entities || []).map((e) => {
       if (e.type !== "custom_emoji") return e;
       const end = e.offset + e.length;
-      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(end), text.slice(e.offset, end), premium.linkAfter(val.entities, text, end));
+      const to = dexvraForLegacy(e.custom_emoji_id, text.slice(end), text.slice(e.offset, end), premium.linksNear(val.entities, text, e.offset, end), text.slice(0, e.offset));
       if (!to || to === e.custom_emoji_id) return e;
       changed = true;
       return { ...e, custom_emoji_id: to };
@@ -1940,13 +1962,82 @@ function upgradeLegacy(val) {
   if (typeof val !== "string") return val;
   return val
     .replace(/\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g, (m, ch, id, at, all) => {
-      const to = dexvraForLegacy(id, all.slice(at + m.length), ch);
+      const to = dexvraForLegacy(id, all.slice(at + m.length), ch, null, all.slice(0, at));
       return to ? `[${ch}](emoji/${to})` : m;
     })
     .replace(/<tg-emoji\s+emoji-id="(\d+)"\s*>([^<]*)<\/tg-emoji>/g, (m, id, ch, at, all) => {
-      const to = dexvraForLegacy(id, all.slice(at + m.length), ch);
+      const to = dexvraForLegacy(id, all.slice(at + m.length), ch, null, all.slice(0, at));
       return to ? `<tg-emoji emoji-id="${to}">${ch}</tg-emoji>` : m;
     });
+}
+
+/**
+ * "chainnya kalo solana harus ada logo chain solananya" — the emoji that LEADS a
+ * "Chain: {chain}" or "Network: {chain}" line is the network's own mark, whatever
+ * the template carries there. The review card shipped a fixed 📊, and an
+ * operator's saved copy a parasol from another pack (Dexvra's airdrop once
+ * replaced) — beside the word Solana, neither said which network. So when the
+ * render has a {chainEmoji} to give, that position becomes {chainEmoji}: in the
+ * shipped default, in a saved markup string, and in an admin-pasted
+ * {text, entities} value alike (a saved template wins for ever, so a default
+ * alone could never deliver it). Only a line that carries {chain} itself — the
+ * pay card's "Network: {network}" is a different fact and is left alone. A line
+ * already leading with {chainEmoji} is left as it is. Not a legacy HTML template.
+ */
+const CHAIN_LINE = /^[ \t]*(?:\*\*|__|\*|_)?[ \t]*(?:Chain|Network)\b[^\n]*\{chain\}/;
+const LEAD_EMOJI = /^\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|[\u{1F3FB}-\u{1F3FF}])*\uFE0F?/u;
+const LEAD_FRAG = /^\[[^[\]()`*\n]+\]\(emoji\/\d+\)/;
+function leadChainEmoji(val) {
+  if (val && typeof val === "object" && val.text != null) {
+    let text = String(val.text);
+    let ents = (val.entities || []).map((e) => ({ ...e }));
+    const lines = [];
+    for (let i = 0, start = 0; i <= text.length; i++) {
+      if (i === text.length || text[i] === "\n") {
+        lines.push([start, i]);
+        start = i + 1;
+      }
+    }
+    let changed = false;
+    for (const [ls, le] of lines.reverse()) {
+      let p = ls;
+      while (p < le && (text[p] === " " || text[p] === "\t")) p++;
+      if (text.startsWith("{chainEmoji}", p)) continue;
+      const ce = ents.find((e) => e.type === "custom_emoji" && e.offset === p);
+      const m = ce ? null : LEAD_EMOJI.exec(text.slice(p, le));
+      const len = ce ? ce.length : m ? m[0].length : 0;
+      if (!len || !CHAIN_LINE.test(text.slice(p + len, le))) continue;
+      const rep = "{chainEmoji}";
+      const end = p + len;
+      const delta = rep.length - len;
+      text = text.slice(0, p) + rep + text.slice(end);
+      ents = ents
+        .filter((e) => !(e.offset >= p && e.offset + e.length <= end))
+        .map((e) => {
+          const eEnd = e.offset + e.length;
+          if (e.offset >= end) return { ...e, offset: e.offset + delta };
+          if (e.offset <= p && eEnd >= end) return { ...e, length: e.length + delta };
+          if (e.offset < p && eEnd > p) return { ...e, length: p - e.offset };
+          return e;
+        })
+        .filter((e) => e.length > 0);
+      changed = true;
+    }
+    return changed ? { ...val, text, entities: ents } : val;
+  }
+  if (typeof val !== "string") return val;
+  if (!premium.hasPremiumMarkup(val) && premium.looksLikeHtml(val)) return val;
+  return val
+    .split("\n")
+    .map((line) => {
+      const ws = /^[ \t]*/.exec(line)[0];
+      const rest = line.slice(ws.length);
+      if (rest.startsWith("{chainEmoji}")) return line;
+      const m = LEAD_FRAG.exec(rest) || LEAD_EMOJI.exec(rest);
+      if (!m || !CHAIN_LINE.test(rest.slice(m[0].length))) return line;
+      return ws + "{chainEmoji}" + rest.slice(m[0].length);
+    })
+    .join("\n");
 }
 
 function renderValue(rawVal0, varsIn, opts) {
@@ -1954,7 +2045,7 @@ function renderValue(rawVal0, varsIn, opts) {
   // {xlisting} & friends resolve in every template. Applied BEFORE dropEmptyLines
   // so a line carrying only {xlisting} counts as filled and survives.
   const vars = { ...baseVars(), ...(varsIn || {}) };
-  const rawVal = promoteTemplate(rawVal0);
+  const rawVal = promoteTemplate(vars.chainEmoji ? leadChainEmoji(rawVal0) : rawVal0);
   // OPT-IN only. A blanket "drop lines whose placeholders are empty" also eats
   // a channel-post header like "🔥 **New Trending on Dexvra** {logoEmoji}" when
   // the token has no emoji — real copy, one empty placeholder. Channel posts do
@@ -2505,6 +2596,7 @@ const groups = () => {
 };
 
 module.exports = {
+  leadChainEmoji,
   dexvraFor: dexvraForLegacy,
   idInContext,
   asMarkupText,

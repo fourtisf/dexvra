@@ -507,6 +507,8 @@ async function showReview(ctx) {
   const v = (x) => (x ? premium.sanitizeVar(x) : "not set");
   const text = tpl.render("review_card", {
     chain: chainOf(f.chain).label,
+    // the network's own mark, the one the channel post leads its Network line with
+    chainEmoji: require("../channels/format").chainEmoji(f.chain),
     name: v(f.name),
     symbol: f.sym ? "$" + premium.sanitizeVar(f.sym) : "not set",
     address: premium.sanitizeVar(f.address),

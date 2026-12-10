@@ -19425,6 +19425,86 @@ cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js   # 16 tests, 
 **Config a fix depends on:** nothing. Deploy and restart. ⚠️ `shared/` and
 `bot/` changed, so `npm run deploy` restarts all three bot processes.
 
+###### "chainnya kalo solana harus ada logo chain solananya" and "Announce On X" — the next two screenshots
+
+After that deploy, two more screenshots: the listing review card and an Xpress
+post.
+
+**1. The review card's "Chain: Solana" line led with a parachute.** The shipped
+card had a fixed 📊. The operator's saved copy had another pack's icon there,
+which became Dexvra's airdrop 🪂. Neither one names the network.
+
+- **`templates.leadChainEmoji` puts the network's own mark at the start of the
+  line.** When a render has a `{chainEmoji}` to give, the emoji that starts a
+  "Chain: {chain}" or "Network: {chain}" line becomes `{chainEmoji}`.
+- It works on every shape a template is stored in:
+  - the shipped default;
+  - a saved markup string, where the icon is a plain emoji or a
+    `[x](emoji/<id>)` fragment;
+  - an admin-pasted `{text, entities}` value. Here the custom emoji is replaced
+    whatever its character (the post's "≡" is not an emoji at all), and the
+    entities after it move with the text.
+- A saved template wins for ever, so changing the default alone could never fix
+  it.
+- **Only a line that carries `{chain}` itself.** The pay card's
+  "Network: {network}" is a different fact and is left alone. A line that
+  already starts with `{chainEmoji}` is left as it is. A legacy HTML template is
+  not touched.
+- **Which renders pass the chain's mark:**
+  - the review card and the already-listed reply now pass
+    `chainEmoji: format.chainEmoji(chain)`, and their defaults lead with
+    `{chainEmoji}`;
+  - every channel post already passed it, so an operator's saved post with
+    another pack's icon before "Network:" now shows the chain's mark too.
+
+**2. "Announce On X" ended with Dexvra's red cross.** The post's cross is
+INSIDE the X link's label: `[Announce On X ❌]({xUrl})`, or right after the
+link. The rule from the round above only looked at the text after the emoji.
+Here that text is `]({xUrl})`, and no link stands in front of the emoji.
+`{xUrl}` was not counted as an X placeholder either.
+
+- **The link the emoji sits IN, and the link that ends right BEFORE it, count
+  now:**
+  - markup: `[label ❌](x-link)`, and `[label](x-link) ❌`, bold or not;
+  - HTML: an `<a href>` still open, or one just closed;
+  - entities: a `text_link` that covers the emoji, or ends just before it.
+    `premium.linksNear` returns all of them, with the link right after.
+  - Every walker passes the text BEFORE the emoji, the way it already passed the
+    text after it: the template promotion, `upgradeLegacy`'s three shapes, the
+    HTML walker in `shared/emoji/premiumize.js` (shared with the trade bot,
+    whose lookup ignores it) and the transport.
+- **`{xUrl}` is an X placeholder now**, beside `{xlisting}` and `{twitter}`.
+- ⚠️ **A link only counts on the SAME line.** The first cut let the link after
+  the emoji start on the next line, which was already true of `linkAfter` and
+  the markup rule. Then "Payment failed ❌" followed by a line opening with
+  "[Follow us](x.com)" would turn the red cross into the X logo. A mutation run
+  showed that this hid a fixture: the "inside the link" case passed because the
+  next line's X link answered for it. Both directions are now limited to spaces
+  and tabs.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js   # 20 tests, no network
+```
+
+Twenty-three guarantees are MUTATION-TESTED rather than argued, and each mutant
+fails between one and three tests:
+- **the X rule:** inside the label ignored, the markdown or HTML link before
+  ignored, `{xUrl}` dropped, the entity links ignored, a covering link ignored;
+- **lines:** the link before, the link after, or the markup rule crossing a
+  newline;
+- **the walkers:** `promoteEntities` or `upgradeLegacy` back to the link after
+  only, the markup walk, the HTML walk, the transport or the legacy markup
+  without the text before;
+- **the chain line:** never applied, applied to every line, applied without
+  `{chain}`, a saved fragment kept, entity offsets not shifted, a non-emoji
+  custom emoji not seen, the review card or the listed reply without the mark.
+
+One survives, and that is intended: putting the review card's default back to 📊
+changes nothing, because the rule replaces it at render.
+
+**Config a fix depends on:** nothing. Deploy and restart. ⚠️ `shared/` and
+`bot/` changed, so `npm run deploy` restarts all three bot processes.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

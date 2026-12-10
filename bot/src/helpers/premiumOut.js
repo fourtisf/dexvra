@@ -67,7 +67,7 @@ const groups = new Set();
  *  ✖ and 🔢 are null there (MAIN_BOT): this code means "close" and "a number". */
 // as the main bot means the character, in its context: a cross in front of an X
 // link is the X logo (templates.js idInContext — one owner for templates and code)
-const idFor = (g, after, url) => require("../templates").idInContext(g, after, url);
+const idFor = (g, after, url, before) => require("../templates").idInContext(g, after, url, before);
 
 /** Remember a chat an update came from, when it is a group (a channel never is). */
 function noteChat(chat) {

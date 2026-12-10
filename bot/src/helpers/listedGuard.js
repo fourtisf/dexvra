@@ -92,6 +92,7 @@ function listedVars(row) {
     name: row.name || row.sym || "Your token",
     symbol: String(row.sym || "").replace(/^\$+/, ""),
     chain: (ch && ch.label) || row.chain || "",
+    chainEmoji: require("../channels/format").chainEmoji(row.chain),
     address: row.address,
     url: tokenUrl(row),
     site: SITE_URL,

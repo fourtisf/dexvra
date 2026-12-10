@@ -18,9 +18,10 @@ const SKIP_TAGS = new Set(["code", "pre", "a", "tg-emoji"]);
 const seg = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
 
 /**
- * Pure: `idFor(grapheme, after)` returns an id or null — `after` is the HTML that
- * follows the emoji (an emoji in front of a link means that link's platform; a
- * lookup that does not care ignores it). Unchanged input comes back as the same string.
+ * Pure: `idFor(grapheme, after, null, before)` returns an id or null — `after` is
+ * the HTML that follows the emoji and `before` the HTML just ahead of it (an emoji
+ * in front of or right after a link means that link's platform; a lookup that
+ * does not care ignores them). Unchanged input comes back as the same string.
  */
 function premiumize(html, idFor, max = MAX_PER_MESSAGE) {
   if (typeof html !== "string" || !html || !seg || typeof idFor !== "function") return html;
@@ -45,7 +46,7 @@ function premiumize(html, idFor, max = MAX_PER_MESSAGE) {
     let off = 0;
     for (const { segment } of seg.segment(p)) {
       off += segment.length;
-      const id = used < max ? idFor(segment, p.slice(off) + parts.slice(i + 1).join("")) : null;
+      const id = used < max ? idFor(segment, p.slice(off) + parts.slice(i + 1).join(""), null, parts.slice(Math.max(0, i - 8), i).join("") + out) : null;
       if (id) { out += `<tg-emoji emoji-id="${id}">${segment}</tg-emoji>`; used++; changed = true; }
       else out += segment;
     }

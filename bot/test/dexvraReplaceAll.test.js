@@ -248,3 +248,110 @@ test("a cross in front of an X link is the X logo, whatever the link's label say
   const g = po.prepare("sendMessage", { chat_id: 42, text: "🌐 [Dexvra on X](https://x.com/dexvra)" }).body;
   assert.deepEqual(g.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id), [idOf("globe")]);
 });
+
+// "itu kan logo x harusnya emoji logo x bukan emoji silang": the post's
+// "[Announce On X ❌]({xUrl})" carries its cross INSIDE the X link's label (or
+// right after the link), where "what follows the emoji" is "]({xUrl})" and no
+// link stands in front of it. The link it is IN and the link it FOLLOWS count.
+test("a cross inside an X link's label, or right after an X link, is the X logo — every stored shape", async (t) => {
+  t.after(() => tpl.resetTemplate("welcome"));
+  const X = idOf("x"), CROSS = idOf("cross");
+  const ceIds = (v) => (typeof v === "string"
+    ? [...v.matchAll(/\[(?:❌|✖)\]\(emoji\/(\d+)\)/g)].map((m) => m[1])
+    : v.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id));
+  // another pack's ❌ in a saved markup copy: inside the label, after the link (bold too), and an error
+  const saved = `[Announce On X [❌](emoji/${FOREIGN})]({xUrl})\n` +
+    `[Announce On X]({xUrl}) [❌](emoji/${FOREIGN})\n` +
+    `**[Dexvra](https://x.com/dexvra)** [❌](emoji/${FOREIGN})\n` +
+    `[Website]({site}) [❌](emoji/${FOREIGN})\n` +
+    `[❌](emoji/${FOREIGN}) Payment not detected.`;
+  assert.deepEqual(ceIds(tpl.upgradeLegacy(saved)), [X, X, X, CROSS, CROSS],
+    "inside or after an X link (the {xUrl} placeholder, a bold x.com link) → X logo; after the website or an error → red cross");
+  // a PLAIN ❌ in the same places, through the template's own render path
+  await tpl.setTemplate("welcome", "[Announce On X ❌]({xUrl})\n[Announce On X]({xUrl}) ❌\n[Website]({site}) ❌");
+  assert.deepEqual(ceIds(tpl.render("welcome", { xUrl: "https://x.com/i/status/1" })), [X, X, CROSS]);
+  // an admin-pasted {text, entities} copy: the link is a text_link around, or before, the emoji
+  const text = "Announce On X ❌\nAnnounce On X ❌\nWebsite ❌";
+  const ents = [
+    { type: "text_link", offset: 0, length: 15, url: "https://x.com/i/status/1" }, // covers the first ❌
+    { type: "custom_emoji", offset: 14, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 16, length: 13, url: "https://x.com/dexvra" }, // ends before the second ❌
+    { type: "custom_emoji", offset: 30, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 32, length: 7, url: "https://dexvra.io" },
+    { type: "custom_emoji", offset: 40, length: 1, custom_emoji_id: FOREIGN },
+  ];
+  assert.deepEqual(ceIds(tpl.upgradeLegacy({ text, entities: ents })), [X, X, CROSS]);
+  await tpl.setTemplate("welcome", { text, entities: ents.filter((x) => x.type === "text_link") });
+  assert.deepEqual(ceIds(tpl.render("welcome")), [X, X, CROSS], "plain crosses in the entity shape");
+  // the outgoing transport: right after an X link in HTML, and in plain text with a text_link
+  const html = po.prepare("sendMessage", { chat_id: 42, parse_mode: "HTML", text: `<a href="https://x.com/dexvra">Dexvra</a> ❌\n<a href="https://dexvra.io">Site</a> ❌` }).body.text;
+  assert.deepEqual([...html.matchAll(/emoji-id="(\d+)"/g)].map((m) => m[1]), [X, CROSS]);
+  // a link on the next line or the line before never reaches across the newline
+  assert.deepEqual(ceIds(tpl.upgradeLegacy(`[Dexvra](https://x.com/dexvra)\n[❌](emoji/${FOREIGN}) failed`)), [CROSS]);
+  assert.deepEqual(ceIds(tpl.upgradeLegacy(`Payment failed [❌](emoji/${FOREIGN})\n[Follow us](https://x.com/dexvra)`)), [CROSS]);
+  // the entity shape: the link it sits INSIDE, with a non-X link opening the next line
+  const inside = { text: "Announce On X ❌\nWebsite", entities: [
+    { type: "text_link", offset: 0, length: 15, url: "https://x.com/i/status/1" },
+    { type: "custom_emoji", offset: 14, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 16, length: 7, url: "https://dexvra.io" },
+  ] };
+  assert.deepEqual(ceIds(tpl.upgradeLegacy(inside)), [X], "covered by an X link → X logo");
+  const failedThenX = { text: "Failed ❌\nFollow us", entities: [
+    { type: "custom_emoji", offset: 7, length: 1, custom_emoji_id: FOREIGN },
+    { type: "text_link", offset: 9, length: 9, url: "https://x.com/dexvra" },
+  ] };
+  assert.deepEqual(ceIds(tpl.upgradeLegacy(failedThenX)), [CROSS], "an X link opening the next line is not this cross's link");
+});
+
+// "chainnya kalo solana harus ada logo chain solananya": the emoji leading a
+// "Chain: {chain}" / "Network: {chain}" line is the network's own mark.
+test("the emoji leading a Chain or Network line is the token's chain logo — the default, a saved copy and the entity shape", async (t) => {
+  t.after(() => { tpl.resetTemplate("review_card"); tpl.resetTemplate("welcome"); });
+  const sol = idOf("chain-solana"), bsc = idOf("chain-bsc");
+  const ceIds = (v) => (typeof v === "string"
+    ? [...v.matchAll(/\]\(emoji\/(\d+)\)/g)].map((m) => m[1])
+    : v.entities.filter((x) => x.type === "custom_emoji").map((x) => x.custom_emoji_id));
+  const lineIds = (v, word) => {
+    const text = typeof v === "string" ? v : v.text;
+    const at = text.indexOf(word);
+    const ls = text.lastIndexOf("\n", at) + 1;
+    return v.entities.filter((x) => x.type === "custom_emoji" && x.offset >= ls && x.offset < at).map((x) => x.custom_emoji_id);
+  };
+  // the shipped review card leads its Chain line with the chain's mark
+  const r = tpl.render("review_card", { chain: "Solana", chainEmoji: fmt.chainEmoji("solana") });
+  assert.deepEqual(lineIds(r, "Chain:"), [sol], "Solana's own logo, not 📊");
+  assert.deepEqual(lineIds(tpl.render("review_card", { chain: "BNB Chain", chainEmoji: fmt.chainEmoji("bsc") }), "Chain:"), [bsc]);
+  // an operator's saved copy with another pack's emoji there (the reported parasol), and a plain one
+  await tpl.setTemplate("review_card", `[🪂](emoji/${FOREIGN}) Chain: {chain}\n📊 **Network:** {chain}\n🔗 Network: {network}`);
+  const saved = tpl.render("review_card", { chain: "Solana", network: "Solana", chainEmoji: fmt.chainEmoji("solana") });
+  assert.deepEqual(lineIds(saved, "Chain:"), [sol]);
+  assert.deepEqual(lineIds(saved, "Network:"), [sol], "a plain 📊 before a bold Network label too");
+  const third = saved.text.split("\n")[2];
+  assert.match(third, /^🔗 Network: Solana$/, "a line without {chain} (the pay card's {network}) is left alone");
+  // the entity shape: a custom emoji leading the line, with a bold label after it
+  await tpl.setTemplate("review_card", { text: "🪂 Chain: {chain}\nDone", entities: [
+    { type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN },
+    { type: "bold", offset: 3, length: 6 },
+  ] });
+  const e = tpl.render("review_card", { chain: "Solana", chainEmoji: fmt.chainEmoji("solana") });
+  assert.deepEqual(ceIds(e), [sol]);
+  const bold = e.entities.find((x) => x.type === "bold");
+  assert.equal(e.text.slice(bold.offset, bold.offset + bold.length), "Chain:", "the bold label stays on its word after the swap");
+  // another pack's icon over a character that is not an emoji at all (the post's "≡ Network:")
+  await tpl.setTemplate("review_card", { text: "≡ Network: {chain}", entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: FOREIGN }] });
+  const net = tpl.render("review_card", { chain: "Solana", chainEmoji: fmt.chainEmoji("solana") });
+  assert.deepEqual(ceIds(net), [sol], "the custom emoji leading the line is replaced whatever its character");
+  assert.match(net.text, /^🟣 Network: Solana$/);
+  // no chainEmoji to give → the template exactly as it was
+  assert.equal(tpl.leadChainEmoji("📊 **Chain:** {chain}"), "{chainEmoji} **Chain:** {chain}");
+  await tpl.setTemplate("welcome", "📊 Chain: {chain}");
+  assert.notDeepEqual(ceIds(tpl.render("welcome", { chain: "Solana" })), [sol], "a render with no chainEmoji is not touched");
+});
+
+test("the review card and the already-listed reply hand the chain's logo to the template", () => {
+  const listing = fs.readFileSync(path.join(__dirname, "..", "src", "handlers", "listing.js"), "utf8");
+  const review = listing.slice(listing.indexOf('tpl.render("review_card"'), listing.indexOf('tpl.render("review_card"') + 400);
+  assert.match(review, /chainEmoji:\s*require\("\.\.\/channels\/format"\)\.chainEmoji\(f\.chain\)/);
+  const src = fs.readFileSync(path.join(__dirname, "..", "src", "helpers", "listedGuard.js"), "utf8");
+  assert.match(src, /chainEmoji:\s*require\("\.\.\/channels\/format"\)\.chainEmoji\(row\.chain\)/);
+});

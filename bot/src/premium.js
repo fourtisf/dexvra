@@ -371,10 +371,11 @@ const PICTO = /\p{Extended_Pictographic}/u;
 const SEGMENTER = new Intl.Segmenter("en", { granularity: "grapheme" });
 const FRAG_RE = /\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g;
 const NO_FRAG_CHAR = /[[\]()`*\n]/;
-// idFor(grapheme, after, linkUrl): `after` is the text following the emoji and
-// `linkUrl` the url of a text_link entity that starts right after it — an emoji
-// in front of a link means that link's platform (❌ before an X link is the X
-// logo, not a red cross; templates.js idInContext).
+// idFor(grapheme, after, linkUrls, before): `after` is the text following the
+// emoji, `before` the text preceding it, and `linkUrls` the urls of the
+// text_link entities around, after or before it (linksNear) — an emoji in front
+// of, inside or right after a link means that link's platform (❌ by an X link is
+// the X logo, not a red cross; templates.js idInContext).
 function promoteEmoji(val, idFor, max = 50) {
   if (typeof idFor !== "function") return val;
   if (val && typeof val === "object" && val.text != null) return promoteEntities(val, idFor, max);
@@ -386,7 +387,7 @@ function promoteEmoji(val, idFor, max = 50) {
     let off = base;
     for (const { segment: g } of SEGMENTER.segment(chunk)) {
       off += g.length;
-      const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g, s.slice(off), null) : null;
+      const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g, s.slice(off), null, s.slice(0, off - g.length)) : null;
       if (id) {
         r += `[${g}](emoji/${id})`;
         count++;
@@ -403,12 +404,31 @@ function promoteEmoji(val, idFor, max = 50) {
   }
   return out + wrap(s.slice(last), last);
 }
-/** The url of the text_link that begins right after `end` (whitespace between allowed), or null. */
+/**
+ * Every text_link url that gives an emoji at [start, end) its meaning: the link
+ * it sits INSIDE, the one that begins right after it, and the one that ends
+ * right before it on the same line ("[Announce On X](…) ❌"). An empty array
+ * when there is none.
+ */
+function linksNear(entities, text, start, end) {
+  const out = [];
+  const t = String(text);
+  for (const e of entities || []) {
+    if (e.type !== "text_link") continue;
+    const eEnd = e.offset + e.length;
+    if (e.offset <= start && eEnd >= end) out.push(String(e.url || ""));
+    else if (eEnd <= start && /^[ \t]*$/.test(t.slice(eEnd, start))) out.push(String(e.url || ""));
+  }
+  const after = linkAfter(entities, text, end);
+  if (after) out.push(after);
+  return out;
+}
+/** The url of the text_link that begins right after `end` on the same line (spaces between allowed), or null. */
 function linkAfter(entities, text, end) {
   let best = null;
   for (const e of entities || []) {
     if (e.type !== "text_link" || e.offset < end) continue;
-    if (/\S/.test(String(text).slice(end, e.offset))) continue;
+    if (!/^[ \t]*$/.test(String(text).slice(end, e.offset))) continue;
     if (!best || e.offset < best.offset) best = e;
   }
   return best ? String(best.url || "") : null;
@@ -430,7 +450,7 @@ function promoteEntities(val, idFor, max) {
       return (e.offset > at && e.offset < end) || (eEnd > at && eEnd < end);
     });
     if (blocked) continue;
-    const id = idFor(g, text.slice(end), linkAfter(ents, text, end));
+    const id = idFor(g, text.slice(end), linksNear(ents, text, at, end), text.slice(0, at));
     if (!id) continue;
     add.push({ type: "custom_emoji", offset: at, length: g.length, custom_emoji_id: String(id) });
     count++;
@@ -443,6 +463,7 @@ function promoteEntities(val, idFor, max) {
 module.exports = {
   promoteEmoji,
   linkAfter,
+  linksNear,
   ensureCode,
   appendBlock,
   parse,
