@@ -173,17 +173,19 @@ test("driven through Telegraf: a reply in a DM and a group is decorated, a chann
   assert.equal(texts[2][1], "✅ Saved", "a channel post is not");
 });
 
-test("a template render and a buyer's broadcast are marked; code-written strings are not", () => {
+test("a template render is marked plain, a paid Mass DM is composed content, a code string is neither", () => {
   const { payloadArgs } = require("../src/helpers/message");
   assert.equal(payloadArgs({ text: "🔥 {name}", entities: [] }).extra[po.MARK], true, "a template render");
   assert.equal(payloadArgs({ html: "🔥 <b>x</b>" }).extra[po.MARK], true, "a legacy HTML template");
   assert.ok(!(po.MARK in payloadArgs("✅ Saved").extra), "a code string is decorated");
   const sender = require("../src/massdm/sender");
-  assert.equal(sender._jobExtra({ text: "🔥 buy", entities: [] }, false)[po.MARK], true, "a paid Mass DM is content");
-  assert.equal(sender._jobExtra({ text: "🔥 buy", entities: [] }, true)[po.MARK], true);
+  // "mas emoji dm juga premium dongg": a paid Mass DM goes out with Dexvra's emoji
+  assert.equal(sender._jobExtra({ text: "🔥 buy", entities: [] }, false)[po.CONTENT], true, "a paid Mass DM is composed content");
+  assert.equal(sender._jobExtra({ text: "🔥 buy", entities: [] }, true)[po.CONTENT], true);
+  assert.ok(!(po.MARK in sender._jobExtra({ text: "🔥 buy", entities: [] }, false)), "…never kept plain");
 });
 
-test("the admin broadcast is the operator's content (Dexvra emoji); the Mass DM preview is the buyer's (kept)", () => {
+test("the admin broadcast, the paid Mass DM and its preview are all composed content (Dexvra emoji)", () => {
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
   const bc = strip(fs.readFileSync(path.join(__dirname, "../src/broadcast/sender.js"), "utf8"));
   assert.match(bc, /const jobExtra = \(job, forCaption\) => dexvraContent\(jobExtraRaw\(job, forCaption\)\)/);
@@ -191,7 +193,8 @@ test("the admin broadcast is the operator's content (Dexvra emoji); the Mass DM 
   assert.ok(!/keepPlain/.test(bc));
   const md = strip(fs.readFileSync(path.join(__dirname, "../src/handlers/massdm.js"), "utf8"));
   const prev = md.slice(md.indexOf("async function showPreview"), md.indexOf("async function showPreview") + 1500);
-  assert.equal((prev.match(/keepPlain\(/g) || []).length, 2, "both the text and the media preview");
+  assert.equal((prev.match(/dexvraContent\(/g) || []).length, 2, "both the text and the media preview show what is sent");
+  assert.ok(!/keepPlain/.test(prev));
 });
 
 test("both bots decorate FIRST: before any middleware can reply, on bot.telegram and per update", () => {

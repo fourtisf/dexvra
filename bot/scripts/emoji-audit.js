@@ -133,7 +133,7 @@ function main() {
   }
   console.log(`  ${G}✓${X} ${boardOk} of ${slots.length} saved board emoji show as Dexvra's${slots.length ? "" : " (nothing saved: the board uses Dexvra's own)"}`);
 
-  console.log(`\n${D}Left as written on purpose: a buyer's paid Mass DM, a token's own logo emoji, button labels (Telegram draws none there), channel posts sent without the GramJS premium account.${X}\n`);
+  console.log(`\n${D}Left as written on purpose: a token's own logo emoji, button labels (Telegram draws none there), channel posts sent without the GramJS premium account.${X}\n`);
 }
 
 if (require.main === module) main();

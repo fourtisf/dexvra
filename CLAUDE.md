@@ -19014,10 +19014,10 @@ address is not valid`, every @dexvraadminbot screen) stayed plain.
   - **a payload with entities, or Markdown.** That is a template or a project's
     own text;
   - **a payload marked `dexvraPlainEmoji`**: every `payloadArgs` template render
-    (its `{vars}` are never rewritten — the standing rule) and CONTENT (the paid
-    Mass DM's `jobExtra`, the Mass DM preview, which must
-    show exactly what goes out). The marker is always stripped before the
-    request;
+    (its `{vars}` are never rewritten — the standing rule). The marker is always
+    stripped before the request. (Composed content — the admin broadcast, the
+    paid Mass DM and its preview — was marked plain here at first; it is
+    `dexvraContent` now, see the two sections below.)
   - **button labels**, which carry no custom emoji.
 - ⚠️ **A refusal never costs the message.** A 400 naming emoji or entities is
   answered by sending the caller's payload as given. Only one naming EMOJI
@@ -19105,7 +19105,8 @@ Dexvra has a twin for, goes out as the Dexvra emoji.**
     upgrades its foreign emoji and promotes its plain ones around the entities
     it already has.
 - **Still left exactly as written:**
-  - a buyer's paid Mass DM and its preview (their words);
+  - ~~a buyer's paid Mass DM and its preview (their words)~~ — superseded by
+    "mas emoji dm juga premium" below;
   - a token's logo emoji;
   - button labels;
   - template `{vars}`.
@@ -19158,6 +19159,40 @@ Five older tests changed RULE, not spelling, and say so:
 of a broadcast still shows the emoji as typed; the sends carry Dexvra's.
 ⚠️ `shared/`, `bot/` and `scripts/` changed, so `npm run deploy` restarts all
 three bot processes.
+
+##### "mas emoji dm juga premium dongg" — the paid Mass DM too
+
+The section above left a buyer's paid Mass DM exactly as written, on the
+standing rule that a buyer's text is never rewritten. The operator asked for it
+to carry Dexvra's premium emoji as well, and that is now the rule.
+
+- **`massdm/sender.js` `jobExtra` is `dexvraContent`**, the admin broadcast's
+  marker. Another pack's premium emoji in the message takes Dexvra's of its
+  character, and plain emoji are promoted around the entities the message
+  already carries. The transport does it at send, in the recipient's private
+  chat.
+- **The preview is the same rule** (`handlers/massdm.js` `showPreview`, text and
+  media). The buyer sees exactly what will be broadcast.
+- **What it never touches:** the text itself, the buyer's formatting (bold,
+  links), a token's own logo emoji, and a paid listing-broadcast card (already
+  promoted at render).
+- **A refusal still never costs the broadcast.** The transport re-sends the
+  caller's payload. If that is refused too, the sender's own job-wide strip
+  (`stripCustomEmoji`) runs exactly as before.
+- ⚠️ **The premium verdict counts only the emoji the JOB carried**
+  (`notePremium`). A job whose emoji were all added at send gets no PLAIN
+  warning if the bot's owner lacks Premium. That is the same state every other
+  DM of this bot is in, and @BotFather ownership is the fix for all of them.
+
+Four guarantees are MUTATION-TESTED, and each fails a test: the sender back to
+plain, the sender unmarked, and either half of the preview back to plain.
+
+```bash
+cd bot && node scripts/run-tests.js test/dexvraReplaceAll.test.js test/premiumOut.test.js test/massdmPremium.test.js
+```
+
+**Config a fix depends on:** nothing new. `bot/` only, so the deploy is the
+ecosystem restart.
 
 ## Conventions
 

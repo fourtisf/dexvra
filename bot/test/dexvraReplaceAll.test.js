@@ -120,12 +120,23 @@ test("the admin broadcast (operator content): another pack's emoji and plain emo
   assert.equal(html.body.text, `<tg-emoji emoji-id="${idOf("fire")}">🔥</tg-emoji> <b>hi</b>`);
 });
 
-test("a buyer's paid Mass DM is NOT the operator's: its emoji go out exactly as written", () => {
+test("a paid Mass DM goes out with Dexvra's premium emoji too — its text, formatting and a token's logo emoji untouched", () => {
   const sender = require("../src/massdm/sender");
-  const job = { text: "🔥 buy", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN }] };
-  const { body, decorated } = po.prepare("sendMessage", { chat_id: 42, text: job.text, ...sender._jobExtra(job, false) });
-  assert.equal(decorated, false);
-  assert.equal(body.entities[0].custom_emoji_id, FOREIGN);
+  const text = "🔥 buy $PEPE 🔥 now 🚀";
+  const job = { text, entities: [
+    { type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN },
+    { type: "custom_emoji", offset: text.indexOf("🔥 now"), length: 2, custom_emoji_id: TOKEN_EMOJI_ID },
+    { type: "bold", offset: 3, length: 3 },
+  ] };
+  const { body, decorated } = po.prepare("sendMessage", { chat_id: 42, text, ...sender._jobExtra(job, false) });
+  assert.ok(decorated);
+  assert.equal(body.text, text);
+  const ce = body.entities.filter((e) => e.type === "custom_emoji").map((e) => e.custom_emoji_id);
+  assert.deepEqual(ce, [idOf("fire"), TOKEN_EMOJI_ID, idOf("rocket")], "another pack's 🔥 → Dexvra's, the token's own emoji kept, the plain 🚀 promoted");
+  assert.ok(body.entities.some((e) => e.type === "bold"), "the buyer's formatting is kept");
+  // a media caption, and a plain text with no entities at all
+  const cap = po.prepare("sendPhoto", { chat_id: 42, photo: "f", ...sender._jobExtra({ text: "🚀 moon", entities: [] }, true) });
+  assert.equal(cap.body.caption_entities[0].custom_emoji_id, idOf("rocket"));
 });
 
 test("emoji:audit names what is replaced, what has no Dexvra twin, and leaves a token's logo emoji alone", () => {

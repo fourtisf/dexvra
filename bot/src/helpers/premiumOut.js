@@ -24,9 +24,8 @@
 //   • a payload that already carries entities, or Markdown — a template or a
 //     project's own text, which keep the emoji they were given;
 //   • a payload marked `dexvraPlainEmoji` — a template render (payloadArgs,
-//     already promoted at render), or CONTENT somebody else wrote (a paid Mass
-//     DM and its preview). The standing rule is that a buyer's text is never
-//     rewritten. The marker is always stripped before the request goes out;
+//     already promoted at render; its {vars} are never rewritten). The marker
+//     is always stripped before the request goes out;
 //   • button labels: Telegram draws no custom emoji on a button;
 //   • ✖ and 🔢, which this code means as "close" and "a number" while the pack
 //     draws the X logo and the number 11 (MAIN_BOT in scripts/emoji/emoji.js,
@@ -37,8 +36,8 @@
 // EMOJI pauses the decoration for an hour, with one warning. Anything else is
 // thrown exactly as before.
 //
-// A payload marked `dexvraContent` is the OPERATOR's own composition (the
-// admin broadcast): its entities are not left alone — another pack's premium
+// A payload marked `dexvraContent` is a composed message — the admin broadcast
+// and the paid Mass DM, with its preview: its entities are not left alone — another pack's premium
 // emoji in it takes Dexvra's of the same character (templates.upgradeLegacy),
 // and its plain emoji are promoted around the entities it already has.
 // ("semua emoji non premium atau premium lama d ganti dengan emoji dexvra")

@@ -19,10 +19,13 @@ function retryAfter(e) {
   return null;
 }
 
-// ⚠️ CONTENT, not copy: a paid broadcast goes out with the emoji the buyer (or
-// the listing card) gave it — the transport decorator is told to keep out.
-const { keepPlain } = require("../helpers/premiumOut");
-const jobExtra = (job, forCaption) => keepPlain(jobExtraRaw(job, forCaption));
+// Every emoji in a paid Mass DM goes out as Dexvra's premium emoji ("mas emoji
+// dm juga premium dongg", the operator's call): another pack's premium emoji
+// by its character, plain emoji promoted around the entities the message
+// already carries (premiumOut.js `dexvraContent`, applied at send). The text
+// itself, the buyer's formatting and a token's own logo emoji are untouched.
+const { dexvraContent } = require("../helpers/premiumOut");
+const jobExtra = (job, forCaption) => dexvraContent(jobExtraRaw(job, forCaption));
 
 function jobExtraRaw(job, forCaption) {
   const ents = job.entities || [];
