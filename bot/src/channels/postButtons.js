@@ -1,26 +1,33 @@
 // The buttons under a channel post about one token:
 //
-//   [ 🔥 Trending          ]   → our bot, straight into booking a trending slot
-//   [ 🌐 Website ] [ 🚀 List your token ]   for THIS token; the token's page on
-//                                           dexvra.io; the bot's ordinary /start
+//   [ 🔥 Trending            ]   → our bot, straight into booking a trending
+//   [ 👀 View Token ] [ 🚀 List your token ]   slot for THIS token; the token's
+//                                              page on dexvra.io; the bot's
+//                                              ordinary /start, sent for them
 //
 // Asked for with a Moontok post beside it ("Trending otomatis trending untuk
 // token dengan CA postingan itu, terus website dan list your token sama aja
-// kayak /start biasa"). Labels are admin-editable (`post_buttons`, Channel
-// Posts), field by field, like `group_start_buttons`.
+// kayak /start biasa"), then "list your token harusnya arahin ke bot sama
+// otomatis kirim command /start dan website ganti ke view token". Labels are
+// admin-editable (`post_buttons`, Channel Posts), field by field, like
+// `group_start_buttons`.
 //
 // ⚠️ ONLY A BOT CAN PUT BUTTONS ON A MESSAGE. The premium userbot (GramJS)
 // posts our premium-emoji posts and cannot attach any — Premium or not. So
 // every post is sent as it always was, and the BOT then adds the buttons with
-// editMessageReplyMarkup (channels/post.js `attachButtons`). In a channel an
-// admin with "Edit messages of others" may edit another admin's post; whether
-// Telegram also lets a bot ADD a keyboard to a post the userbot sent is
-// measured on the box, and the first refusal says so in pm2 with its reason.
+// editMessageReplyMarkup (channels/post.js `attachButtons`). Measured on the
+// box: Telegram lets it.
 //
-// The icon in front of each label is a Dexvra premium emoji
-// (`icon_custom_emoji_id`, Bot API 9.4). Telegram shows it only for a bot whose
-// owner has Telegram Premium (or that owns a Fragment username); a refusal of
-// the icon re-sends the keyboard with the plain emoji in the label instead.
+// ⚠️ THE PREMIUM ICONS ARE OFF BY DEFAULT, AND THAT WAS MEASURED TOO. The first
+// live post carried the keyboard with `icon_custom_emoji_id` on every button,
+// Telegram accepted the edit without a word — and drew NO icon at all, so the
+// buttons read "Trending" / "Website" with nothing in front. Bot API 9.4
+// allows the icon only to a bot that owns a Fragment username, or, with an
+// owner on Telegram Premium, in messages the bot sends DIRECTLY to a private
+// chat, group or supergroup. A channel post is neither half of the second rule
+// (the same rule as custom emoji in text), so in a channel it takes a Fragment
+// username. Until the bot has one, the labels carry the plain emoji, which every
+// client draws. `POST_BUTTON_ICONS=1` turns the icons on, for a bot that does.
 const { SITE_URL, BOT_USERNAME } = require("../config/constants");
 const dexvra = require("../../../shared/emoji/dexvraIds");
 
@@ -28,20 +35,31 @@ const dexvra = require("../../../shared/emoji/dexvraIds");
 // the buttons off.
 const enabled = () => !/^(0|false|off|no)$/i.test(String(process.env.POST_BUTTONS == null ? "" : process.env.POST_BUTTONS).trim());
 
-// key → [the Dexvra pack emoji shown as the icon, the plain emoji used when no
-// icon can be shown, the default label]. One table, so the icon and its
+// Only an explicit 1/true/on/yes turns the premium icons on (see the header:
+// a channel needs a Fragment username for them, and a bot without one gets a
+// keyboard with no emoji at all).
+const iconsOn = () => /^(1|true|on|yes)$/i.test(String(process.env.POST_BUTTON_ICONS == null ? "" : process.env.POST_BUTTON_ICONS).trim());
+
+// key → [the Dexvra pack emoji shown as the icon, the plain emoji in the label
+// when no icon is shown, the default label]. One table, so the icon and its
 // fallback cannot drift apart.
 const BUTTONS = {
   trending: { icon: "fire", plain: "🔥", label: "Trending" },
-  website: { icon: "globe", plain: "🌐", label: "Website" },
+  website: { icon: "eyes", plain: "👀", label: "View Token" },
   list: { icon: "rocket", plain: "🚀", label: "List your token" },
 };
 const ORDER = ["trending", "website", "list"];
 
+// The labels the template shipped with before "View Token". A saved copy still
+// reading exactly that is the old default saved with the rest, and gives way —
+// anything else an operator wrote is kept.
+const OLD_DEFAULT = "Trending|Website|List your token";
+
 function labels() {
   let parts = [];
   try {
-    parts = String(require("../templates").t("post_buttons") || "").split("|");
+    const saved = String(require("../templates").t("post_buttons") || "");
+    parts = (saved.trim() === OLD_DEFAULT ? "" : saved).split("|");
   } catch (_) {}
   const out = {};
   ORDER.forEach((k, i) => {
@@ -88,6 +106,13 @@ function parseTrendingPayload(raw) {
   return { chain, address };
 }
 
+// "List your token" opens the bot AND sends /start for them: a bare t.me/<bot>
+// link only opens the chat (somebody who has used the bot before lands on the
+// old conversation with nothing sent), while a ?start= link makes Telegram send
+// "/start <payload>" by itself. This payload is the ordinary home screen
+// (start.js DEEP_LINKS.home).
+const HOME_PAYLOAD = "home";
+
 const httpsUrl = (u) => (typeof u === "string" && /^https:\/\/[^\s]+$/.test(u) ? u : null);
 
 /**
@@ -101,7 +126,7 @@ function forCoin(coin) {
   const bot = botName();
   const btn = (key, url) => {
     if (!httpsUrl(url)) return null;
-    const id = dexvra.idOf(BUTTONS[key].icon);
+    const id = iconsOn() ? dexvra.idOf(BUTTONS[key].icon) : null;
     return id
       ? { text: L[key], url, icon_custom_emoji_id: String(id) }
       : { text: `${BUTTONS[key].plain} ${L[key]}`, url };
@@ -109,7 +134,7 @@ function forCoin(coin) {
   const payload = bot ? trendingPayload(coin.chain, coin.address) : null;
   const trending = bot ? btn("trending", `https://t.me/${bot}?start=${payload || "trending"}`) : null;
   const site = btn("website", coin.siteUrl || `${String(SITE_URL || "").replace(/\/+$/, "")}/token/${coin.chain}/${coin.address}`);
-  const list = bot ? btn("list", `https://t.me/${bot}`) : null;
+  const list = bot ? btn("list", `https://t.me/${bot}?start=${HOME_PAYLOAD}`) : null;
   const rows = [];
   if (trending) rows.push([trending]);
   const second = [site, list].filter(Boolean);
@@ -118,7 +143,7 @@ function forCoin(coin) {
 }
 
 /** The same keyboard with no premium icons: each label carries its plain
- *  emoji instead. Used when Telegram refuses the icons. */
+ *  emoji instead. Used when Telegram refuses or drops the icons. */
 function plainCopy(kb) {
   if (!kb || !Array.isArray(kb.inline_keyboard)) return kb;
   const plainOf = new Map(Object.values(BUTTONS).map((b) => [String(dexvra.idOf(b.icon) || ""), b.plain]));
@@ -136,4 +161,4 @@ function plainCopy(kb) {
 
 const hasIcons = (kb) => !!(kb && Array.isArray(kb.inline_keyboard) && kb.inline_keyboard.some((r) => r.some((b) => b && b.icon_custom_emoji_id)));
 
-module.exports = { forCoin, plainCopy, hasIcons, trendingPayload, parseTrendingPayload, enabled, BUTTONS, TREND_PREFIX };
+module.exports = { forCoin, plainCopy, hasIcons, trendingPayload, parseTrendingPayload, enabled, iconsOn, BUTTONS, TREND_PREFIX, HOME_PAYLOAD, OLD_DEFAULT };

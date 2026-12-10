@@ -184,6 +184,10 @@ const DEEP_LINKS = {
   xpress: (ctx) => require("./listing").entryXpress(ctx),
   trending: (ctx) => require("./trending").entryTrending(ctx),
   banner: (ctx) => require("./banner").entryBanner(ctx),
+  // "List your token" under a channel post (channels/postButtons.js): the
+  // ordinary home screen, but as a ?start= link so Telegram SENDS the /start
+  // for them — a bare t.me/<bot> link only opens the chat.
+  home: (ctx) => showHome(ctx),
 };
 
 // /start or /help inside a group → buy-bot setup steps for this group.

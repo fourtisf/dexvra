@@ -1375,10 +1375,10 @@ const DEFAULTS = {
   // read by channels/format.js liqEmoji(), which keeps a pasted premium emoji.
   liq_emoji: dx("drop", "💧"),
   // The buttons under a channel post (channels/postButtons.js), pipe-separated:
-  // trending | website | list your token. PLAIN TEXT — a button carries no
-  // entities; the premium emoji in front of each is added by the bot. A blank
-  // field keeps its default.
-  post_buttons: "Trending|Website|List your token",
+  // trending | view token | list your token. PLAIN TEXT — a button carries no
+  // entities; the emoji in front of each is added by the bot. A blank field
+  // keeps its default.
+  post_buttons: "Trending|View Token|List your token",
   tier_emojis: TIER_SLOTS.map(([k, plain]) => `${k} = ${dx(`tier-${k}`, plain)}`).join("\n"),
   // Per-network emoji the bot AUTO-PICKS from the token's chain. One
   // `chainid = emoji` per line; unknown chains fall back to 💠. Edit an emoji to
@@ -1638,7 +1638,7 @@ const META = {
   post_gainers: { group: "Channel Posts", label: "Post: Top Gainers banner", ph: ["date", "list", "count", "xUrl", "site", "listing", "trending", "announce", "xlisting"] },
   tier_emojis: { group: "Channel Posts", label: "Tier badges (Diamond → Bronze)", ph: [] },
   liq_emoji: { group: "Channel Posts", label: "Liquidity emoji (all listing & trending posts)", ph: [] },
-  post_buttons: { group: "Channel Posts", label: "Post buttons (trending|website|list your token)", ph: [] },
+  post_buttons: { group: "Channel Posts", label: "Post buttons (trending|view token|list your token)", ph: [] },
   chain_emojis: { group: "Channel Posts", label: "Chain emoji (per network — channel posts + buy alerts)", ph: [] },
   x_listing: { group: "X Posts", label: "X post: Xpress listing", ph: ["name", "tag", "mention", "url", "address", "price", "mcap", "liq", "chain", "handle"] },
   x_listing_tiered: { group: "X Posts", label: "X post: Listing & Trending", ph: ["tierEmoji", "tier", "name", "tag", "mention", "url", "address", "price", "mcap", "liq", "chain", "handle"] },

@@ -160,21 +160,29 @@ async function attachButtons(channel, msg, buttons) {
   if (Date.now() < iconsRefusedUntil && pb.hasIcons(kb)) kb = pb.plainCopy(kb);
   const tryEdit = async (markup) => {
     try {
-      await tg.editMessageReplyMarkup(channel, id, undefined, markup);
-      return null;
+      return { why: null, res: await tg.editMessageReplyMarkup(channel, id, undefined, markup) };
     } catch (e) {
       const why = errText(e);
-      return /not modified/i.test(why) ? null : why;
+      return { why: /not modified/i.test(why) ? null : why, res: null };
     }
   };
-  let why = await tryEdit(kb);
-  if (why && iconRefusal(why) && pb.hasIcons(kb)) {
+  const refuseIcons = (why, sentence) => {
     iconsRefusedUntil = Date.now() + ICON_REFUSED_MS;
     if (!buttonsSaid.has(`icons:${why}`)) {
       buttonsSaid.add(`icons:${why}`);
-      log.warn(`[buttons] Telegram refused the premium emoji on the post buttons (${why}) — sending them with plain emoji for an hour. The icons need the bot's @BotFather owner on Telegram Premium.`);
+      log.warn(`[buttons] ${sentence} — sending them with plain emoji for an hour. In a channel the icons need the bot to own a Fragment username (POST_BUTTON_ICONS=1 is for a bot that does).`);
     }
-    why = await tryEdit(pb.plainCopy(kb));
+  };
+  let { why, res } = await tryEdit(kb);
+  if (why && iconRefusal(why) && pb.hasIcons(kb)) {
+    refuseIcons(why, `Telegram refused the premium emoji on the post buttons (${why})`);
+    ({ why } = await tryEdit(pb.plainCopy(kb)));
+  } else if (!why && pb.hasIcons(kb) && res && typeof res === "object" && res.reply_markup && !pb.hasIcons(res.reply_markup)) {
+    // ⚠️ ACCEPTED AND DROPPED. Telegram echoes the keyboard it kept; one that
+    // came back without the icons is a keyboard showing no emoji at all —
+    // which is what the first live post looked like. Put the plain emoji in.
+    refuseIcons("dropped", "Telegram accepted the post buttons but dropped their premium emoji");
+    ({ why } = await tryEdit(pb.plainCopy(kb)));
   }
   if (!why) {
     log.info(`[buttons] added to ${channel}/${id}`);

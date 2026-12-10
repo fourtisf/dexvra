@@ -1,7 +1,7 @@
 // The buttons under a channel post (channels/postButtons.js): Trending (book
-// trending for THIS token), Website (its dexvra.io page), List your token (the
-// bot's /start) — added by the BOT after the post is out, because the premium
-// userbot that posts cannot attach a keyboard at all.
+// trending for THIS token), View Token (its dexvra.io page), List your token
+// (the bot's /start, sent for them) — added by the BOT after the post is out,
+// because the premium userbot that posts cannot attach a keyboard at all.
 const test = require("node:test");
 const assert = require("node:assert");
 
@@ -13,47 +13,110 @@ const pb = require("../src/channels/postButtons");
 const post = require("../src/channels/post");
 const { BOT_USERNAME, SITE_URL } = require("../src/config/constants");
 
-const IDS = { fire: "5000000000000000101", globe: "5000000000000000102", rocket: "5000000000000000103" };
+const IDS = { fire: "5000000000000000101", eyes: "5000000000000000102", rocket: "5000000000000000103" };
 const MINT = "4r4ohWwRwi4hnb69BbKuE3yH7P63RtVCywA6CrARpump";
 const EVM = "0x60fabB10244037718b907De9ec7E17A622A8B482";
 
-function withIds(fn) {
+// Dexvra ids published AND the icons switched on (POST_BUTTON_ICONS=1, a bot
+// that owns a Fragment username).
+function setIcons(v) {
+  const prev = process.env.POST_BUTTON_ICONS;
+  if (v == null) delete process.env.POST_BUTTON_ICONS;
+  else process.env.POST_BUTTON_ICONS = v;
+  return () => {
+    if (prev === undefined) delete process.env.POST_BUTTON_ICONS;
+    else process.env.POST_BUTTON_ICONS = prev;
+  };
+}
+function withIds(fn, icons = "1") {
   const real = dexvra.idOf;
+  const back = setIcons(icons);
   dexvra.idOf = (k) => IDS[k] || null;
   try {
     return fn();
   } finally {
     dexvra.idOf = real;
+    back();
   }
 }
-async function withIdsAsync(fn) {
+async function withIdsAsync(fn, icons = "1") {
   const real = dexvra.idOf;
+  const back = setIcons(icons);
   dexvra.idOf = (k) => IDS[k] || null;
   try {
     return await fn();
   } finally {
     dexvra.idOf = real;
+    back();
   }
 }
 
 const flat = (kb) => kb.inline_keyboard.flat();
 
-test("the keyboard: Trending for THIS token, Website, List your token — Dexvra icons, labels without emoji", () => {
+test("the keyboard with the icons on: Trending for THIS token, View Token, List your token — Dexvra icons, labels without emoji", () => {
   withIds(() => {
     const kb = pb.forCoin({ chain: "solana", address: MINT });
-    assert.strictEqual(kb.inline_keyboard.length, 2, "Trending on its own row, then Website | List your token");
+    assert.strictEqual(kb.inline_keyboard.length, 2, "Trending on its own row, then View Token | List your token");
     const [tr, site, list] = flat(kb);
     assert.strictEqual(tr.text, "Trending");
     // ⚠️ the mint's case is KEPT: a base58 address is case-sensitive
     assert.strictEqual(tr.url, `https://t.me/${BOT_USERNAME}?start=tr_solana_${MINT}`);
     assert.strictEqual(tr.icon_custom_emoji_id, IDS.fire);
-    assert.strictEqual(site.text, "Website");
+    assert.strictEqual(site.text, "View Token");
     assert.strictEqual(site.url, `${SITE_URL}/token/solana/${MINT}`);
-    assert.strictEqual(site.icon_custom_emoji_id, IDS.globe);
+    assert.strictEqual(site.icon_custom_emoji_id, IDS.eyes);
     assert.strictEqual(list.text, "List your token");
-    assert.strictEqual(list.url, `https://t.me/${BOT_USERNAME}`, "the bot's ordinary /start");
+    assert.strictEqual(list.url, `https://t.me/${BOT_USERNAME}?start=home`, "a ?start= link, so Telegram SENDS the /start");
     assert.strictEqual(list.icon_custom_emoji_id, IDS.rocket);
   });
+});
+
+test("by DEFAULT the labels carry the plain emoji even with the Dexvra ids published — the live post showed no emoji at all", () => {
+  for (const off of [null, "", "0"]) {
+    withIds(() => {
+      const kb = pb.forCoin({ chain: "solana", address: MINT });
+      assert.deepStrictEqual(flat(kb).map((b) => b.text), ["🔥 Trending", "👀 View Token", "🚀 List your token"], `POST_BUTTON_ICONS=${off}`);
+      assert.ok(!pb.hasIcons(kb), "no icon a channel would silently drop");
+    }, off);
+  }
+});
+
+test("List your token is the bot's /start, sent for them — the home screen", async () => {
+  withIds(() => {
+    assert.strictEqual(flat(pb.forCoin({ chain: "bsc", address: EVM }))[2].url, `https://t.me/${BOT_USERNAME}?start=${pb.HOME_PAYLOAD}`);
+  }, null);
+  const start = require("../src/handlers/start");
+  assert.strictEqual(typeof start.DEEP_LINKS[pb.HOME_PAYLOAD], "function", "the payload is a deep link, not an unknown one");
+  const replies = [];
+  const ctx = {
+    chat: { id: 5, type: "private" },
+    from: { id: 5 },
+    session: {},
+    async reply(text, extra) {
+      replies.push({ text, extra });
+      return { message_id: replies.length };
+    },
+    async replyWithPhoto(p, extra) {
+      replies.push({ photo: true, extra });
+      return { message_id: replies.length };
+    },
+    async answerCbQuery() {},
+    telegram: { async deleteMessage() {} },
+  };
+  await start.DEEP_LINKS[pb.HOME_PAYLOAD](ctx);
+  assert.ok(replies.length >= 1, "the home screen was shown");
+});
+
+test("a saved post_buttons still reading the OLD default gives way to View Token; anything else is kept", () => {
+  const real = tpl.t;
+  try {
+    tpl.t = (k) => (k === "post_buttons" ? pb.OLD_DEFAULT : real(k));
+    withIds(() => assert.strictEqual(flat(pb.forCoin({ chain: "bsc", address: EVM }))[1].text, "👀 View Token"), null);
+    tpl.t = (k) => (k === "post_buttons" ? "Trending|Website ku|List your token" : real(k));
+    withIds(() => assert.strictEqual(flat(pb.forCoin({ chain: "bsc", address: EVM }))[1].text, "👀 Website ku"), null);
+  } finally {
+    tpl.t = real;
+  }
 });
 
 test("a coin's own siteUrl is the Website link", () => {
@@ -63,17 +126,19 @@ test("a coin's own siteUrl is the Website link", () => {
   });
 });
 
-test("with no Dexvra ids published the labels carry the plain emoji instead of an icon", () => {
+test("with no Dexvra ids published (icons on) the labels carry the plain emoji instead of an icon", () => {
   const real = dexvra.idOf;
   dexvra.idOf = () => null;
+  const back = setIcons("1");
   try {
     const [tr, site, list] = flat(pb.forCoin({ chain: "bsc", address: EVM }));
     assert.strictEqual(tr.text, "🔥 Trending");
-    assert.strictEqual(site.text, "🌐 Website");
+    assert.strictEqual(site.text, "👀 View Token");
     assert.strictEqual(list.text, "🚀 List your token");
     assert.ok(!tr.icon_custom_emoji_id && !site.icon_custom_emoji_id && !list.icon_custom_emoji_id);
   } finally {
     dexvra.idOf = real;
+    back();
   }
 });
 
@@ -119,20 +184,23 @@ test("the labels are the post_buttons template, field by field", () => {
     withIds(() => {
       const [tr, site, list] = flat(pb.forCoin({ chain: "bsc", address: EVM }));
       assert.strictEqual(tr.text, "Boost it");
-      assert.strictEqual(site.text, "Website", "a blank field keeps its default");
+      assert.strictEqual(site.text, "View Token", "a blank field keeps its default");
       assert.strictEqual(list.text, "Gabung");
     });
   } finally {
     tpl.t = real;
   }
   assert.ok(tpl.keys().includes("post_buttons"), "editable in @dexvraadminbot");
+  // what the editor shows an operator: the old default gives way at render, so
+  // only this can tell the shipped default moved to View Token
+  assert.strictEqual(String(tpl.baseValue("post_buttons")), "Trending|View Token|List your token");
   assert.strictEqual(tpl.meta("post_buttons").group, "Channel Posts");
 });
 
 test("plainCopy moves each icon's plain emoji into its label", () => {
   withIds(() => {
     const plain = pb.plainCopy(pb.forCoin({ chain: "bsc", address: EVM }));
-    assert.deepStrictEqual(flat(plain).map((b) => b.text), ["🔥 Trending", "🌐 Website", "🚀 List your token"]);
+    assert.deepStrictEqual(flat(plain).map((b) => b.text), ["🔥 Trending", "👀 View Token", "🚀 List your token"]);
     assert.ok(flat(plain).every((b) => !b.icon_custom_emoji_id));
     assert.ok(!pb.hasIcons(plain));
   });
@@ -140,7 +208,7 @@ test("plainCopy moves each icon's plain emoji into its label", () => {
 
 // ── post.js: the bot attaches them after the post is out ────────────────────
 
-function fakeTg({ editFails = [] } = {}) {
+function fakeTg({ editFails = [], echo = null } = {}) {
   const calls = { edits: [], sends: [], pins: [], seq: [] };
   let n = 100;
   const tg = {
@@ -162,7 +230,7 @@ function fakeTg({ editFails = [] } = {}) {
       calls.seq.push("buttons");
       const f = editFails.shift();
       if (f) throw new Error(f);
-      return true;
+      return echo ? echo(markup, id) : true;
     },
     async pinChatMessage(chat, id) {
       calls.pins.push(id);
@@ -258,6 +326,41 @@ test("a refusal that is not about the icons is not retried", async () => {
     post._resetButtons();
     await withGram(true, () => post.sendText("@chan", PAYLOAD, { buttons: pb.forCoin({ chain: "bsc", address: EVM }) }));
     assert.strictEqual(tg.calls.edits.length, 1);
+  });
+});
+
+// Telegram ECHOES the keyboard it kept. Channels drop the icons silently for a
+// bot with no Fragment username — which is exactly what the first live post
+// looked like: the keyboard was accepted and showed no emoji at all.
+const stripIcons = (markup, id) => ({
+  message_id: id,
+  reply_markup: { inline_keyboard: markup.inline_keyboard.map((r) => r.map(({ icon_custom_emoji_id, ...b }) => b)) },
+});
+
+test("icons ACCEPTED AND DROPPED are put back as plain emoji, and plain is used straight away after", async () => {
+  await withIdsAsync(async () => {
+    const tg = fakeTg({ echo: stripIcons });
+    post.attach(tg);
+    post._resetButtons();
+    const kb = pb.forCoin({ chain: "bsc", address: EVM });
+    assert.ok(pb.hasIcons(kb));
+    await withGram(true, () => post.sendText("@chan", PAYLOAD, { buttons: kb }));
+    assert.strictEqual(tg.calls.edits.length, 2, "the dropped icons are noticed and the labels re-sent");
+    assert.deepStrictEqual(flat(tg.calls.edits[1].markup).map((b) => b.text), ["🔥 Trending", "👀 View Token", "🚀 List your token"]);
+    await withGram(true, () => post.sendText("@chan", PAYLOAD, { buttons: kb }));
+    assert.strictEqual(tg.calls.edits.length, 3, "the next post goes plain in one edit");
+    assert.ok(!pb.hasIcons(tg.calls.edits[2].markup));
+  });
+});
+
+test("icons Telegram KEPT are left as they are", async () => {
+  await withIdsAsync(async () => {
+    const tg = fakeTg({ echo: (markup, id) => ({ message_id: id, reply_markup: markup }) });
+    post.attach(tg);
+    post._resetButtons();
+    await withGram(true, () => post.sendText("@chan", PAYLOAD, { buttons: pb.forCoin({ chain: "bsc", address: EVM }) }));
+    assert.strictEqual(tg.calls.edits.length, 1);
+    assert.ok(pb.hasIcons(tg.calls.edits[0].markup));
   });
 });
 

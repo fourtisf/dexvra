@@ -19614,13 +19614,12 @@ rank-up, and the admin force-post) now carries:
 | button | goes to |
 | --- | --- |
 | 🔥 Trending | `t.me/<bot>?start=tr_<chain>_<address>`: the bot opens straight on the trending durations for THAT token |
-| 🌐 Website | the token's page on dexvra.io |
-| 🚀 List your token | `t.me/<bot>`, the bot's ordinary /start |
+| 👀 View Token | the token's page on dexvra.io |
+| 🚀 List your token | `t.me/<bot>?start=home`: the bot's ordinary home screen, with the /start sent for them |
 
 `bot/src/channels/postButtons.js` builds them; the labels are the
-`post_buttons` template (Channel Posts, `Trending|Website|List your token`,
-field by field). The icons are Dexvra pack emoji (`icon_custom_emoji_id`,
-Bot API 9.4: fire, globe, rocket).
+`post_buttons` template (Channel Posts, `Trending|View Token|List your token`,
+field by field). Each label starts with its plain emoji (🔥 👀 🚀).
 
 - ⚠️ **ONLY A BOT CAN PUT BUTTONS ON A MESSAGE.** The premium userbot (GramJS)
   that posts our premium-emoji posts cannot attach a keyboard, Premium or not.
@@ -19631,11 +19630,19 @@ Bot API 9.4: fire, globe, rocket).
 - ⚠️ **NEVER INSIDE THE SEND.** A keyboard the Bot API refused inside a send
   would cost the post; an edit that fails costs only the buttons. A failure is
   a WARN per channel and reason, naming the right to check.
-- ⚠️ **The icons need the bot's @BotFather OWNER on Telegram Premium** (or a
-  Fragment username). A refusal naming the emoji or the icon re-sends the
-  keyboard with the plain emoji in each label and uses plain labels for an
-  hour, with one WARN. With no Dexvra ids published the labels carry the plain
-  emoji from the start.
+- ⚠️ **THE PREMIUM ICONS ARE OFF BY DEFAULT, BECAUSE A CHANNEL DROPS THEM.**
+  The first live post carried `icon_custom_emoji_id` (Dexvra's fire, globe,
+  rocket) on every button. Telegram accepted the edit without an error and
+  drew no icon, so the buttons read "Trending" and "Website" with nothing in
+  front. Bot API 9.4 allows the icon only to a bot that owns a Fragment
+  username, or, with an owner on Telegram Premium, in messages the bot sends
+  directly to a private chat, group or supergroup. A channel post is neither,
+  so in a channel the icons need a Fragment username. Until the bot has one,
+  the labels carry the plain emoji, which every client draws.
+  - `POST_BUTTON_ICONS=1` turns the icons on, for a bot that owns one.
+  - With the icons on, the keyboard Telegram ECHOES is read. One that came back
+    without the icons is re-sent with the plain emoji, and plain is used for the
+    next hour, with one WARN. A refusal naming the emoji does the same.
 - ⚠️ **A repair edit puts the buttons back.** An edit that carries no keyboard
   removes the one the post had, so `replaceMedia` and `replaceCaption` take
   `buttons` and re-attach after a successful edit (logoRepair, figuresRepair).
@@ -19646,12 +19653,19 @@ Bot API 9.4: fire, globe, rocket).
   base58 exact), and a token no approved listing carries gets the ordinary
   "not listed" card. An address a start payload cannot carry (over 64
   characters, or a Sui type with `::`) falls back to `?start=trending`.
+- ⚠️ **"List your token" is a `?start=` link, not a bare `t.me/<bot>`.** A bare
+  link only opens the chat: somebody who has used the bot before lands on the old
+  conversation with nothing sent. With `?start=home` Telegram sends the /start
+  itself, and `start.js` `DEEP_LINKS.home` shows the ordinary home screen.
+- **"Website" became "View Token"** ("website ganti ke view token"). A saved
+  `post_buttons` still reading exactly the old default gives way; any other
+  saved text is kept.
 - `POST_BUTTONS=0` in `bot/.env` turns them off; blank is ON.
 - Gainers posts, the trending board and banner ads carry no buttons: none of
   them is about one token.
 
-⚠️ **Not measured from here:** whether Telegram lets a bot ADD a keyboard to a
-post the userbot sent. The first post after the deploy answers it:
+**Measured on the box:** Telegram lets the bot add a keyboard to a post the
+userbot sent (the first live post carried the buttons). To check a later post:
 
 ```bash
 pm2 logs dexvra-bot --lines 3000 --nostream | grep -F '[buttons]'
@@ -19660,8 +19674,14 @@ pm2 logs dexvra-bot --lines 3000 --nostream | grep -F '[buttons]'
 `[buttons] added to …` means it works. `[buttons] could not add the buttons …`
 carries Telegram's reason.
 
+Nine more guarantees are MUTATION-TESTED, and each fails between one and two
+tests: the icons always on, List your token back to a bare link, the `home`
+deep link removed, the echo check removed, a dropped icon not remembered, kept
+icons re-sent anyway, the old default kept, and the label or the template
+default back to "Website".
+
 ```bash
-cd bot && node scripts/run-tests.js test/postButtons.test.js   # 20 tests, no network
+cd bot && node scripts/run-tests.js test/postButtons.test.js   # 25 tests, no network
 ```
 
 Twenty-two guarantees are MUTATION-TESTED rather than argued. Each mutant fails
@@ -19678,9 +19698,10 @@ between one and three tests:
   the plain /start, rank-up dropping the buttons.
 
 **Config a fix depends on:** the bot must be an admin in each channel with
-"Edit messages of others" (it already edits posts for the repairs). For the
-icons, the bot's @BotFather owner needs Telegram Premium. `bot/` only, so
-`npm run deploy` does the ecosystem restart.
+"Edit messages of others" (it already edits posts for the repairs). The
+premium icons need the bot to own a Fragment username, then
+`POST_BUTTON_ICONS=1` in `bot/.env`. `bot/` only, so `npm run deploy` does the
+ecosystem restart.
 
 ## Conventions
 
