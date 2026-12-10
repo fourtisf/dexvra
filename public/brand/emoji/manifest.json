@@ -22,6 +22,12 @@
       "name": "Dexvra Trade",
       "short": "DexvraTrade",
       "count": 31
+    },
+    {
+      "n": 3,
+      "name": "Dexvra Extra",
+      "short": "DexvraExtra",
+      "count": 22
     }
   ],
   "emoji": [
@@ -2184,6 +2190,226 @@
       "emoji": "📱",
       "use": "a phone (the banner title prompt)",
       "file": "mobile.webm"
+    },
+    {
+      "n": 217,
+      "id": "palette",
+      "set": 3,
+      "group": "icon",
+      "label": "Palette",
+      "emoji": "🎨",
+      "use": "an artwork / design screen (the banner artwork menus)",
+      "file": "palette.webm"
+    },
+    {
+      "n": 218,
+      "id": "magnet",
+      "set": 3,
+      "group": "icon",
+      "label": "Magnet",
+      "emoji": "🧲",
+      "use": "fill from market (the auto-trend panel)",
+      "file": "magnet.webm"
+    },
+    {
+      "n": 219,
+      "id": "film",
+      "set": 3,
+      "group": "icon",
+      "label": "Film",
+      "emoji": "🎞️",
+      "use": "a GIF or video (the banner clip menus)",
+      "file": "film.webm"
+    },
+    {
+      "n": 220,
+      "id": "abc",
+      "set": 3,
+      "group": "icon",
+      "label": "Letters",
+      "emoji": "🔤",
+      "use": "text on the artwork (the banner editor)",
+      "file": "abc.webm"
+    },
+    {
+      "n": 221,
+      "id": "minus",
+      "set": 3,
+      "group": "icon",
+      "label": "Remove",
+      "emoji": "➖",
+      "use": "smaller / remove (the editors)",
+      "file": "minus.webm"
+    },
+    {
+      "n": 222,
+      "id": "free",
+      "set": 3,
+      "group": "icon",
+      "label": "FREE",
+      "emoji": "🆓",
+      "use": "the free listing feed (Auto Listing)",
+      "file": "free.webm"
+    },
+    {
+      "n": 223,
+      "id": "box",
+      "set": 3,
+      "group": "icon",
+      "label": "Package",
+      "emoji": "📦",
+      "use": "a package (Auto Listing's packages)",
+      "file": "box.webm"
+    },
+    {
+      "n": 224,
+      "id": "dish",
+      "set": 3,
+      "group": "icon",
+      "label": "Signal",
+      "emoji": "📡",
+      "use": "live data (the gainers sources)",
+      "file": "dish.webm"
+    },
+    {
+      "n": 225,
+      "id": "broom",
+      "set": 3,
+      "group": "icon",
+      "label": "Clear",
+      "emoji": "🧹",
+      "use": "clear history (Auto Listing)",
+      "file": "broom.webm"
+    },
+    {
+      "n": 226,
+      "id": "ruler",
+      "set": 3,
+      "group": "icon",
+      "label": "Measure",
+      "emoji": "📐",
+      "use": "the artwork's box size (the banner editor)",
+      "file": "ruler.webm"
+    },
+    {
+      "n": 227,
+      "id": "dice",
+      "set": 3,
+      "group": "icon",
+      "label": "Random",
+      "emoji": "🎲",
+      "use": "a random pick (the gainers rotation)",
+      "file": "dice.webm"
+    },
+    {
+      "n": 228,
+      "id": "lights",
+      "set": 3,
+      "group": "icon",
+      "label": "Limit",
+      "emoji": "🚦",
+      "use": "today's cap is reached (Auto Listing)",
+      "file": "lights.webm"
+    },
+    {
+      "n": 229,
+      "id": "mouse",
+      "set": 3,
+      "group": "icon",
+      "label": "Mouse",
+      "emoji": "🖱️",
+      "use": "the layout editor (the banner editor)",
+      "file": "mouse.webm"
+    },
+    {
+      "n": 230,
+      "id": "fishing",
+      "set": 3,
+      "group": "icon",
+      "label": "Pool",
+      "emoji": "🎣",
+      "use": "the live pool (the gainers preview)",
+      "file": "fishing.webm"
+    },
+    {
+      "n": 231,
+      "id": "swords",
+      "set": 3,
+      "group": "icon",
+      "label": "Duel",
+      "emoji": "⚔️",
+      "use": "a head-to-head layout (Top 2 Duel)",
+      "file": "swords.webm"
+    },
+    {
+      "n": 232,
+      "id": "cards",
+      "set": 3,
+      "group": "icon",
+      "label": "Cards",
+      "emoji": "🃏",
+      "use": "a card layout (Top 4 Cards)",
+      "file": "cards.webm"
+    },
+    {
+      "n": 233,
+      "id": "puzzle",
+      "set": 3,
+      "group": "icon",
+      "label": "Mosaic",
+      "emoji": "🧩",
+      "use": "a mosaic layout (Top 9 Mosaic)",
+      "file": "puzzle.webm"
+    },
+    {
+      "n": 234,
+      "id": "ticket",
+      "set": 3,
+      "group": "icon",
+      "label": "Ticket",
+      "emoji": "🎟️",
+      "use": "a ticket layout (Golden Ticket)",
+      "file": "ticket.webm"
+    },
+    {
+      "n": 235,
+      "id": "capsule",
+      "set": 3,
+      "group": "icon",
+      "label": "Capsule",
+      "emoji": "💊",
+      "use": "a capsule layout (Glass Capsules)",
+      "file": "capsule.webm"
+    },
+    {
+      "n": 236,
+      "id": "planet",
+      "set": 3,
+      "group": "icon",
+      "label": "Planet",
+      "emoji": "🪐",
+      "use": "an orbit layout (Orbit Seven)",
+      "file": "planet.webm"
+    },
+    {
+      "n": 237,
+      "id": "mute",
+      "set": 3,
+      "group": "icon",
+      "label": "Muted",
+      "emoji": "🔇",
+      "use": "no channel post / a locked group (silent)",
+      "file": "mute.webm"
+    },
+    {
+      "n": 238,
+      "id": "news",
+      "set": 3,
+      "group": "icon",
+      "label": "News",
+      "emoji": "📰",
+      "use": "a cover-story layout (Cover Story)",
+      "file": "news.webm"
     }
   ]
 }

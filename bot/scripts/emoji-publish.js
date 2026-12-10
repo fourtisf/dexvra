@@ -2,9 +2,9 @@
 // Creates the Dexvra emoji sets — and Dexbot's sticker set — AS THE BOT, through
 // the Bot API, so nobody uploads 212 files one at a time in @Stickers.
 //
-//   npm run emoji:publish                 both emoji sets + the Dexbot stickers
+//   npm run emoji:publish                 every emoji set + the Dexbot stickers
 //   npm run emoji:publish -- --dry        what it would create or add; writes nothing
-//   npm run emoji:publish -- --no-stickers   the two emoji sets only
+//   npm run emoji:publish -- --no-stickers   the emoji sets only
 //   npm run emoji:publish -- --owner N    the Telegram account that will own the sets
 //   npm run emoji:publish -- --replace a,b   re-upload those pack emoji (by id) where
 //                                         their picture changed (replaceStickerInSet)
@@ -14,12 +14,12 @@
 //
 // ⚠️ THREE RULES OF TELEGRAM'S, AND EACH ONE IS A WAY THIS FAILS:
 //   • A set the bot creates must be NAMED <short>_by_<bot username>. So the sets
-//     are dexvra_by_<bot>, dexvratrade_by_<bot>, dexbot_by_<bot> — not "dexvra".
+//     are dexvra_by_<bot>, dexvratrade_by_<bot>, dexvraextra_by_<bot>, dexbot_by_<bot> — not "dexvra".
 //   • The set belongs to a USER (--owner), and that user must have STARTED the
 //     bot: Telegram refuses a user who never opened it. The default owner is the
 //     first built-in admin id (config/constants.js), and the refusal says which
 //     account to open the bot from.
-//   • Emoji sets hold at most 200, sticker sets 120 — which is why the pack is two
+//   • Emoji sets hold at most 200, sticker sets 120 — which is why the pack is several
 //     emoji sets (scripts/emoji/emoji.js PACKS), and why each set is checked here
 //     before anything is uploaded.
 //

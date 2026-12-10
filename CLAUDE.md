@@ -19283,6 +19283,76 @@ ids back, and is followed by the restart it prints. ⚠️ `scripts/`, `public/`
 `bot/` changed, so `npm run deploy` rebuilds the web app once and restarts both
 bots.
 
+##### "saya ingin semuanya anda tambahkan yang belum" — every emoji the bots print in code, and a third Telegram set
+
+The audit covered the templates. What it could not see is the text written in
+CODE (a handler's reply, every @dexvraadminbot screen, an alert), which the
+transport (`premiumOut.js`) turns into a Dexvra emoji only if the pack has one.
+A scan of `bot/src` found 41 characters with no counterpart.
+
+- **Set 8 draws the 22 that mean something of their own**
+  (`scripts/emoji/set8.js`): 🎨 🧲 🎞️ 🔤 ➖ 🆓 📦 📡 🧹 📐 🎲 🚦 🖱️ 🎣 ⚔️ 🃏 🧩 🎟️
+  💊 🪐 🔇 📰. Mostly the admin bot's banner editor, the gainers layouts and the
+  Auto Listing panel.
+- **Where Dexvra already draws the meaning, the character is an ALIAS**:
+  - 👁 → eyes, ↩️ → back, 😀 → Dexbot's hi, 📁 → folder, 🕵️ → search;
+  - 🏛 → market cap, 📅 → calendar, 💱 → dollar, 📏 → the ruler;
+  - ✍️ → memo, ☝️ → point up, 🏅 → medal, 📶 → volume, 🎚 → panel, 🤫 → mute;
+  - ♻️ → swap, 🐌 → turtle (slow);
+  - 💨 / 🐵 → the Sonic / ApeChain marks (the board's plain fallbacks).
+- ⚠️ **"Dexvra" holds 185 and Telegram takes 200 per set**, so set 8 is a THIRD
+  Telegram set, **"Dexvra Extra"** (`PACKS` n 3, `dexvraextra_by_<bot>`). Every
+  emoji keeps its number (217–238). `emoji:publish` and `emoji:ids` iterate the
+  manifest's sets, so the new set needs no code: publish creates it and adds the
+  four set-7 emoji to "Dexvra".
+- ⚠️ **Set 8's 🃏 was first named `card`**, the id of set 3's 💳. The renderer
+  drew the old one under the new name with no error; the look sheet is what
+  showed it. It is `cards` now. The pack test already checks ids are unique,
+  but only on the table as committed, which this never was.
+- **Not drawn, each for its reason** (`NOT_PRINTED` in the test):
+  - 🐶 is the admin preview's sample of a TOKEN's own logo emoji;
+  - 🟥 is the site-price alert to the ops channel. The pack draws no red
+    square, and aliasing it to the red dot would also turn an operator's own
+    🟥⬛ bar into circles. A different picture is not a twin.
+  - Button-only characters (◀ 🔼 🔽 ↕️ 🕘 🙋): a button carries no custom emoji.
+- **`emojiPackCoverage.test.js` now scans ALL of `bot/src`** (button lines,
+  comments and the three internal tables skipped) and **every template**, the
+  operator's screens included, not only the public ones. A new emoji in code is
+  a decision, not a gap found in a screenshot. A vacuity check fails if the
+  scanner stops seeing set 8's own reasons.
+- ⚠️ **The test's own alias lookup was blind to every alias with a variation
+  selector** (`ALIASES["↩"]` for a key written `"↩️"`). Production strips both
+  sides (`emoji-ids.js` `buildIds`), so only the test was wrong, and it would
+  have failed set 8's aliases rather than passed a gap.
+- Two drawings moved too little for "every emoji moves" and were re-acted:
+  🧲's sparks flew outside the measured middle (they fly up into its jaws now,
+  and it tugs), and 📐's light was one small sparkle (it tips up and lights each
+  tick).
+- Released sets 6 and 7 are frozen in `emojiPack.test.ts`. Set 8 is appended.
+
+Fifteen guarantees are MUTATION-TESTED rather than argued. Each fails a test:
+- **the sets:** set 8 slotted before set 7, set 8 put in "Dexvra";
+- **the table:** an id colliding with set 3's, the ruler uploaded under 📏, gold
+  in set8.js, 🧲 frozen;
+- **the aliases:** 🐌 or ↩️ dropped, an alias pointing at nothing;
+- **the guard:** its alias lookup unstripped again, `NOT_PRINTED` losing 🐶, the
+  scanner blind, an admin screen or an alert printing an emoji the pack lacks.
+
+⚠️ One reported SURVIVED on its first run and was aimed wrong: it replaced the
+first 🧲 in `adminBot.js`, which is in a comment, and a comment is exactly what
+the scanner skips. Aimed at a printed line, it is killed.
+
+```bash
+cd bot && node scripts/run-tests.js test/emojiPackCoverage.test.js test/emojiPublish.test.js test/dexvraReplaceAll.test.js
+node --test --experimental-strip-types src/lib/emojiPack.test.ts
+```
+
+**Config a fix depends on:** `npm run emoji:publish` on the box (it adds 4 to
+"Dexvra" and creates "Dexvra Extra" with 22), then the restart it prints. Until
+then the new characters go out plain, exactly as before. ⚠️ `scripts/`,
+`public/` and `bot/` changed, so `npm run deploy` rebuilds the web app once and
+restarts both bots.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

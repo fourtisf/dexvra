@@ -3,8 +3,8 @@
 // every emoji, so the bots use Dexvra's own premium emoji instead of the ids
 // they shipped with (another project's pack, on the board and the post icons).
 //
-//   npm run emoji:ids                    the sets emoji:publish made (dexvra_by_<bot>,
-//                                        dexvratrade_by_<bot>), else "dexvra" and "dexvratrade"
+//   npm run emoji:ids                    the sets emoji:publish made (dexvra_by_<bot>, …
+//                                        one per emoji.js PACKS), else the plain short names
 //   npm run emoji:ids -- --sets a,b      set names in the order of emoji.js PACKS
 //   npm run emoji:ids -- --dry           read and report, write nothing
 //   npm run emoji:ids -- --print         also print the file, to commit it as ids.json

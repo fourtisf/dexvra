@@ -141,13 +141,13 @@ test("a paid Mass DM goes out with Dexvra's premium emoji too — its text, form
 
 test("emoji:audit names what is replaced, what has no Dexvra twin, and leaves a token's logo emoji alone", () => {
   const { classify, emojiIn } = require("../scripts/emoji-audit");
-  const c = classify(`[🔥](emoji/${FOREIGN}) [🐸](emoji/${FOREIGN}) [🔥](emoji/${TOKEN_EMOJI_ID}) ${mk("🚀", "rocket")} 🌊 📐`);
+  const c = classify(`[🔥](emoji/${FOREIGN}) [🐸](emoji/${FOREIGN}) [🔥](emoji/${TOKEN_EMOJI_ID}) ${mk("🚀", "rocket")} 🌊 🦩`);
   assert.deepEqual(c.replaced, ["🔥"], "another pack's 🔥 → Dexvra's fire");
   assert.deepEqual(c.kept, ["🐸"], "Dexvra has no 🐸: it stays, and is named");
   assert.equal(c.token, 1, "a token's logo emoji is its own thing");
   assert.equal(c.ours, 1);
   assert.equal(c.promoted, 1, "🌊 animates as Dexvra's wave");
-  assert.deepEqual(c.plain, ["📐"]);
+  assert.deepEqual(c.plain, ["🦩"], "a plain emoji Dexvra has no twin for (📐 was one, until set 8 drew the ruler)");
   const ent = classify({ text: "🔥 hi 🚀", entities: [{ type: "custom_emoji", offset: 0, length: 2, custom_emoji_id: FOREIGN }] });
   assert.deepEqual([ent.replaced, ent.promoted], [["🔥"], 1], "the {text, entities} shape, and its plain emoji around the entity");
   const html = classify(`<b>x</b> <tg-emoji emoji-id="${FOREIGN}">🔥</tg-emoji> 🚀`);

@@ -919,7 +919,8 @@ const { SET4 } = require("./set4");
 const { SET5 } = require("./set5");
 const { SET6 } = require("./set6");
 const { SET7 } = require("./set7");
-const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5, ...SET6, ...SET7];
+const { SET8 } = require("./set8");
+const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...FACE_LIST, ...SET4, ...SET5, ...SET6, ...SET7, ...SET8];
 
 // ⚠️ TELEGRAM TAKES AT MOST 200 EMOJI IN ONE SET, and the fifth set took the
 // pack to 209. So it is a pack of two sets: "Dexvra" (the first four sets,
@@ -932,8 +933,12 @@ const ALL = [...RANKS, ...ICONS, ...CHAIN_LIST, ...MORE, ...BADGES, ...SET3, ...
 const PACKS = [
   { n: 1, name: "Dexvra", short: "Dexvra" },
   { n: 2, name: "Dexvra Trade", short: "DexvraTrade" },
+  // the eighth set: the main and admin bots' remaining message emoji (set8.js).
+  // Its own set because "Dexvra" has 185 of its 200 and a published set keeps
+  // its numbers.
+  { n: 3, name: "Dexvra Extra", short: "DexvraExtra" },
 ];
-for (const e of ALL) e.pack = SET5.includes(e) ? 2 : 1;
+for (const e of ALL) e.pack = SET5.includes(e) ? 2 : SET8.includes(e) ? 3 : 1;
 
 // Characters the bot prints that the pack covers with an emoji uploaded under
 // ANOTHER character — the same thing, drawn once. bot/test/emojiPackCoverage
@@ -965,6 +970,26 @@ const ALIASES = {
   "📲": "mobile",
   "📞": "telephone",
   "🎤": "mic",
+  // the main and admin bots' message text (set8.js's scan): the meaning is drawn already
+  "👁": "eyes",        // a preview ("👁 Preview")
+  "↩️": "back",        // back to the GIF default
+  "😀": "face-hi",     // "😀 Swap emoji"
+  "📁": "folder",      // broadcast history
+  "🕵️": "search",      // a Mass DM review
+  "🏛": "mcap",        // the Hall of Fame layout (a columned building, as the bank)
+  "📅": "calendar",    // max per day
+  "💱": "dollar",      // the price element
+  "📏": "ruler",       // the box size
+  "✍️": "memo",        // your values
+  "☝️": "pointup",     // "the message above"
+  "🏅": "medal1",      // the Medal Arc layout
+  "📶": "volume",      // the Grand Staircase layout (rising bars)
+  "🎚": "panel",       // the Equalizer layout (sliders)
+  "🤫": "mute",        // "board only, no channel post"
+  "♻️": "swap",        // ♻️ Reset default (round arrows)
+  "🐌": "turtle",      // a slow order (the trade bot's "slow" is the turtle)
+  "💨": "chain-sonic", // the board's plain fallback for Sonic
+  "🐵": "chain-apechain", // the board's plain fallback for ApeChain
 };
 // What the TRADE BOT means by a character that the pack carries more than once.
 // It prints 🟢 🔴 ⚪ as a state (ON/OFF, profit/loss, healthy/stale), so those
@@ -986,4 +1011,4 @@ const TRADE_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "⬜
 // and 🔢 is "a number" ("🔢 Max 5/day"; the pack's 🔢 is the rank 11).
 const MAIN_BOT = { "🟢": "dot-on", "🔴": "dot-off", "⚪": "dot-none", "🌀": "hourglass", "✖": null, "🔢": null };
 
-module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, SET7, CHAIN_IDS: CHAINS.map((c) => c[0]) };
+module.exports = { ALL, RANKS, ICONS, CHAINS: CHAIN_LIST, MORE, BADGES, SET3, SET4, SET5, FACES: FACE_LIST, ALIASES, TRADE_BOT, MAIN_BOT, PACKS, SET6, SET7, SET8, CHAIN_IDS: CHAINS.map((c) => c[0]) };

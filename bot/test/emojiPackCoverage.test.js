@@ -23,7 +23,10 @@ const { ALIASES } = require(path.join(ROOT, "scripts", "emoji", "emoji.js"));
 const strip = (s) => String(s).replace(/️/g, "");
 const BY_CHAR = new Map(MANIFEST.emoji.map((e) => [strip(e.emoji), e.id]));
 const IDS = new Set(MANIFEST.emoji.map((e) => e.id));
-const inPack = (ch) => BY_CHAR.has(strip(ch)) || (ALIASES[strip(ch)] && IDS.has(ALIASES[strip(ch)]));
+// ALIASES is keyed as written ("↩️", with its variation selector) and looked up
+// stripped, as emoji-ids.js buildIds reads it — so the map is stripped here too
+const ALIAS = new Map(Object.entries(ALIASES).map(([ch, id]) => [strip(ch), id]));
+const inPack = (ch) => BY_CHAR.has(strip(ch)) || IDS.has(ALIAS.get(strip(ch)));
 
 // What a reader sees: channel posts, the buy alert, the raid card, the board,
 // the pay / review / listing cards, the buyer's Mass DM cards.
@@ -90,4 +93,64 @@ test("the emoji the bot builds in code are in the pack (the Mass DM receipt, the
     const missing = [...printed].filter((ch) => !inPack(ch));
     assert.deepEqual(missing, [], `${f} prints emoji the pack does not have`);
   }
+});
+
+// The eighth set: "semua ecosystem dexvra pake emoji dexvra premium". Every
+// emoji written as MESSAGE text anywhere in bot/src — a handler's reply, an
+// admin-bot screen, an alert — must be in the pack, because the transport
+// (helpers/premiumOut.js) turns it into the Dexvra emoji only if there is one.
+// ⚠️ Every TEMPLATE, not only the public ones: the operator screens animate too.
+// Left out, each for its reason:
+//   • a button label: a button carries no custom emoji, whatever the pack holds;
+//   • the internal tables (tokenEmoji's letters, the premium-id config, the
+//     template defaults, which the template scan reads through their own API);
+//   • NOT_PRINTED: a character that stands for something that is not ours.
+const NOT_PRINTED = new Set([
+  "🐶", // adminBot's preview sample of a TOKEN's own logo emoji — that one is the project's
+  // the site-price alert, which goes to the ops channel (no custom emoji there). The
+  // pack draws no red SQUARE, and aliasing it to the red DOT would also turn an
+  // operator's own 🟥⬛ bar into circles — a different picture, not its twin
+  "🟥",
+]);
+const BUTTON_LINE = /callback\(|cb\(|Markup\.button|callback_data|\burl:|button\(|btn\(|kb\(|keyboard|inline_keyboard|\{ text: |\[\s*["'`][^"'`]*["'`]\s*,\s*["'`][a-z_:]/i;
+const TABLES = /tokenEmoji\.js$|config[\\/]premiumEmoji\.js$|templates\.js$/;
+function codeEmoji(dir, out = []) {
+  const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f);
+    if (fs.statSync(p).isDirectory()) { if (f !== "node_modules") codeEmoji(p, out); continue; }
+    if (!/\.js$/.test(f) || TABLES.test(p)) continue;
+    const src = fs.readFileSync(p, "utf8").replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+    src.split("\n").forEach((line, i) => {
+      const code = line.replace(/(^|[^:"'`])\/\/.*$/, "$1"); // a comment quotes, it does not print (a url's // is kept)
+      if (BUTTON_LINE.test(code)) return;
+      for (const { segment } of seg.segment(code)) {
+        if (/\p{Extended_Pictographic}/u.test(segment)) out.push({ ch: segment, at: `${path.relative(path.join(__dirname, ".."), p)}:${i + 1}` });
+      }
+    });
+  }
+  return out;
+}
+
+test("every emoji the main and admin bots print in code is in the pack", () => {
+  const found = codeEmoji(path.join(__dirname, "..", "src"));
+  assert.ok(found.length > 200, `only ${found.length} emoji found in bot/src — the scanner is blind`);
+  // a vacuity check: the eighth set's own reasons are still there to be found
+  for (const ch of ["🧲", "🎲", "🚦"]) assert.ok(found.some((f) => strip(f.ch) === strip(ch)), `bot/src no longer prints ${ch} — re-check the eighth set`);
+  const missing = found.filter((f) => !NOT_PRINTED.has(f.ch) && !inPack(f.ch)).map((f) => `${f.ch} ${f.at}`);
+  assert.deepEqual(missing, [], "draw it (scripts/emoji/set8.js is the pattern), map it in ALIASES, or — if it is not ours — say why in NOT_PRINTED");
+});
+
+test("every template's emoji is in the pack — the operator's screens too", () => {
+  const seg = new Intl.Segmenter("en", { granularity: "grapheme" });
+  const missing = [];
+  for (const k of tpl.keys()) {
+    const v = tpl.baseValue(k);
+    const text = typeof v === "string" ? v : (v && (v.text || v.html)) || "";
+    for (const { segment } of seg.segment(text)) {
+      if (/\p{Extended_Pictographic}/u.test(segment) && !inPack(segment)) missing.push(`${segment} (${k})`);
+    }
+  }
+  assert.ok(tpl.keys().length > 150, "the template list is not being read");
+  assert.deepEqual([...new Set(missing)], [], "draw it, or map it in ALIASES");
 });

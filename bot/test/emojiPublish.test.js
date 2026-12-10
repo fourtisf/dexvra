@@ -45,10 +45,13 @@ const quiet = () => {};
 const noSleep = async () => {};
 const run = (tg, plan, extra = {}) => pub.publishSet({ token: "T", owner: "123456", plan, botUser: "dexvrabot", fetchImpl: tg.fetchImpl, log: quiet, sleep: noSleep, paceMs: 0, ...extra });
 
-test("the plans: both emoji sets in upload order, Dexbot's stickers, all within Telegram's limits", () => {
-  const [one, two, bot] = plansAll();
-  assert.deepEqual([one.base, two.base, bot.base], ["dexvra", "dexvratrade", "dexbot"]);
-  assert.equal(one.items.length + two.items.length, MANIFEST.emoji.length);
+test("the plans: every emoji set in upload order, Dexbot's stickers, all within Telegram's limits", () => {
+  const all = plansAll();
+  const [one] = all, bot = all[all.length - 1];
+  // "Dexvra" was full, so the eighth set is a third Telegram set: "Dexvra Extra"
+  assert.deepEqual(all.map((p) => p.base), ["dexvra", "dexvratrade", "dexvraextra", "dexbot"]);
+  assert.equal(all.find((p) => p.base === "dexvraextra").title, "Dexvra Extra Emoji");
+  assert.equal(all.filter((p) => p.kind === "emoji").reduce((n, p) => n + p.items.length, 0), MANIFEST.emoji.length);
   assert.deepEqual(one.items.slice(0, 3).map((i) => i.key), ["n1", "n2", "n3"]);
   for (const p of plansAll()) assert.deepEqual(pub.preflight(p), [], `${p.base} would be refused`);
   assert.equal(bot.type, "regular");
@@ -153,7 +156,7 @@ test("a set that exists as the other kind is never written into", async () => {
 test("emoji:ids reads the sets emoji:publish made first, then the hand-made names", async () => {
   const { defaultNames } = require("../scripts/emoji-ids");
   const fetchImpl = async () => ({ json: async () => ({ ok: true, result: { username: "DexvraBot" } }) });
-  assert.deepEqual(await defaultNames("T", MANIFEST, fetchImpl), [["dexvra_by_DexvraBot", "dexvra"], ["dexvratrade_by_DexvraBot", "dexvratrade"]]);
+  assert.deepEqual(await defaultNames("T", MANIFEST, fetchImpl), [["dexvra_by_DexvraBot", "dexvra"], ["dexvratrade_by_DexvraBot", "dexvratrade"], ["dexvraextra_by_DexvraBot", "dexvraextra"]]);
   const down = async () => { throw new Error("offline"); };
-  assert.deepEqual(await defaultNames("T", MANIFEST, down), [["dexvra"], ["dexvratrade"]], "getMe failing still tries the plain names");
+  assert.deepEqual(await defaultNames("T", MANIFEST, down), [["dexvra"], ["dexvratrade"], ["dexvraextra"]], "getMe failing still tries the plain names");
 });
