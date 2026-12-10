@@ -362,6 +362,111 @@ const FOOTER_LABELS = [
   // social label a few lines above it.
   ["X Alerts", "xlisting"],
 ];
+// ── The footer ROW, on every surface — "dexvra.io | Listing | Trending | Announcement" ──
+// "masa channel listing trending announcement tidak ada linknya": an operator's
+// saved buyer receipt carried this row with no link on it — pasted as plain text,
+// which loses every [label](url) — and the receipt never went through the
+// relink above, which only channel posts get. Only "dexvra.io" was blue, and
+// only because Telegram detects a bare domain by itself. A ROW is a line of the
+// last paragraph that carries a separator and at least TWO of these labels, so a
+// receipt's own "🔔 Dexvra Trending: <url>" lines (one label each, no separator)
+// are never touched. Singular and plural, and dexvra.io in any case, because the
+// wording is the operator's. A lone "X" in such a row is Dexvra's own X account:
+// the token's X lives in the social row, which is linked first.
+const FOOTER_ROW_LABELS = [
+  ["dexvra.io", "site", true],
+  ["Listings", "listing"],
+  ["Listing", "listing"],
+  ["Trending", "trending"],
+  ["Announcements", "announce"],
+  ["Announcement", "announce"],
+  ["X Alerts", "xlisting"],
+  ["X", "xlisting"],
+];
+const ROW_SEP = /[|·•]/;
+
+/** The footer row's label hits in one LINE: [{start, end, url}], or [] when the
+ *  line is not a row. `blocked(s, e)` says a span may not be linked (it already
+ *  is, or it sits inside an HTML tag). */
+function footerRowHits(line, urls, blocked) {
+  if (!ROW_SEP.test(line)) return [];
+  const hay = line.toLowerCase();
+  const hits = [];
+  for (const [label, key, anyCase] of FOOTER_ROW_LABELS) {
+    const at = (from) => (anyCase ? wordAt(hay, label.toLowerCase(), from) : wordAt(line, label, from));
+    for (let i = at(0); i !== -1; i = at(i + 1)) {
+      const s = i;
+      const e = i + label.length;
+      // part of a url or a path (https://dexvra.io/token/…), never the label
+      if (/[/@.]/.test(line[s - 1] || "") || /[/.]/.test(line[e] || "")) continue;
+      if (hits.some((h) => h.start < e && h.end > s)) continue; // "X" inside "X Alerts"
+      hits.push({ start: s, end: e, key });
+    }
+  }
+  if (hits.length < 2) return [];
+  return hits.filter((h) => urls[h.key] && !blocked(h.start, h.end)).map((h) => ({ ...h, url: urls[h.key] }));
+}
+
+/** The last paragraph's lines of `text`, as {s, start}. */
+function lastParagraph(text) {
+  const lines = splitLines(text);
+  let end = lines.length - 1;
+  while (end > 0 && lines[end].s.trim() === "") end--;
+  let start = end;
+  while (start > 0 && lines[start - 1].s.trim() !== "") start--;
+  return lines.slice(start, end + 1);
+}
+
+/** text_link entities for a bare footer row in a {text, entities} payload. */
+function footerRowLinks(text, ents, urls) {
+  const add = [];
+  for (const l of lastParagraph(text)) {
+    const blocked = (s, e) => overlapsLink([...ents, ...add], l.start + s, l.start + e);
+    for (const h of footerRowHits(l.s, urls, blocked)) {
+      add.push({ type: "text_link", offset: l.start + h.start, length: h.end - h.start, url: h.url });
+    }
+  }
+  return add;
+}
+
+/** The same row in a legacy HTML receipt: the labels are wrapped in <a>, except
+ *  inside a tag or an existing <a>…</a>. */
+function footerRowHtml(html, urls) {
+  const paragraph = lastParagraph(html);
+  let out = html;
+  for (const l of paragraph.reverse()) {
+    const guard = [];
+    const tagRe = /<a\b[^>]*>[\s\S]*?<\/a>|<[^>]*>/gi;
+    let m;
+    while ((m = tagRe.exec(l.s)) !== null) guard.push([m.index, m.index + m[0].length]);
+    const blocked = (s, e) => guard.some(([a, b]) => s < b && e > a);
+    const hits = footerRowHits(l.s, urls, blocked).sort((a, b) => b.start - a.start);
+    let line = l.s;
+    for (const h of hits) {
+      const href = String(h.url).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      line = `${line.slice(0, h.start)}<a href="${href}">${line.slice(h.start, h.end)}</a>${line.slice(h.end)}`;
+    }
+    out = out.slice(0, l.start) + line + out.slice(l.start + l.s.length);
+  }
+  return out;
+}
+
+/**
+ * A buyer receipt's footer row gets its channel links back, whatever shape the
+ * operator saved it in. A label that is already a link is left alone, so the
+ * shipped markup and a correctly saved copy render exactly as before.
+ */
+function relinkFooter(payload, urls = channelLinks()) {
+  if (!payload || typeof payload !== "object") return payload;
+  if (payload.html != null) {
+    const html = footerRowHtml(String(payload.html), urls);
+    return html === payload.html ? payload : { ...payload, html };
+  }
+  if (payload.text == null) return payload;
+  const add = footerRowLinks(payload.text, payload.entities || [], urls);
+  return add.length ? { ...payload, entities: [...(payload.entities || []), ...add] } : payload;
+}
+
 // The one-tap trade CTA label, however it's phrased ("⚡ Buy / Sell on Dexvra
 // Trade Bot" today, older "Trade on Dexvra Trade Bot") — matched loosely so the
 // paste-proof relink survives a rewording of the button.
@@ -528,6 +633,9 @@ function autoSocialLinks(p, urls) {
       }
     }
   }
+  // …and a footer ROW in its singular wording ("Listing | Announcement"), the
+  // same rule a buyer receipt gets — one owner for both surfaces.
+  add.push(...footerRowLinks(p.text, [...p.entities, ...add], urls));
   // Bare dexvra.io/… path labels (the token-page line pasted without its URL
   // markup) become real links to the same path.
   const host = String(SITE_URL || "").replace(/^https?:\/\//, "") || "dexvra.io";
@@ -822,4 +930,4 @@ function rankupPost(coin, rank, change24h) {
 // row on /ca reads `social_emojis` the same way, and re-implementing the entity
 // arithmetic in a second file is how a premium emoji ends up sliding onto the
 // wrong character on one card and not the other.
-module.exports = { liqEmoji, tierBadge, tierBadgeChar, listingPost, trendingPost, pumpPost, bannerPost, rankupPost, coinUrl, sym, chainName, chainEmoji, emojiMapTemplate, channelLinks, xMultiple, pumpMc };
+module.exports = { relinkFooter, liqEmoji, tierBadge, tierBadgeChar, listingPost, trendingPost, pumpPost, bannerPost, rankupPost, coinUrl, sym, chainName, chainEmoji, emojiMapTemplate, channelLinks, xMultiple, pumpMc };

@@ -2616,6 +2616,7 @@ const groups = () => {
 };
 
 module.exports = {
+  promoteTemplate,
   leadChainEmoji,
   dexvraFor: dexvraForLegacy,
   idInContext,

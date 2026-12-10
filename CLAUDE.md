@@ -19714,6 +19714,70 @@ premium icons need the bot to own a Fragment username, then
 `POST_BUTTON_ICONS=1` in `bot/.env`. `bot/` only, so `npm run deploy` does the
 ecosystem restart.
 
+## "masa channel listing trending announcement tidak ada linknya" — the receipt's footer row
+
+Reported with a trending receipt for $BELG. Its last line read
+`🌐 dexvra.io | 🚨 Listing | 🔥 Trending | 📢 Announcement`, and none of the four
+labels was a link. "dexvra.io" was blue only because Telegram detects a bare
+domain by itself.
+
+**Nothing in the render dropped a link.** The shipped receipts have no footer
+row at all. The operator's saved `success_trending` has one, and the render keeps
+its links in every stored shape (markup string, admin-pasted `{text, entities}`,
+legacy HTML). That was measured, not argued. So the saved receipt was **pasted
+as plain text**, which loses every `[label](url)`. Channel posts have always
+re-attached links by label after a paste (`autoSocials` in `channels/format.js`).
+A buyer receipt never went through that pass.
+
+- **`fmt.relinkFooter(payload)` gives the receipt its channel links back.** It
+  runs through `receipt()` in `fulfillment.js` for `success_listing`,
+  `success_listing_tiered`, `success_trending` and `success_banner`.
+  - It handles all three shapes. A `text_link` entity is added for markup and
+    entity payloads. An `<a>` is wrapped around the label in a legacy HTML
+    receipt, never inside a tag or an existing `<a>…</a>`.
+  - **A label that is already a link is kept**, so a correctly saved receipt
+    and the shipped banner render exactly as before.
+- **What counts as a ROW** (`footerRowHits`): a line of the LAST paragraph that
+  carries a separator (`|`, `·`, `•`) and at least TWO labels.
+  - A receipt's own `🔔 Dexvra Trending: <url>` lines (one label each, no
+    separator) are never touched.
+  - Neither is a sentence ("Your Listing is live and Trending").
+  - Labels: `dexvra.io` in any case, `Listing(s)`, `Trending`,
+    `Announcement(s)`, `X Alerts`, and a lone `X` (Dexvra's own X; the token's X
+    is in the social row, which is linked first).
+  - A label inside a url or a path (`https://dexvra.io/token/…`) is never one.
+- **Channel posts use the same rule** (one owner). `autoSocialLinks` runs the
+  row pass after its own footer pass. That pass only knew the plural wording
+  (`Listings`, `Announcements`) and `Dexvra.io`, so a pasted post saying
+  "Listing | Announcement" left those two words bare.
+- **The `{postLinks}` labels animate.** The plain 🔔 in the same screenshot came
+  from that variable. Variables are never promoted (a token name must not be
+  rewritten), but these labels are our own text, so `linkLines` promotes them
+  (`tpl.promoteTemplate`, now exported).
+
+```bash
+cd bot && node scripts/run-tests.js test/receiptFooterLinks.test.js   # 8 tests, no network
+```
+
+Twelve guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and four tests:
+- the receipt never relinked, or the trending receipt bypassing it;
+- the `{postLinks}` label not promoted;
+- one label counting as a row, or no separator needed;
+- the url guard dropped, or `X` doubled inside `X Alerts`;
+- `dexvra.io` case-sensitive again;
+- an existing link ignored, or the whole text searched instead of the last
+  paragraph;
+- the HTML guard dropped;
+- channel posts losing the row pass.
+
+⚠️ One SURVIVED its first run: the "no separator" mutant. Every fixture without
+a separator had one label per line. The sentence fixture is what kills it.
+
+**Config a fix depends on:** nothing. ⚠️ A receipt already sent keeps its bare
+row; the next receipt carries the links. `bot/` only, so `npm run deploy` does
+the ecosystem restart.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

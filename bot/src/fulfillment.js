@@ -1398,8 +1398,11 @@ async function fulfillBanner(ctx, order) {
 // ── Buyer success copy (premium markup — rendered to entities by tpl.render) ─
 // Post links are shown as RAW visible URLs (https://t.me/dexvralisting/6), not
 // hidden behind "open ↗" markup — operator preference from live testing.
+// The label is OUR text, so its emoji animate like the template's own do: a
+// variable is never promoted (a token name must not be rewritten), and the 🔔 a
+// saved receipt prints through {postLinks} went out plain beside Dexvra's tiles.
 function linkLines(links) {
-  return (links || []).map((l) => `${l.label}: ${l.url}`).join("\n");
+  return (links || []).map((l) => `${tpl.promoteTemplate(l.label)}: ${l.url}`).join("\n");
 }
 // The editable {announceX} placeholder — a clean "Announce on X" link when a
 // tweet exists, empty otherwise (collapseGaps drops the blank line).
@@ -1425,9 +1428,18 @@ function linkVars(links) {
   return { listingUrl: url("listing"), xUrl: url("x"), announceUrl: url("announce"), trendingUrl: url("trending") };
 }
 
+/** A buyer receipt: rendered, then its footer row ("dexvra.io | Listing |
+ *  Trending | Announcement") gets its channel links back. An operator's saved
+ *  receipt is usually PASTED as plain text, which loses every [label](url), and
+ *  "masa channel listing trending announcement tidak ada linknya" was a receipt
+ *  whose row said the channels and linked none of them. */
+function receipt(key, vars, opts) {
+  return fmt.relinkFooter(tpl.render(key, vars, opts));
+}
+
 function successListing(coin, links, { hours = 0 } = {}) {
   const tiered = coin.tier && String(coin.tier).toUpperCase() !== "XPRESS";
-  return tpl.render(
+  return receipt(
     tiered ? "success_listing_tiered" : "success_listing",
     {
       symbol: premium.sanitizeVar(fmt.sym(coin.symbol)),
@@ -1446,7 +1458,7 @@ function successListing(coin, links, { hours = 0 } = {}) {
   );
 }
 function successTrending(coin, hours, links) {
-  return tpl.render(
+  return receipt(
     "success_trending",
     {
       symbol: premium.sanitizeVar(fmt.sym(coin.symbol)),
@@ -1484,7 +1496,7 @@ function utcStamp(ms) {
 // minute would otherwise expect the banner to be live too.
 function successBanner(run, links, xUrl, queued) {
   const when = utcStamp;
-  return tpl.render("success_banner", {
+  return receipt("success_banner", {
     slot: premium.sanitizeVar(run.slot),
     startsAt: when(run.startsAt),
     endsAt: when(run.endsAt),
@@ -1675,6 +1687,8 @@ module.exports = {
   _bannerCoinOf: bannerCoinOf,
   bannerFigures,
   _successBanner: successBanner, // buyer copy — tested directly (see banner.test.js)
+  _successTrending: successTrending,
+  _successListing: successListing,
   // The artwork path. Exported because "the banner drew the Dexvra mark over a
   // token whose logo we had" is invisible to a source scan: both the broken and
   // the fixed version call fetch() with a url, and only DRIVING them says which
