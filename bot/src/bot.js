@@ -278,6 +278,13 @@ async function startBot() {
   require("./db/mediaMirror").startSweep();
 
   const bot = new Telegraf(BOT_TOKEN, { handlerTimeout: 120000 });
+  // Dexvra's premium emoji in every message written in code (premiumOut.js).
+  // Telegraf builds a NEW Telegram client per update, so decorating bot.telegram
+  // alone would miss every ctx.reply: the middleware decorates each update's own
+  // client, and it goes FIRST so nothing replies before it.
+  const premiumOut = require("./helpers/premiumOut");
+  premiumOut.install(bot.telegram);
+  bot.use(premiumOut.middleware());
   // ⚠️ THE ALERT CHANNEL IS ATTACHED FIRST, BEFORE applyMiddleware.
   //
   // `applyMiddleware` calls `setupMonitoring`, which starts every background

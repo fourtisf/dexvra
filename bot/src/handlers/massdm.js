@@ -195,14 +195,16 @@ async function showPreview(ctx) {
   const s = ctx.session;
   const f = s.massForm;
   s.awaitingField = null;
-  const extra = (f.entities || []).length
+  // the buyer's own words: shown exactly as they will be broadcast (premiumOut keeps out)
+  const { keepPlain } = require("../helpers/premiumOut");
+  const extra = keepPlain((f.entities || []).length
     ? { entities: f.entities, disable_web_page_preview: true }
-    : { disable_web_page_preview: true };
+    : { disable_web_page_preview: true });
   f.mediaShown = true;
   try {
     if (f.mediaFileId) {
       const method = REPLY_METHOD[f.mediaType] || REPLY_METHOD.photo;
-      await ctx[method](f.mediaFileId, f.text ? { caption: f.text, caption_entities: f.entities } : {});
+      await ctx[method](f.mediaFileId, keepPlain(f.text ? { caption: f.text, caption_entities: f.entities } : {}));
     } else if (f.text) {
       await ctx.reply(f.text, extra);
     }

@@ -18973,6 +18973,97 @@ owner has Telegram Premium; channel posts go through the GramJS account.
 ⚠️ This touches `shared/`, `bot/`, `scripts/` and a test in `src/`, so
 `npm run deploy` restarts all three bot processes and rebuilds the web app.
 
+#### "upload dan integrasikan emoji premium ke … semua ecosystem dexvra" — the text written in CODE, and the upload
+
+Asked straight after the preview sheets. Two halves.
+
+**1. The upload cannot happen from a cloud session, and that is not a gap in the
+code.** The bot token lives only in `/opt/dexvra/bot/.env`, and this sandbox's
+egress refuses `api.telegram.org` (`connect_rejected`). A Bot API token travels
+in the URL path, so the session's credential proxy, which injects HEADERS,
+cannot carry it either. `npm run emoji:publish` on the box is the upload. It
+now ends by printing the `t.me/addemoji/…` links and the restart line with this
+checkout's real path, because nothing animates until every bot reloads the ids.
+
+**2. Every message the main and admin bots write IN CODE gets Dexvra's emoji —
+`bot/src/helpers/premiumOut.js`.** Templates already promote their own emoji at
+render. Everything written as a string in a handler (`✅ Saved`, `⚠️ That
+address is not valid`, every @dexvraadminbot screen) stayed plain.
+
+- **It is the transport**, the way the trade bot decides in its `tg()`. It wraps
+  Telegraf's `callApi` on `bot.telegram` and, through the FIRST middleware, on
+  every update's own client.
+  - ⚠️ **Telegraf builds a NEW Telegram client per update**
+    (`handleUpdate`: `new Telegram(this.token, …)`), so wrapping `bot.telegram`
+    alone would have missed every `ctx.reply`.
+  - The admin bot's main-bot client (`mainBotApi`) is wrapped too.
+- **HTML** gets `<tg-emoji>` through `shared/emoji/premiumize.js`, now the ONE
+  HTML walker. The trade bot's `premiumEmoji.js` requires it; two walkers is how
+  one of them comes to wrap an emoji inside a `<code>` address. **Plain text**
+  (no parse mode, no entities) gets `custom_emoji` entities through
+  `premium.promoteEmoji`.
+- **The main bot's MEANING** (`dexvra.idForChar`: MAIN_BOT, then the first
+  upload). 🔷 is Ethereum here and Arbitrum in the trade bot. ✖ and 🔢 stay
+  plain: this code means "close" and "a number", the pack draws the X logo and 11.
+- **Never decorated:**
+  - **a channel.** It is in neither half of Telegram's rule. A channel and a
+    supergroup share the `-100…` shape, so a negative id is decorated only after
+    an update from it said `group`/`supergroup`;
+  - **a payload with entities, or Markdown.** That is a template or a project's
+    own text;
+  - **a payload marked `dexvraPlainEmoji`**: every `payloadArgs` template render
+    (its `{vars}` are never rewritten — the standing rule) and CONTENT (the paid
+    Mass DM's `jobExtra`, the admin broadcast's, the Mass DM preview, which must
+    show exactly what goes out). The marker is always stripped before the
+    request;
+  - **button labels**, which carry no custom emoji.
+- ⚠️ **A refusal never costs the message.** A 400 naming emoji or entities is
+  answered by sending the caller's payload as given. Only one naming EMOJI
+  pauses the decoration for an hour, with one warning: a broken-HTML refusal is
+  about the message, not the emoji. Anything else is thrown exactly as before.
+- `BOT_PREMIUM_EMOJI=0` turns it off; nothing published means nothing changes.
+
+```bash
+cd bot && node scripts/run-tests.js test/premiumOut.test.js   # 14 tests, no network, driven through a real Telegraf
+```
+
+Twenty-eight guarantees are MUTATION-TESTED rather than argued, and each fails
+a test:
+- **chats:** every chat allowed, a channel noted as a group, neither middleware
+  half (install, note);
+- **what is left alone:** ✖/🔢 decorated, the marker kept or ignored, Markdown
+  or entities decorated, the switch ignored, captions off, a copy decorated, the
+  trade bot's meaning used;
+- **refusals:** none recognised, every error retried, every refusal pausing, the
+  pause ignored, the retry sending the decorated payload;
+- **wiring:** a second install wrapping the wrapper, the plain-text path off,
+  template, legacy-HTML, Mass DM, broadcast and preview sends unmarked, either
+  bot's middleware removed, the admin bot's main-bot client raw.
+
+⚠️ Two SURVIVED their first run, both test gaps: the meaning test used 🟢 (a
+status dot to both bots), and the idempotence test returned the client either
+way.
+
+What stays plain, on purpose: internal tables (tokenEmoji's letter fallbacks,
+the old chain colours), the ops/report channel (a channel), X posts and the
+website (not Telegram).
+
+**Config a fix depends on:** run on the box, from the account that owns the
+sets (it must have pressed Start on the main bot):
+
+```bash
+cd /opt/dexvra && npm run deploy
+```
+
+```bash
+cd /opt/dexvra/bot && npm run emoji:publish
+```
+
+…then the restart line it prints. ⚠️ Custom emoji animate in DMs and groups
+only while each bot's @BotFather OWNER has Telegram Premium (the main bot and
+@dexvraadminbot are two bots). ⚠️ `shared/`, `bot/` and `tradebot/` changed, so
+`npm run deploy` restarts all three bot processes.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

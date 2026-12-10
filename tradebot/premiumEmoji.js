@@ -23,45 +23,9 @@
 
 const dexvra = require('../shared/emoji/dexvraIds');
 
-// Telegram's own ceiling on custom emoji in one message
-const MAX_PER_MESSAGE = 100;
-const SKIP_TAGS = new Set(['code', 'pre', 'a', 'tg-emoji']);
-const seg = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('en', { granularity: 'grapheme' }) : null;
+// the HTML walker has one owner, shared with the main and admin bots
+const { premiumize, MAX_PER_MESSAGE } = require('../shared/emoji/premiumize');
 const off = () => /^(0|false|off|no)$/i.test(String(process.env.TRADEBOT_PREMIUM_EMOJI || '').trim());
-
-/**
- * Pure: an HTML message text → the same text with each emoji the lookup knows
- * wrapped as a custom emoji. `idFor(grapheme)` returns an id or null.
- */
-function premiumize(html, idFor, max = MAX_PER_MESSAGE) {
-  if (typeof html !== 'string' || !html || !seg) return html;
-  const parts = html.split(/(<[^>]*>)/);
-  const depth = new Map();
-  let skipping = 0, used = 0, changed = false;
-  for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
-    if (!p) continue;
-    if (p[0] === '<') {
-      const m = /^<\s*(\/)?\s*([a-zA-Z][\w-]*)/.exec(p);
-      if (m && SKIP_TAGS.has(m[2].toLowerCase())) {
-        const name = m[2].toLowerCase();
-        const d = depth.get(name) || 0;
-        if (m[1]) { if (d > 0) { depth.set(name, d - 1); skipping--; } }
-        else if (!/\/\s*>$/.test(p)) { depth.set(name, d + 1); skipping++; }
-      }
-      continue;
-    }
-    if (skipping > 0 || used >= max) continue;
-    let out = '';
-    for (const { segment } of seg.segment(p)) {
-      const id = used < max ? idFor(segment) : null;
-      if (id) { out += `<tg-emoji emoji-id="${id}">${segment}</tg-emoji>`; used++; changed = true; }
-      else out += segment;
-    }
-    parts[i] = out;
-  }
-  return changed ? parts.join('') : html;
-}
 
 // "this message carried custom emoji Telegram would not take": then the plain
 // text is sent instead, and the trade bot stops trying for a while

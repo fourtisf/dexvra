@@ -3281,7 +3281,7 @@ async function launchBroadcast(ctx, test) {
 let mainBotApi = null;
 try {
   const { BOT_TOKEN } = require("../config/constants");
-  if (BOT_TOKEN) mainBotApi = new Telegraf(BOT_TOKEN).telegram;
+  if (BOT_TOKEN) mainBotApi = require("../helpers/premiumOut").install(new Telegraf(BOT_TOKEN).telegram);
 } catch {
   /* main-bot DMs are best-effort */
 }
@@ -3289,6 +3289,12 @@ try {
 // ── Bot ──────────────────────────────────────────────────────────────────────
 function build() {
   const bot = new Telegraf(ADMIN_BOT_TOKEN, { handlerTimeout: 60000 });
+  // Dexvra's premium emoji on every admin screen (premiumOut.js): first, before
+  // anything can reply. A per-update client is built for each update, hence the
+  // middleware beside the install on bot.telegram.
+  const premiumOut = require("../helpers/premiumOut");
+  premiumOut.install(bot.telegram);
+  bot.use(premiumOut.middleware());
   bot.use(session({ getSessionKey: (ctx) => (ctx.from && ctx.chat ? `${ctx.from.id}:${ctx.chat.id}` : undefined), defaultSession: () => ({}) }));
 
   const start = async (ctx) => {

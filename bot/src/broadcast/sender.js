@@ -22,7 +22,12 @@ function retryAfter(e) {
 /** Caption/text extra for a job: admin-composed entities (premium emoji kept —
  *  Telegram strips custom emoji it can't send, leaving the unicode fallback)
  *  or legacy HTML when the compose had no entities. */
-function jobExtra(job, forCaption) {
+// ⚠️ CONTENT, not copy: an admin-composed broadcast keeps the emoji it was
+// written with — the transport decorator (premiumOut.js) is told to keep out.
+const { keepPlain } = require("../helpers/premiumOut");
+const jobExtra = (job, forCaption) => keepPlain(jobExtraRaw(job, forCaption));
+
+function jobExtraRaw(job, forCaption) {
   const ents = job.entities || [];
   if (ents.length) {
     return forCaption
@@ -79,7 +84,7 @@ async function editOne(telegram, job, userId) {
         mid,
         undefined,
         job.text,
-        ents.length ? { caption_entities: ents } : { parse_mode: "HTML" },
+        keepPlain(ents.length ? { caption_entities: ents } : { parse_mode: "HTML" }),
       );
     } else {
       await telegram.editMessageText(userId, mid, undefined, job.text, jobExtra(job, false));

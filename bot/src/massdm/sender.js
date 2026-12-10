@@ -19,7 +19,12 @@ function retryAfter(e) {
   return null;
 }
 
-function jobExtra(job, forCaption) {
+// ⚠️ CONTENT, not copy: a paid broadcast goes out with the emoji the buyer (or
+// the listing card) gave it — the transport decorator is told to keep out.
+const { keepPlain } = require("../helpers/premiumOut");
+const jobExtra = (job, forCaption) => keepPlain(jobExtraRaw(job, forCaption));
+
+function jobExtraRaw(job, forCaption) {
   const ents = job.entities || [];
   if (ents.length) {
     return forCaption

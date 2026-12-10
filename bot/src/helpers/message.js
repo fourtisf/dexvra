@@ -13,13 +13,18 @@
 const log = require("./logger");
 
 const HTML = { parse_mode: "HTML", disable_web_page_preview: true };
+// A template render has already promoted its own emoji (templates.js); the
+// transport decorator (premiumOut.js) must not reach into its {vars} — a
+// project's text is never rewritten. A plain string is code-written copy and
+// stays unmarked, so the decorator gives it Dexvra's emoji.
+const { MARK } = require("./premiumOut");
 
 /** Payload → { text, extra } for sendMessage / { text, extra } captions. */
 function payloadArgs(payload, forCaption = false) {
   if (payload && typeof payload === "object") {
-    if (payload.html != null) return { text: payload.html, extra: { ...HTML } };
+    if (payload.html != null) return { text: payload.html, extra: { ...HTML, [MARK]: true } };
     const ents = payload.entities || [];
-    const extra = { disable_web_page_preview: true };
+    const extra = { disable_web_page_preview: true, [MARK]: true };
     if (ents.length) extra[forCaption ? "caption_entities" : "entities"] = ents;
     return { text: payload.text || "", extra };
   }
