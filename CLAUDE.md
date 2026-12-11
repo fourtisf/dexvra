@@ -20223,8 +20223,7 @@ per count, the way the premium stills are (`gainersPremium.js`):
   draws t = 0. **A short board draws the design for its count** (`designFor`).
 - **The same contract as Prism** (`still`, `render` → `{media, mediaType:
   "animation", ext: "mp4", still}`, never throws), so wiring the set in is the
-  Prism wiring again. ⚠️ **It is NOT on the admin panel yet**: that waits for
-  the operator's verdict on the ten videos.
+  Prism wiring again. It is on the admin panel now (the section after this one).
 - ⚠️ **A frame must not inherit the previous frame's context.** The still is
   drawn on a FRESH context and the video's frames on a USED one, so the header's
   leftover `textBaseline = "middle"` drew the Halo's price line 7px higher in the
@@ -20253,7 +20252,60 @@ dropped, the % kept with 📈 off, a Matrix glitch on frame 0, the Halo rays
 turned off their symmetry, and a half turn in the Orbit, the Podium spins and
 the Flip wave. Each fails a test.
 
-**Config a fix depends on:** nothing. `bot/` only, and nothing calls the set yet.
+**Config a fix depends on:** nothing. `bot/` only.
+
+### "ok all good tambahkan ke admin bot with carwfullly" — 💎 Sapphire is on the panel
+
+The ten videos were approved, and the set is wired in exactly as 💠 Prism is.
+
+| where | what |
+| --- | --- |
+| 📊 Banner Top Gainers | a 💎1 … 💎10 row (two rows of five) UNDER Prism's row, above 🖼 Classic layouts |
+| ⚙️ → 🖼 Default layout | each Sapphire board can be the daily layout, and can join the 🎲 rotation |
+| the preview | sent as an ANIMATION; the tap says "Building the 💎 animated preview"; the card says "💎 animated" |
+| 📤 Post | queued as an animation with its still; the main bot sends it with `sendMedia` |
+| the daily post | `sendMedia` from a temp `.mp4` that is then removed (`sendClip`, now named for both sets) |
+
+- **One table of animated sets** (`gainersRender.js` `ANIMATED`: the module
+  that draws a set and the emoji its row and card carry). `isAnimated`,
+  `markOf`, `countOf`, `labelOf`, `buttonOf` and the render route all read it,
+  so a third set is a line there, not a branch in every function.
+- **`renderClip(mod, o)` is the one clip route** for both sets: the MP4, or its
+  frame 0 when this host cannot encode one (with a WARN), and every figure
+  switch (📈 🏦 💲) is handed down.
+- **Still ADDITIVE.** 🎲 random with an empty rotation draws from the premium
+  stills only; a Sapphire board is posted only when an operator picks it or
+  puts it in the rotation.
+- `gainersConfig` validates a stored id against `gr.TEMPLATE_IDS`, so the set
+  is accepted there with no change of its own; an id outside every set is
+  still dropped.
+- The per-card MC / price guard (`gainersMcPrice.test.js`) walks
+  `gr.TEMPLATE_IDS`, and its `drawStill` THREW for the new set until it was
+  taught it. That is the guard working: Sapphire prints its own MC and price on
+  every card, with no exemption.
+- `node scripts/gainers-preview.js blue7` writes the still and the MP4.
+- ⚠️ **A Sapphire preview takes several seconds** (an 8 s clip at 24 fps, 4–12 s
+  to encode here), and the admin bot answers nothing else while it draws: the
+  same trade Prism already makes. Telegraf waits for a handler before it fetches
+  the next update, so a 📈/🏦/💲 tap on the card re-renders the clip too.
+
+```bash
+cd bot && node scripts/run-tests.js test/gainersBlueWiring.test.js test/gainersMcPrice.test.js   # 9 + 6 tests, no network
+```
+
+Fifteen guarantees are MUTATION-TESTED rather than argued, and each fails a
+test:
+- **the render door:** the set dropped from `TEMPLATE_IDS`, dropped from
+  `ANIMATED`, marked 💠, routed only for Prism, routed without the figure
+  switches, no still fallback, `buttonOf` back to Prism's, and 🎲 random
+  rolling Sapphire by default;
+- **the panel:** the row removed, the row above Prism's, the home text's line
+  removed, the building note back to Prism-only, the card's tag back to 💠, the
+  row cut to five boards;
+- **the guard:** `drawStill` not taught the set.
+
+**Config a fix depends on:** nothing. `bot/` only, so `npm run deploy` does the
+ecosystem restart (the admin bot draws the preview, the main bot posts).
 
 ## Conventions
 

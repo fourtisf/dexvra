@@ -40,7 +40,7 @@ async function drainQueue() {
   for (const job of store.pending()) {
     if (!(await store.claim(job.id))) continue; // another tick got it
     try {
-      // A 💠 Prism board is a looping MP4 (gainersPrism.js) and goes out as an
+      // A 💠 Prism or 💎 Sapphire board is a looping MP4 and goes out as an
       // animation — sending an MP4 through sendPhoto would fail it. Every
       // other board is a still.
       const msg = job.mediaType === "animation"
@@ -108,13 +108,13 @@ async function postNow({ template = null, by = "schedule" } = {}) {
 }
 
 /**
- * A 💠 Prism clip (MP4) to the channel. Through a temp FILE, never a Buffer:
+ * An animated board (💠 Prism, 💎 Sapphire — an MP4) to the channel. Through a temp FILE, never a Buffer:
  * the GramJS path names a Buffer upload "photo.png", and an MP4 under that
  * name is not an animation. A path keeps its .mp4 — the shape the queued
  * admin post has always used — and the file is removed whatever happens.
  */
 async function sendClip(channel, out, caption, pin) {
-  const file = path.join(os.tmpdir(), `dexvra-prism-post-${process.pid}-${Date.now()}.mp4`);
+  const file = path.join(os.tmpdir(), `dexvra-clip-post-${process.pid}-${Date.now()}.mp4`);
   await fs.writeFile(file, out.media);
   try {
     return await post.sendMedia(channel, { type: "animation", source: file }, caption, { pin });

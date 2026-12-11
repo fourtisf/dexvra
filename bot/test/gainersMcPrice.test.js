@@ -93,12 +93,15 @@ test("⚠️ with MC OFF no template draws the market cap or an MCap heading; wi
 // ships, or the first assertion below fails.
 const gr = require("../src/gainersRender");
 const prism = require("../src/gainersPrism");
-// An id from neither set THROWS rather than reaching gb.render, which would
+const blue = require("../src/gainersBlue");
+// An id from no known set THROWS rather than reaching gb.render, which would
 // draw its fallback board and pass on somebody else's figures. (Neutral to a
-// mutation run today — every id is one of the two sets — it fires the day a
-// third set is added to gr.TEMPLATE_IDS without being taught here.)
+// mutation run today — every id is one of the known sets — it fires the day
+// another set is added to gr.TEMPLATE_IDS without being taught here. It did
+// fire for 💎 Sapphire, which is how it was taught.)
 const drawStill = (id, o) => {
   if (gr.isPrism(id)) return prism.still({ ...o, template: id });
+  if (gr.isSapphire(id)) return blue.still({ ...o, template: id });
   if (gb.isTemplate(id)) return gb.render({ ...o, template: id });
   throw new Error(`${id}: a template set this guard cannot render — teach drawStill the new set`);
 };

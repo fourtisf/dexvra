@@ -5,6 +5,7 @@
 //   node scripts/gainers-preview.js --live list5
 //   node scripts/gainers-preview.js --no-pct   # what the admin's "% gain OFF" publishes
 //   node scripts/gainers-preview.js prism5     # 💠 Prism: the still (frame 0) AND the MP4
+//   node scripts/gainers-preview.js blue7      # 💎 Sapphire: the same, for the blue set
 //
 // Sample mode needs no network, no DB and no bot token — it is the fastest way
 // to see what a layout change did. --live goes through gainers.topGainers(), so
@@ -62,7 +63,7 @@ const SAMPLE = [
     } else {
       coins = SAMPLE.slice(0, n).map((c) => ({ ...c, url: `https://dexvra.io/token/${c.chain}/${c.address}` }));
     }
-    if (gr.isPrism(id)) {
+    if (gr.isAnimated(id)) {
       // the render door itself: the clip, and the still it posts beside it
       const res = await gr.render({ template: id, coins, dateText, showPct });
       if (!res) {

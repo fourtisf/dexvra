@@ -21,20 +21,43 @@
 // replacement ("Tambahan saja"). So the premium still set stays the front set
 // and the 🎲 random default, and a Prism id renders through gainersPrism.js
 // to a looping MP4 plus its frame 0 as the still. See CLAUDE.md, "💠 Prism".
+//
+// 💎 SAPPHIRE is the second animated set, added the same way ("ok all good
+// tambahkan ke admin bot", 2026-12): ten blue designs, one per count
+// (gainersBlue/). It is a row under Prism, never the 🎲 default, and it goes
+// through the same clip path — the MP4, or its frame 0 when no clip can be
+// encoded. See CLAUDE.md, "💎 Sapphire".
 const gb = require("./gainersBanner");
 const prism = require("./gainersPrism");
+const blue = require("./gainersBlue");
 const log = require("./helpers/logger");
 
 const PREMIUM_IDS = gb.PREMIUM_IDS;
 const CLASSIC_IDS = gb.CLASSIC_IDS;
 const PRISM_IDS = prism.IDS;
-// Every id the panel may pick or store: the stills, then the Prism row.
-const TEMPLATE_IDS = [...gb.TEMPLATE_IDS, ...PRISM_IDS];
+const SAPPHIRE_IDS = blue.IDS;
+// Every id the panel may pick or store: the stills, then the Prism row, then
+// the Sapphire row. gainersConfig validates a stored id against THIS list, so
+// a set that is not on it cannot be saved as the daily layout.
+const TEMPLATE_IDS = [...gb.TEMPLATE_IDS, ...PRISM_IDS, ...SAPPHIRE_IDS];
 
 const isPrism = (id) => prism.isTemplate(id);
-const isTemplate = (id) => gb.isTemplate(id) || isPrism(id);
-const countOf = (id) => (isPrism(id) ? prism.countOf(id) : gb.countOf(id));
-const labelOf = (id) => (isPrism(id) ? prism.labelOf(id) : gb.labelOf(id));
+const isSapphire = (id) => blue.isTemplate(id);
+/** The animated sets: each is { mod, mark } — the module that draws it and the
+ *  emoji its row and its preview card carry. ONE table, so a third set is a
+ *  line here rather than a branch in every function below. */
+const ANIMATED = [
+  { mod: prism, mark: "💠" },
+  { mod: blue, mark: "💎" },
+];
+const animSetOf = (id) => ANIMATED.find((a) => a.mod.isTemplate(id)) || null;
+const isAnimated = (id) => Boolean(animSetOf(id));
+/** "💠" / "💎" for an animated id, "" for a still. */
+const markOf = (id) => { const a = animSetOf(id); return a ? a.mark : ""; };
+const isTemplate = (id) => gb.isTemplate(id) || isAnimated(id);
+const countOf = (id) => { const a = animSetOf(id); return a ? a.mod.countOf(id) : gb.countOf(id); };
+const labelOf = (id) => { const a = animSetOf(id); return a ? a.mod.labelOf(id) : gb.labelOf(id); };
+const buttonOf = (id) => { const a = animSetOf(id); return a ? a.mod.buttonOf(id) : labelOf(id); };
 const isPremium = (id) => PREMIUM_IDS.includes(id);
 
 /**
@@ -58,7 +81,8 @@ function pickTemplate(id, { pool = [], rng = Math.random } = {}) {
  *   still it IS `media`; for 💠 Prism it is the clip's frame 0).
  */
 async function render({ template, coins, dateText = "", showPct = true, showMcap = true, showPrice = true, bgPath = null }) {
-  if (isPrism(template)) return renderPrism({ template, coins, dateText, showPct, showMcap, showPrice });
+  const anim = animSetOf(template);
+  if (anim) return renderClip(anim.mod, { template, coins, dateText, showPct, showMcap, showPrice });
   try {
     const png = await gb.render({ template, coins, dateText, showPct, showMcap, showPrice, bgPath });
     return png ? { id: template, kind: "image", media: png, mediaType: "photo", ext: "png", still: png } : null;
@@ -69,16 +93,16 @@ async function render({ template, coins, dateText = "", showPct = true, showMcap
 }
 
 /**
- * 💠 Prism: the looping MP4, or — when this host cannot encode one (no
- * ffmpeg, a broken encoder) — its frame 0 as a still, so the operator's pick
- * still posts the approved design instead of nothing. Never throws.
- * (bgPath is not taken: Prism's poster panel IS its backdrop.)
+ * An animated set (💠 Prism, 💎 Sapphire): the looping MP4, or — when this host
+ * cannot encode one (no ffmpeg, a broken encoder) — its frame 0 as a still, so
+ * the operator's pick still posts the approved design instead of nothing.
+ * Never throws. (bgPath is not taken: each set draws its own backdrop.)
  */
-async function renderPrism(o) {
+async function renderClip(mod, o) {
   try {
-    const out = await prism.render(o);
+    const out = await mod.render(o);
     if (out) return { id: o.template, kind: "animation", ...out };
-    const png = await prism.still(o);
+    const png = await mod.still(o);
     if (png) {
       log.warn(`[gainers] ${o.template}: the clip did not render — posting its still frame instead`);
       return { id: o.template, kind: "image", media: png, mediaType: "photo", ext: "png", still: png };
@@ -94,11 +118,15 @@ module.exports = {
   PREMIUM_IDS,
   CLASSIC_IDS,
   PRISM_IDS,
+  SAPPHIRE_IDS,
   TEMPLATE_IDS,
   isTemplate,
   isPremium,
   isPrism,
-  buttonOf: (id) => prism.buttonOf(id),
+  isSapphire,
+  isAnimated,
+  markOf,
+  buttonOf,
   countOf,
   labelOf,
   pickTemplate,
