@@ -1,0 +1,258 @@
+{
+  "mascot": "Dexbot",
+  "finish": "midnight",
+  "source": "scripts/mascot",
+  "hero": "dexbot-hero.jpg",
+  "body": "dexbot.png",
+  "avatar": "dexbot-avatar.png",
+  "stickerPx": 512,
+  "animated": {
+    "format": "webm",
+    "codec": "vp9",
+    "alpha": true,
+    "px": 512,
+    "fps": 30
+  },
+  "poses": [
+    {
+      "id": "hello",
+      "label": "GM",
+      "use": "Greeting",
+      "sticker": "stickers/dexbot-hello.png",
+      "image": "poses/dexbot-hello.webp",
+      "animated": "animated/dexbot-hello.webm",
+      "seconds": 2.8,
+      "caption": "GM!"
+    },
+    {
+      "id": "thumbsup",
+      "label": "Nice",
+      "use": "Agreement / well done",
+      "sticker": "stickers/dexbot-thumbsup.png",
+      "image": "poses/dexbot-thumbsup.webp",
+      "animated": "animated/dexbot-thumbsup.webm",
+      "seconds": 2.4,
+      "caption": "NICE!"
+    },
+    {
+      "id": "lfg",
+      "label": "LFG",
+      "use": "Celebration / pump",
+      "sticker": "stickers/dexbot-lfg.png",
+      "image": "poses/dexbot-lfg.webp",
+      "animated": "animated/dexbot-lfg.webm",
+      "seconds": 2.8,
+      "caption": "LFG!"
+    },
+    {
+      "id": "gem",
+      "label": "Gem",
+      "use": "A good token found",
+      "sticker": "stickers/dexbot-gem.png",
+      "image": "poses/dexbot-gem.webp",
+      "animated": "animated/dexbot-gem.webm",
+      "seconds": 2.8,
+      "caption": "GEM!"
+    },
+    {
+      "id": "moon",
+      "label": "To the moon",
+      "use": "Price going up",
+      "sticker": "stickers/dexbot-moon.png",
+      "image": "poses/dexbot-moon.webp",
+      "animated": "animated/dexbot-moon.webm",
+      "seconds": 2.4,
+      "caption": "TO THE MOON"
+    },
+    {
+      "id": "alert",
+      "label": "Scam alert",
+      "use": "Scam or risk warning",
+      "sticker": "stickers/dexbot-alert.png",
+      "image": "poses/dexbot-alert.webp",
+      "animated": "animated/dexbot-alert.webm",
+      "seconds": 2.4,
+      "caption": "SCAM ALERT"
+    },
+    {
+      "id": "sad",
+      "label": "Rekt",
+      "use": "Loss / failed trade",
+      "sticker": "stickers/dexbot-sad.png",
+      "image": "poses/dexbot-sad.webp",
+      "animated": "animated/dexbot-sad.webm",
+      "seconds": 2.8,
+      "caption": "REKT"
+    },
+    {
+      "id": "love",
+      "label": "Love it",
+      "use": "Thanks / appreciation",
+      "sticker": "stickers/dexbot-love.png",
+      "image": "poses/dexbot-love.webp",
+      "animated": "animated/dexbot-love.webm",
+      "seconds": 2.6,
+      "caption": "LOVE IT!"
+    },
+    {
+      "id": "sleep",
+      "label": "GN",
+      "use": "Good night / offline",
+      "sticker": "stickers/dexbot-sleep.png",
+      "image": "poses/dexbot-sleep.webp",
+      "animated": "animated/dexbot-sleep.webm",
+      "seconds": 2.8,
+      "caption": "GN"
+    },
+    {
+      "id": "think",
+      "label": "Hmm",
+      "use": "Thinking / processing",
+      "sticker": "stickers/dexbot-think.png",
+      "image": "poses/dexbot-think.webp",
+      "animated": "animated/dexbot-think.webm",
+      "seconds": 2.8,
+      "caption": "HMM..."
+    },
+    {
+      "id": "wagmi",
+      "label": "WAGMI",
+      "use": "We're all gonna make it",
+      "sticker": "stickers/dexbot-wagmi.png",
+      "image": "poses/dexbot-wagmi.webp",
+      "animated": "animated/dexbot-wagmi.webm",
+      "seconds": 2.8,
+      "caption": "WAGMI"
+    },
+    {
+      "id": "hodl",
+      "label": "HODL",
+      "use": "Holding on through the dip",
+      "sticker": "stickers/dexbot-hodl.png",
+      "image": "poses/dexbot-hodl.webp",
+      "animated": "animated/dexbot-hodl.webm",
+      "seconds": 2.6,
+      "caption": "HODL"
+    },
+    {
+      "id": "gg",
+      "label": "GG",
+      "use": "Good game / well played",
+      "sticker": "stickers/dexbot-gg.png",
+      "image": "poses/dexbot-gg.webp",
+      "animated": "animated/dexbot-gg.webm",
+      "seconds": 2.6,
+      "caption": "GG"
+    },
+    {
+      "id": "ser",
+      "label": "Ser",
+      "use": "Polite nod / greeting a fellow trader",
+      "sticker": "stickers/dexbot-ser.png",
+      "image": "poses/dexbot-ser.webp",
+      "animated": "animated/dexbot-ser.webm",
+      "seconds": 2.8,
+      "caption": "SER"
+    },
+    {
+      "id": "bignews",
+      "label": "Big news",
+      "use": "An announcement",
+      "sticker": "stickers/dexbot-bignews.png",
+      "image": "poses/dexbot-bignews.webp",
+      "animated": "animated/dexbot-bignews.webm",
+      "seconds": 2.6,
+      "caption": "BIG NEWS!"
+    },
+    {
+      "id": "lol",
+      "label": "LOL",
+      "use": "That's funny",
+      "sticker": "stickers/dexbot-lol.png",
+      "image": "poses/dexbot-lol.webp",
+      "animated": "animated/dexbot-lol.webm",
+      "seconds": 2.4,
+      "caption": "LOL"
+    },
+    {
+      "id": "wow",
+      "label": "Wow",
+      "use": "Amazed / impressive",
+      "sticker": "stickers/dexbot-wow.png",
+      "image": "poses/dexbot-wow.webp",
+      "animated": "animated/dexbot-wow.webm",
+      "seconds": 2.6,
+      "caption": "WOW!"
+    },
+    {
+      "id": "buythedip",
+      "label": "Buy the dip",
+      "use": "A buying opportunity",
+      "sticker": "stickers/dexbot-buythedip.png",
+      "image": "poses/dexbot-buythedip.webp",
+      "animated": "animated/dexbot-buythedip.webm",
+      "seconds": 2.8,
+      "caption": "BUY THE DIP"
+    },
+    {
+      "id": "rugpulled",
+      "label": "Rug pulled",
+      "use": "A project that took the money",
+      "sticker": "stickers/dexbot-rugpulled.png",
+      "image": "poses/dexbot-rugpulled.webp",
+      "animated": "animated/dexbot-rugpulled.webm",
+      "seconds": 2.8,
+      "caption": "RUG PULLED"
+    },
+    {
+      "id": "thankyou",
+      "label": "Thank you",
+      "use": "Gratitude",
+      "sticker": "stickers/dexbot-thankyou.png",
+      "image": "poses/dexbot-thankyou.webp",
+      "animated": "animated/dexbot-thankyou.webm",
+      "seconds": 2.8,
+      "caption": "THANK YOU"
+    },
+    {
+      "id": "newlisting",
+      "label": "New listing",
+      "use": "A token just listed on Dexvra",
+      "sticker": "stickers/dexbot-newlisting.png",
+      "image": "poses/dexbot-newlisting.webp",
+      "animated": "animated/dexbot-newlisting.webm",
+      "seconds": 3,
+      "caption": "NEW LISTING"
+    },
+    {
+      "id": "pumpit",
+      "label": "Pump it",
+      "use": "Pumping the price",
+      "sticker": "stickers/dexbot-pumpit.png",
+      "image": "poses/dexbot-pumpit.webp",
+      "animated": "animated/dexbot-pumpit.webm",
+      "seconds": 2.8,
+      "caption": "PUMP IT!"
+    },
+    {
+      "id": "apein",
+      "label": "Ape in",
+      "use": "Buying in, all the way",
+      "sticker": "stickers/dexbot-apein.png",
+      "image": "poses/dexbot-apein.webp",
+      "animated": "animated/dexbot-apein.webm",
+      "seconds": 3,
+      "caption": "APE IN"
+    },
+    {
+      "id": "bullish",
+      "label": "Bullish",
+      "use": "The market is going up",
+      "sticker": "stickers/dexbot-bullish.png",
+      "image": "poses/dexbot-bullish.webp",
+      "animated": "animated/dexbot-bullish.webm",
+      "seconds": 2.8,
+      "caption": "BULLISH"
+    }
+  ]
+}
