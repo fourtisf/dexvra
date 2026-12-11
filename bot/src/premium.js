@@ -387,6 +387,16 @@ function promoteEmoji(val, idFor, max = 50) {
     let off = base;
     for (const { segment: g } of SEGMENTER.segment(chunk)) {
       off += g.length;
+      if (count < max && !PICTO.test(g)) {
+        // a stand-in (𝕏 ◎ ⧫ ⟠ ✓): swapped for the character its pack emoji was
+        // uploaded under — never inside a `code` span, whose text is literal
+        const sub = standIn(g);
+        if (sub && !NO_FRAG_CHAR.test(sub.char) && !inCode(s, off - g.length)) {
+          r += `[${sub.char}](emoji/${sub.id})`;
+          count++;
+          continue;
+        }
+      }
       const id = count < max && PICTO.test(g) && !NO_FRAG_CHAR.test(g) ? idFor(g, s.slice(off), null, s.slice(0, off - g.length)) : null;
       if (id) {
         r += `[${g}](emoji/${id})`;
@@ -438,11 +448,14 @@ function promoteEntities(val, idFor, max) {
   const ents = Array.isArray(val.entities) ? val.entities : [];
   let count = ents.filter((e) => e.type === "custom_emoji").length;
   const add = [];
+  const subs = []; // stand-ins swapped for their pack emoji's character: { at, end, char }
   let off = 0;
   for (const { segment: g } of SEGMENTER.segment(text)) {
     const at = off;
     const end = (off += g.length);
-    if (count >= max || !PICTO.test(g)) continue;
+    if (count >= max) continue;
+    const sub = PICTO.test(g) ? null : standIn(g);
+    if (!sub && !PICTO.test(g)) continue;
     const blocked = ents.some((e) => {
       const eEnd = e.offset + e.length;
       if (["custom_emoji", "code", "pre"].includes(e.type) && e.offset < end && at < eEnd) return true;
@@ -450,14 +463,53 @@ function promoteEntities(val, idFor, max) {
       return (e.offset > at && e.offset < end) || (eEnd > at && eEnd < end);
     });
     if (blocked) continue;
+    if (sub) {
+      subs.push({ at, end, char: sub.char });
+      add.push({ type: "custom_emoji", offset: at, length: g.length, custom_emoji_id: String(sub.id), _sub: subs.length - 1 });
+      count++;
+      continue;
+    }
     const id = idFor(g, text.slice(end), linksNear(ents, text, at, end), text.slice(0, at));
     if (!id) continue;
     add.push({ type: "custom_emoji", offset: at, length: g.length, custom_emoji_id: String(id) });
     count++;
   }
   if (!add.length) return val;
-  const entities = [...ents, ...add].sort((a, b) => a.offset - b.offset || b.length - a.length);
-  return { ...val, entities };
+  if (!subs.length) {
+    const entities = [...ents, ...add].sort((a, b) => a.offset - b.offset || b.length - a.length);
+    return { ...val, entities };
+  }
+  // The text changes, so every offset after a swap moves by the difference in
+  // UTF-16 length (𝕏 and ✖️ are both two units; ◎ is one and 🟣 two). An entity
+  // that CONTAINS a swap grows with it; one that starts at it starts at it.
+  let out = "";
+  let last = 0;
+  for (const r of subs) { out += text.slice(last, r.at) + r.char; last = r.end; }
+  out += text.slice(last);
+  const shiftBefore = (pos) => subs.reduce((d, r) => d + (r.end <= pos ? r.char.length - (r.end - r.at) : 0), 0);
+  const moved = (e) => {
+    const start = e.offset + shiftBefore(e.offset);
+    const stop = e.offset + e.length + shiftBefore(e.offset + e.length);
+    return { ...e, offset: start, length: stop - start };
+  };
+  const added = add.map((e) => {
+    if (e._sub == null) return moved(e);
+    const r = subs[e._sub];
+    const { _sub, ...rest } = e;
+    return { ...rest, offset: r.at + shiftBefore(r.at), length: r.char.length };
+  });
+  const entities = [...ents.map(moved), ...added].sort((a, b) => a.offset - b.offset || b.length - a.length);
+  return { ...val, text: out, entities };
+}
+/** Is markup position `pos` inside a `code` span (an odd number of backticks before it)? */
+function inCode(s, pos) {
+  let n = 0;
+  for (let i = 0; i < pos; i++) if (s[i] === "`") n++;
+  return n % 2 === 1;
+}
+/** A stand-in character's pack emoji (shared/emoji/dexvraIds.js standIn), or null. */
+function standIn(g) {
+  try { return require("../../shared/emoji/dexvraIds").standIn(g); } catch { return null; }
 }
 
 module.exports = {

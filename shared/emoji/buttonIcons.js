@@ -60,7 +60,8 @@ function lead(text) {
   const t = text.replace(/^\s+/, "");
   if (!t) return null;
   const first = seg.segment(t)[Symbol.iterator]().next().value;
-  if (!first || !EMOJI.test(first.segment)) return null;
+  // a stand-in (𝕏 ✓ ◎ ⧫ ⟠) is an icon too: "𝕏 Open the post", "✓ Ethereum"
+  if (!first || !(EMOJI.test(first.segment) || dexvra.STAND_INS[strip(first.segment)])) return null;
   const rest = t.slice(first.segment.length).replace(/^[\s️]+/, "");
   if (!rest.trim()) return null;
   return { g: first.segment, rest };
@@ -73,6 +74,10 @@ function buttonIdFor(g, rest, idFor) {
     const id = dexvra.idOf(key);
     if (id) return id;
   }
+  // a stand-in means what its key says, whichever bot is asking (an icon
+  // replaces the character, so nothing here swaps it)
+  const sub = dexvra.standIn(g);
+  if (sub) return sub.id;
   return typeof idFor === "function" ? idFor(g, rest) || null : null;
 }
 

@@ -148,7 +148,8 @@ function prepareText(method, payload) {
     const ents = Array.isArray(plain[entField]) ? plain[entField] : [];
     const r = require("../templates").promoteRendered({ text: value, entities: ents });
     if (!r || !Array.isArray(r.entities) || r.entities.length === ents.length) return { body: plain, plain, decorated: false };
-    return { body: { ...plain, [entField]: r.entities }, plain, decorated: true };
+    // the TEXT too: a stand-in (𝕏 → ✖️) is swapped, and the entities are measured on it
+    return { body: { ...plain, [field]: String(r.text), [entField]: r.entities }, plain, decorated: true };
   }
   const upgrade = (v) => (content ? require("../templates").upgradeLegacy(v) : v);
   if (mode === "HTML") {
@@ -161,7 +162,7 @@ function prepareText(method, payload) {
   if (has && !content) return { body: plain, plain, decorated: false };
   const r = premium.promoteEmoji(upgrade({ text: value, entities: has ? ents : [] }), idFor, MAX_PER_MESSAGE);
   if (!r || !Array.isArray(r.entities) || !r.entities.length || r.entities === ents) return { body: plain, plain, decorated: false };
-  return { body: { ...plain, [entField]: r.entities }, plain, decorated: true };
+  return { body: { ...plain, [field]: String(r.text), [entField]: r.entities }, plain, decorated: true };
 }
 
 const describe = (err) => {

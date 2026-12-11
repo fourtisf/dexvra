@@ -205,7 +205,10 @@ test("every button label in bot/src that starts with an emoji has a Dexvra icon"
   const strip = (s) => String(s).replace(/️/g, "");
   const BY_CHAR = new Set(MANIFEST.emoji.map((e) => strip(e.emoji)));
   const ALIAS = new Set(Object.keys(ALIASES).map(strip));
-  const has = (g) => BY_CHAR.has(strip(g)) || ALIAS.has(strip(g)) || strip(g) in bi.BUTTON_KEYS;
+  // a stand-in (𝕏 ✓ …) is in the pack by its key (dexvraIds.STAND_INS), and the
+  // key must be a pack emoji, or the "has" below is a promise nothing keeps
+  const STAND = new Set(Object.keys(dexvra.STAND_INS).filter((c) => MANIFEST.emoji.some((e) => e.id === dexvra.STAND_INS[c])));
+  const has = (g) => BY_CHAR.has(strip(g)) || ALIAS.has(strip(g)) || strip(g) in bi.BUTTON_KEYS || STAND.has(strip(g));
   const BUTTON_LINE = /callback\(|cb\(|Markup\.button|callback_data|\burl:|button\(|btn\(|kb\(|keyboard|inline_keyboard|\{ text: |\[\s*["'`][^"'`]*["'`]\s*,\s*["'`][a-z_:]/i;
   const found = [];
   const walk = (d) => {
@@ -224,7 +227,8 @@ test("every button label in bot/src that starts with an emoji has a Dexvra icon"
   };
   walk(path.join(__dirname, "..", "src"));
   assert.ok(found.length > 300, `only ${found.length} button labels found — the scanner is blind`);
-  for (const g of ["🤝", "🚀", "🔁"]) assert.ok(found.some((f) => strip(f.g) === strip(g)), `no ${g} button found — re-check the scan`);
+  // 𝕏 is not an emoji to Unicode: the scan must still see "𝕏 Open the post"
+  for (const g of ["🤝", "🚀", "🔁", "𝕏"]) assert.ok(found.some((f) => strip(f.g) === strip(g)), `no ${g} button found — re-check the scan`);
   const missing = found.filter((f) => !has(f.g)).map((f) => `${f.g} ${f.at}`);
   assert.deepEqual(missing, [], "draw it (scripts/emoji/set9.js is the pattern), alias it in ALIASES, or give it a meaning in BUTTON_KEYS");
 });

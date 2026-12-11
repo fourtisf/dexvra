@@ -20066,6 +20066,98 @@ marked-payload branch removed, the channel post's pass removed, and the
 **Config a fix depends on:** nothing. `bot/` only, so `npm run deploy` does the
 ecosystem restart.
 
+### "emoji logo x harusnya dari emoji dexvra" — 𝕏 is a letter, so nothing saw it
+
+Reported with the Top Gainers caption, where every icon was Dexvra's except
+the one before "X Alerts". That 𝕏 is U+1D54F, MATHEMATICAL DOUBLE-STRUCK
+CAPITAL X. To Unicode it is a LETTER, not `Extended_Pictographic`, so
+everything that looks for emoji walked straight past it:
+- the template promotion and the render's final pass (`premium.promoteEmoji`);
+- the outgoing decorator and the HTML walker (`premiumize`);
+- the button icons;
+- the guard test written to catch exactly this (`emojiFinalPass.test.js`
+  looked for `Extended_Pictographic` too, so it was blind in the same way);
+- `emoji:audit`.
+
+Fourteen shipped templates carry 𝕏, every channel post among them.
+
+- **`dexvraIds.STAND_INS` is the one table of characters that are NOT emoji
+  but are used as an icon**, each by pack KEY (resolved through `idOf`, so a
+  new entry is live after a deploy with no `npm run emoji:ids`):
+
+  | character | pack emoji | where |
+  | --- | --- | --- |
+  | 𝕏 | `x`, the X logo | 14 templates, the raid card's button |
+  | ◎ | `chain-solana` | Mass DM intro ("◎ {sol}") |
+  | ⧫ | `chain-ethereum` | Mass DM intro ("⧫ {eth}") |
+  | ⟠ | `chain-ethereum` | the trade bot's Ethereum (`tradebot/chains.js`) |
+  | ✓ | `check` | "Logo: added ✓", the trade bot's "✓ Ethereum" buttons |
+
+  ⚠️ **Only characters whose meaning is not in doubt.** ◆ ◈ ● ★ are the tier
+  glyphs and a bullet, ▰ ▱ the raid bar (its own slot, by key), ─ a rule.
+- ⚠️ **THE CHARACTER IS SWAPPED, then the custom emoji goes over the swap.**
+  The swap is to the character the pack emoji was uploaded under (𝕏 → ✖️). A
+  custom emoji over a non-emoji is not something to bet a whole message on:
+  that is `markupOf`'s existing rule, and the `social_emojis` slot already
+  shows ✖️ for 𝕏. A reader the custom emoji does not reach sees ✖️.
+- **Every shape:**
+  - **markup:** `[✖️](emoji/<id>)`, nested inside a link label
+    (`[Announce On X 𝕏](…)`), but never inside a `` `code` `` span.
+  - **an admin-pasted `{text, entities}`:** the text changes. ⚠️ Every entity
+    after a swap moves by the difference in UTF-16 length (𝕏 and ✖️ are two
+    units each, but ◎ is one and 🟣 two), and an entity that CONTAINS a swap
+    grows with it.
+  - **HTML:** `<tg-emoji emoji-id="…">✖️</tg-emoji>`.
+  - **a button:** the icon. The character leaves the label, so nothing is
+    swapped.
+- ⚠️ **SO A CALLER MUST SEND THE PROMOTED TEXT, NOT ONLY ITS ENTITIES.** Three
+  callers took `r.entities` alone: both of `premiumOut`'s text paths and
+  `gramjs.sendToChannel`. With a swap, those entities measure a text that was
+  never sent. All three take the text now, and each is driven by a test.
+- **A stand-in does not ask the bot's lookup.** Its meaning is fixed by its
+  key, so ⟠ is Ethereum in the trade bot too, where 🔷 means Arbitrum.
+- **A link's TEXT is decorated in HTML now** (`premiumize`'s `SKIP_TAGS`
+  dropped `a`). The trade bot writes its card's links as
+  `<a href="…">🌐 Website</a> · <a href="…">𝕏 Twitter</a>`, so those icons
+  were the ones nothing reached. A custom emoji inside a link is a nested
+  entity, and the main bot's markup promotion has always nested inside a link
+  label. `<code>`, `<pre>` and an existing `<tg-emoji>` are still skipped; an
+  `href` is an attribute and is never read.
+- **The guards see stand-ins:**
+  - `emojiFinalPass.test.js` puts 𝕏 and ✓ into every placeholder and fails on
+    a plain one;
+  - the button coverage scan finds "𝕏 Open the post", and fails if it cannot;
+  - `emoji:audit` reports a stored 𝕏 as promoted.
+
+```bash
+cd bot && node scripts/run-tests.js test/standInEmoji.test.js test/emojiFinalPass.test.js test/buttonIcons.test.js   # 26 tests, no network
+cd tradebot && SKIP_DOTENV=1 node --test premiumEmoji.test.js                                                          # 18 tests, no network
+```
+
+Nineteen guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and nine tests:
+- **the table:** `standIn` always null, 𝕏 dropped from it, a non-emoji upload
+  character accepted;
+- **markup:** the stand-in branch removed, a `code` span swapped;
+- **entities:** no stand-in, the text not swapped, no offset shift, an entity
+  that contains a swap not grown;
+- **senders:** either `premiumOut` path or `gramjs` dropping the text;
+- **HTML:** no stand-in, `<a>` skipped again;
+- **buttons:** `lead` blind to stand-ins, the icon ignoring them;
+- **the guard and the audit:** `emojiFinalPass.test.js` alone catches both
+  promotion paths made blind. The old guard passed over that same breakage,
+  which is how 𝕏 shipped. `emoji:audit` blind to stand-ins is caught too.
+
+⚠️ Two SURVIVED their first run. Breaking only the markup path is
+behaviour-neutral for the guard, because the render's final pass swaps 𝕏
+anyway; the guard is proved against both paths. And the non-emoji check could
+not fail while every upload character is an emoji; a test now writes an ids
+file where it is not.
+
+**Config a fix depends on:** nothing — the ids are resolved by key. ⚠️
+`shared/`, `bot/` and `tradebot/` changed, so `npm run deploy` restarts all
+three bot processes. A post already published keeps its 𝕏.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

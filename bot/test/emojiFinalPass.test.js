@@ -40,14 +40,16 @@ function plainLeft(p) {
   for (const { segment: g } of seg.segment(p.text)) {
     const a = off;
     off += g.length;
-    if (!PICTO.test(g) || !dexvra.idForChar(g)) continue;
+    // a stand-in (𝕏 ◎ ⧫ ⟠ ✓) is not an emoji to Unicode, and this guard walked
+    // past 𝕏 exactly as the promotion did — so it is asked about by name
+    if (!(PICTO.test(g) && dexvra.idForChar(g)) && !dexvra.standIn(g)) continue;
     if (!covered(a, off)) out.push({ g, at: a });
   }
   return out;
 }
 
 // one emoji the pack has in every placeholder a template could be handed
-const ICONS = ["📃", "🔥", "🚀", "✅", "🔔", "⏳", "💎", "📊"];
+const ICONS = ["📃", "🔥", "🚀", "✅", "🔔", "⏳", "💎", "📊", "𝕏", "✓"];
 function varsFor(key) {
   const vars = {};
   const names = new Set([...(tpl.meta(key).ph || []), ...[...String((tpl.getRawValue ? tpl.getRawValue(key) : tpl.DEFAULTS[key]) || "").matchAll(/\{(\w+)\}/g)].map((m) => m[1])]);
@@ -65,6 +67,7 @@ test("every template, with an emoji in every placeholder, reaches the reader wit
     for (const l of plainLeft(out)) leaks.push(`${key}: ${l.g} at ${l.at}`);
   }
   assert.ok(checked > 150, `only ${checked} templates checked — the sweep is blind`);
+  assert.ok(tpl.keys().filter((k) => JSON.stringify(tpl.DEFAULTS[k] || "").includes("𝕏")).length > 10, "no template carries 𝕏 — re-check the sweep");
   assert.deepEqual(leaks, [], "an emoji Dexvra has went out plain");
 });
 

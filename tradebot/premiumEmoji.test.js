@@ -36,11 +36,13 @@ test('an emoji in the text is wrapped; everything else is left byte for byte', (
   assert.strictEqual(pe.premiumize(plain, look({ '✅': '1' })), plain, 'no emoji, the same string');
 });
 
-test('never inside <code>, <pre>, <a>, an existing <tg-emoji>, or a tag', () => {
+test('never inside <code>, <pre>, an existing <tg-emoji>, or a tag; a link\'s TEXT is decorated', () => {
   const m = look({ '🔥': '111111', '✅': '222222' });
   assert.equal(pe.premiumize('<code>🔥</code> 🔥', m), '<code>🔥</code> <tg-emoji emoji-id="111111">🔥</tg-emoji>');
   assert.equal(pe.premiumize('<pre>🔥\n🔥</pre>', m), '<pre>🔥\n🔥</pre>');
-  assert.equal(pe.premiumize('<a href="https://x.y/🔥">🔥 link</a> ✅', m), '<a href="https://x.y/🔥">🔥 link</a> <tg-emoji emoji-id="222222">✅</tg-emoji>');
+  // the href is an attribute and is never read; the label is text (the card's
+  // "<a href>🌐 Website</a>" icons were the ones nothing reached)
+  assert.equal(pe.premiumize('<a href="https://x.y/🔥">🔥 link</a> ✅', m), '<a href="https://x.y/🔥"><tg-emoji emoji-id="111111">🔥</tg-emoji> link</a> <tg-emoji emoji-id="222222">✅</tg-emoji>');
   assert.equal(pe.premiumize('<tg-emoji emoji-id="9">🔥</tg-emoji>', m), '<tg-emoji emoji-id="9">🔥</tg-emoji>');
   // nested and closed again: what follows is decorated
   assert.equal(pe.premiumize('<b><code>a🔥</code></b>🔥', m), '<b><code>a🔥</code></b><tg-emoji emoji-id="111111">🔥</tg-emoji>');
@@ -52,6 +54,15 @@ test('a ZWJ emoji is one emoji, and the count stops at Telegram\'s ceiling', () 
   const out = pe.premiumize(many, look({ '🔥': '111111' }));
   assert.equal((out.match(/<tg-emoji/g) || []).length, pe.MAX_PER_MESSAGE);
   assert.ok(out.endsWith('🔥'.repeat(5)));
+});
+
+test('stand-ins: the card\'s <a>𝕏 Twitter</a> is the X logo, ⟠ is Ethereum — swapped for an emoji inside the tag', () => {
+  const body = { chat_id: 42, parse_mode: 'HTML', text: '🔗 <b>Links:</b> <a href="https://x.com/t">𝕏 Twitter</a> · ⟠ Ethereum · ✓ done' };
+  const out = pe.decorate('sendMessage', body).text;
+  assert.ok(!out.includes('𝕏') && !out.includes('⟠') && !out.includes('✓'), out);
+  const xc = MANIFEST.emoji.find((e) => e.id === 'x').emoji;
+  assert.ok(out.includes(`<a href="https://x.com/t">${tag(xc, 'x')} Twitter</a>`), out);
+  assert.ok(out.includes(tag(MANIFEST.emoji.find((e) => e.id === 'chain-ethereum').emoji, 'chain-ethereum')), 'Ethereum is Ethereum, not the trade bot\'s 🔷 Arbitrum');
 });
 
 test('the trade bot\'s meanings: 🟢 its status dot, 🔷 Arbitrum, ✖ plain', () => {

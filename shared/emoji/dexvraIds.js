@@ -116,4 +116,44 @@ const markupOf = (key, plain = "") => {
   return `[${shown}](emoji/${id})`;
 };
 
-module.exports = { idOf, charOf, idForChar, isDexvraId, tradeIdForChar, markupOf, loaded, chains, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };
+// ── Stand-ins: characters that are NOT emoji but are used as an icon ─────────
+// "emoji logo x harusnya dari emoji dexvra": the gainers caption read
+// "𝕏 X Alerts" with every other icon Dexvra's. 𝕏 (U+1D54F) is a LETTER to
+// Unicode, not Extended_Pictographic, so every walker that looks for emoji —
+// the template promotion, the outgoing decorator, the HTML walker, the button
+// icons, and the guard tests — walked straight past it. The same is true of ◎
+// and ⧫ in front of SOL and ETH prices, ⟠ as the trade bot's Ethereum, and ✓ as
+// a done mark.
+//
+// Each stands for one pack emoji, by KEY (resolved through idOf, so a new entry
+// is live after a deploy with no `npm run emoji:ids`). A walker swaps the
+// character for the one that pack emoji was uploaded under and lays the custom
+// emoji over THAT: a custom emoji over a non-emoji is not something to bet a
+// whole message on (Telegram rejects the message, not the emoji — markupOf's
+// rule above). So a reader without Premium sees ✖️ where 𝕏 was, the character
+// the X logo was uploaded under, exactly as the social_emojis slot already does.
+//
+// Only characters whose meaning is not in doubt. ◆ ◈ ● ★ are the tier glyphs
+// and a bullet, ▰ ▱ the raid bar (its own slot, by key), ─ a rule: none of them
+// is a stand-in for an icon the pack draws.
+const STAND_INS = {
+  "𝕏": "x",                // the X logo
+  "◎": "chain-solana",     // "◎ {sol}" — the SOL symbol
+  "⧫": "chain-ethereum",   // "⧫ {eth}" — the ETH symbol
+  "⟠": "chain-ethereum",   // the trade bot's Ethereum (tradebot/chains.js)
+  "✓": "check",            // a done mark ("Logo: added ✓", "✓ Ethereum")
+};
+/**
+ * A stand-in character → `{ id, char }`: the pack emoji's id and the character
+ * it was uploaded under (an emoji), or null — not a stand-in, nothing published,
+ * or an upload character that is not itself an emoji.
+ */
+function standIn(g) {
+  const key = STAND_INS[strip(g)];
+  if (!key) return null;
+  const id = idOf(key);
+  const char = charOf(key);
+  return id && char && EMOJI_CHAR.test(char) ? { id, char } : null;
+}
+
+module.exports = { idOf, charOf, idForChar, isDexvraId, tradeIdForChar, markupOf, loaded, chains, standIn, STAND_INS, FILES, ID_RE, _reset: () => { cache = null; said.clear(); } };

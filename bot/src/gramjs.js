@@ -254,7 +254,8 @@ async function sendToChannel(channel, { text, entities, media, mediaType, replyT
     // gets the same final pass every template render gets (templates.
     // promoteRendered): an emoji appended to a post AFTER its render is
     // Dexvra's too ("saya ingin semua emoji pakai emoji dexvra").
-    if (typeof text === "string" && text) ({ entities } = require("./templates").promoteRendered({ text, entities: entities || [] }));
+    // the text as well as the entities: a stand-in (𝕏 → ✖️) changes the text
+    if (typeof text === "string" && text) ({ text, entities } = require("./templates").promoteRendered({ text, entities: entities || [] }));
     const c = await getClient();
     const t = lib();
     const target = await resolveTarget(c, channel);

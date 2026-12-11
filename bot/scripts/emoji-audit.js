@@ -28,6 +28,9 @@ const premium = require("../src/premium");
 const { loadJSONSync } = require("../src/helpers/persist");
 
 const PICTO = /\p{Extended_Pictographic}/u;
+// an emoji, or a stand-in (𝕏 ◎ ⧫ ⟠ ✓): a character Unicode calls a letter or a
+// symbol but the bot uses as an icon — the audit walked past 𝕏 as the render did
+const isIcon = (g) => PICTO.test(g) || Object.prototype.hasOwnProperty.call(dexvra.STAND_INS, String(g).replace(/️/g, ""));
 const SEG = new Intl.Segmenter("en", { granularity: "grapheme" });
 
 /**
@@ -48,7 +51,7 @@ function emojiIn(val) {
     for (const { segment: g } of SEG.segment(text)) {
       const at = off;
       off += g.length;
-      if (PICTO.test(g) && !covered.some(([a, b]) => at >= a && at < b)) out.push({ ch: g, id: null });
+      if (isIcon(g) && !covered.some(([a, b]) => at >= a && at < b)) out.push({ ch: g, id: null });
     }
     return out;
   }
@@ -62,7 +65,7 @@ function emojiIn(val) {
   };
   take(/\[([^[\]()`*\n]+)\]\(emoji\/(\d+)\)/g);
   take(/<tg-emoji\s+emoji-id="(\d+)"\s*>([^<]*)<\/tg-emoji>/g);
-  for (const { segment: g } of SEG.segment(s.replace(/<[^>]*>/g, " "))) if (PICTO.test(g)) out.push({ ch: g, id: null });
+  for (const { segment: g } of SEG.segment(s.replace(/<[^>]*>/g, " "))) if (isIcon(g)) out.push({ ch: g, id: null });
   return out;
 }
 
@@ -79,7 +82,7 @@ function classify(val) {
         if (to) r.replaced.push(e.ch);
         else r.kept.push(e.ch);
       }
-    } else if (!html && dexvra.idForChar(e.ch)) r.promoted++;
+    } else if (!html && (dexvra.idForChar(e.ch) || dexvra.standIn(e.ch))) r.promoted++;
     else r.plain.push(e.ch);
   }
   return r;
