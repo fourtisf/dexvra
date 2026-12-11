@@ -20158,6 +20158,40 @@ file where it is not.
 `shared/`, `bot/` and `tradebot/` changed, so `npm run deploy` restarts all
 three bot processes. A post already published keeps its 𝕏.
 
+### "dan namanya tambahkan dexvra emoji by @dexvralisting" — the set titles
+
+Every set's title now says whose it is (`emoji-publish.js` `BY`):
+
+| set | title |
+| --- | --- |
+| `dexvra_by_<bot>` | Dexvra Emoji by @dexvralisting |
+| `dexvratrade_by_<bot>` | Dexvra Trade Emoji by @dexvralisting |
+| `dexvraextra_by_<bot>` | Dexvra Extra Emoji by @dexvralisting |
+| `dexbot_by_<bot>` | Dexbot by @dexvralisting |
+
+- **A published set is renamed IN PLACE** (`setStickerSetTitle`) on the next
+  `npm run emoji:publish`, never re-created. A new set is new ids, and every
+  bot matches its emoji by id. A set whose title is already right is left
+  alone, and nothing is re-uploaded.
+- `--dry` prints the rename (`title "Dexvra Emoji" → "…"`) and sends nothing.
+- **A refused rename costs nothing else.** It is said, and the run goes on to
+  add whatever the set still lacks.
+- `preflight` refuses a title Telegram would (1–64 characters) before anything
+  is sent.
+
+Six guarantees are MUTATION-TESTED: the rename never sent, sent on every run,
+sent on a dry run, a refused rename aborting the set, the title without its
+"by", and the length check removed. Each fails a test.
+
+```bash
+cd bot && node scripts/run-tests.js test/emojiPublish.test.js   # 17 tests, no network
+cd /opt/dexvra/bot && npm run emoji:publish                     # renames the four sets in place
+```
+
+**Config a fix depends on:** run `npm run emoji:publish` once on the box after
+the deploy. The bot that created the sets is the only one Telegram lets rename
+them.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`

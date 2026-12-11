@@ -9,6 +9,9 @@
 //   npm run emoji:publish -- --replace a,b   re-upload those pack emoji (by id) where
 //                                         their picture changed (replaceStickerInSet)
 //
+// A set already published under an older title is renamed in place
+// (setStickerSetTitle) — its stickers and their ids stay as they are.
+//
 // Then it reads the sets back and writes shared/emoji/ids.local.json, the file
 // every bot reads (emoji-ids.js fetchIds), so the last step is a restart.
 //
@@ -56,6 +59,14 @@ const STICKER_EMOJI = {
   apein: "🦍", bullish: "🐂",
 };
 
+// Every set's title says whose it is — "Dexvra Emoji by @dexvralisting" ("dan
+// namanya tambahkan dexvra emoji by @dexvralisting"). A title Telegram already
+// holds is changed in place on the next run (setStickerSetTitle), so renaming is
+// this line and `npm run emoji:publish`, never a new set: a new set is new ids,
+// and every bot's ids are what it is matched by.
+const BY = "@dexvralisting";
+const TITLE_MAX = 64; // Telegram's limit on a set title
+
 const LIMIT = { custom_emoji: 200, regular: 120 };
 const MAX_BYTES = { custom_emoji: 64 * 1024, regular: 256 * 1024 };
 
@@ -88,7 +99,7 @@ function plans({ manifest, mascot, stickers = true }) {
     kind: "emoji",
     n: set.n,
     base: set.short.toLowerCase(),
-    title: `${set.name} Emoji`,
+    title: `${set.name} Emoji by ${BY}`,
     type: "custom_emoji",
     items: manifest.emoji
       .filter((e) => e.set === set.n)
@@ -99,7 +110,7 @@ function plans({ manifest, mascot, stickers = true }) {
     out.push({
       kind: "sticker",
       base: "dexbot",
-      title: "Dexbot by Dexvra",
+      title: `Dexbot by ${BY}`,
       type: "regular",
       items: mascot.poses
         .filter((p) => p.animated)
@@ -112,6 +123,7 @@ function plans({ manifest, mascot, stickers = true }) {
 /** Everything that can be checked before a single request: sizes, emoji, files. */
 function preflight(plan) {
   const problems = [];
+  if (!plan.title || plan.title.length > TITLE_MAX) problems.push(`${plan.base}: title "${plan.title}" is ${String(plan.title || "").length} characters, Telegram takes 1–${TITLE_MAX}`);
   if (plan.items.length > LIMIT[plan.type]) problems.push(`${plan.base}: ${plan.items.length} items, Telegram takes at most ${LIMIT[plan.type]}`);
   for (const it of plan.items) {
     if (!it.emoji || !/\p{Extended_Pictographic}|\u20E3|\p{Regional_Indicator}/u.test(it.emoji)) problems.push(`${plan.base}/${it.key}: no emoji to file it under`);
@@ -191,8 +203,21 @@ async function publishSet({ token, owner, plan, botUser, dry = false, replace = 
   }
   const todo = plan.items.slice(from);
   const link = `t.me/${plan.type === "custom_emoji" ? "addemoji" : "addstickers"}/${name}`;
-  log(`${existing ? "·" : "+"} ${name} (${link}): ${existing ? existing.stickers.length : 0} there, ${todo.length} to add${replace.length ? `, ${replace.length} to replace` : ""}`);
-  if (dry) return { name, added: 0, created: false, replaced: 0, todo: todo.length };
+  // a set that exists under another title is renamed, not re-created: the ids stay
+  const retitle = !!existing && String(existing.title || "") !== plan.title;
+  log(`${existing ? "·" : "+"} ${name} (${link}): ${existing ? existing.stickers.length : 0} there, ${todo.length} to add${replace.length ? `, ${replace.length} to replace` : ""}${retitle ? `, title "${existing.title}" → "${plan.title}"` : ""}`);
+  if (dry) return { name, added: 0, created: false, replaced: 0, todo: todo.length, retitled: false };
+  let retitled = false;
+  if (retitle) {
+    try {
+      await call("setStickerSetTitle", { name, title: plan.title });
+      retitled = true;
+      log(`  ${name}: title is now "${plan.title}"`);
+    } catch (err) {
+      // a refused title costs nothing else: the stickers are what the bots use
+      log(`  ${name}: the title could not be changed (${err.message}) — the set is unchanged otherwise`);
+    }
+  }
 
   const input = async (it) => {
     const f = await call("uploadStickerFile", { user_id: owner, sticker_format: "video" }, { field: "sticker", path: it.file });
@@ -233,7 +258,7 @@ async function publishSet({ token, owner, plan, botUser, dry = false, replace = 
       await pause();
     }
   }
-  return { name, added, created, replaced, todo: todo.length };
+  return { name, added, created, replaced, todo: todo.length, retitled };
 }
 
 async function main(argv = process.argv.slice(2)) {
@@ -281,4 +306,4 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) main().catch((err) => { console.error(err.message || err); process.exit(1); });
-module.exports = { STICKER_EMOJI, setName, keywordsFor, plans, preflight, resumeFrom, api, publishSet, NEVER_STARTED };
+module.exports = { STICKER_EMOJI, BY, TITLE_MAX, setName, keywordsFor, plans, preflight, resumeFrom, api, publishSet, NEVER_STARTED };
