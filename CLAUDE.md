@@ -20192,6 +20192,53 @@ cd /opt/dexvra/bot && npm run emoji:publish                     # renames the fo
 the deploy. The bot that created the sets is the only one Telegram lets rename
 them.
 
+## "VIDDIO LOOKS SHIT" — ✨ Lumen withdrawn; 👑 Podium is the animated board on approval
+
+✨ Lumen (`gainersLumen.js`, a dark table with thin bars and a mint gain) was sent
+back in one line. It was the terminal-style board the operator had already
+turned down before 💠 Prism ("so bad"), drawn again. It is DELETED, not kept
+behind a flag, and recorded so it is not tried a third time.
+
+Three concepts were then shown as stills: **B Podium** (3D coins on lit
+pedestals), **A Ascend** (glass columns on a mirrored floor), **C Velocity**
+(light comets racing). The answer was "saya ingin vidio animasi premium", so
+the recommended one, Podium, was animated: `bot/src/gainersPodium.js`.
+
+| part | what |
+| --- | --- |
+| stage | Dexvra blue, three spotlights, dust rising through the light |
+| top three | 3D coins (the token's logo on the face, the Dexvra gem on the back) on glass pedestals; the leader in the middle and tallest; each pedestal is the plaque: rank, ticker, gain, price · MC |
+| ranks 4–10 | a rail of glass tiles: rank, coin, ticker, gain, price · MC |
+| loop (8 s) | hold: the coins turn a full circle in turn, a shine crosses the leader's gain, a light runs the rail; exit: coins lift off, pedestals sink, the rail drops; enter: pedestals rise, each coin drops in spinning and lands with a flash, the gains count up |
+
+- **The same API as Prism** (`podium1…podium10`, `still`, `render`, never throws,
+  frame 0 is the still, the loop is exact) so wiring it in is the Prism wiring
+  again. ⚠️ **It is NOT on the admin panel yet**: that waits for the operator's
+  verdict on the video.
+- ⚠️ **Light is ADDED, never stacked as faint layers.** The first spotlight sprite
+  was 22 slivers at alpha 0.075, and the un-premultiplied low-alpha pixels came
+  out as green and magenta bands across every beam. The cone is now drawn OPAQUE
+  on black, row by row with a soft falloff and a little noise against banding,
+  and composited with `lighter`.
+- **A count-up only counts UP.** The exit used the same 0→1 progress backwards,
+  so every gain counted DOWN as it faded; the figure is the real one outside the
+  entrance (`countLabel`).
+- **Every card prints its MC and price**, the rail included, and the test reads
+  distinct figures per coin so one card cannot answer for ten.
+
+```bash
+cd bot && node scripts/run-tests.js test/gainersPodium.test.js   # 8 tests, no network
+```
+
+Seven guarantees are MUTATION-TESTED: the exit counting down, a flash outliving
+the loop, the MC dropped from a card, dust rising half a span a loop, the camera
+off its period, a hold spin of half a turn (a visible jump mid-loop), and the %
+label kept with 📈 off. Each fails a test. Two are behaviour-neutral and said:
+the plaque's own `showPct` gate (prepare already empties the label) and a drop
+spinning 2.5 turns (it still lands face on).
+
+**Config a fix depends on:** nothing. `bot/` only, and nothing calls the module yet.
+
 ## Conventions
 
 - Tests live beside the code they cover, in `bot/test/`, `tradebot/*.test.js`
