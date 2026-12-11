@@ -20192,52 +20192,68 @@ cd /opt/dexvra/bot && npm run emoji:publish                     # renames the fo
 the deploy. The bot that created the sets is the only one Telegram lets rename
 them.
 
-## "VIDDIO LOOKS SHIT" — ✨ Lumen withdrawn; 👑 Podium is the animated board on approval
+## "VIDDIO LOOKS SHIT" → 💎 Sapphire: ten animated Top-Gainers designs, all blue
 
 ✨ Lumen (`gainersLumen.js`, a dark table with thin bars and a mint gain) was sent
 back in one line. It was the terminal-style board the operator had already
 turned down before 💠 Prism ("so bad"), drawn again. It is DELETED, not kept
 behind a flag, and recorded so it is not tried a third time.
 
-Three concepts were then shown as stills: **B Podium** (3D coins on lit
-pedestals), **A Ascend** (glass columns on a mirrored floor), **C Velocity**
-(light comets racing). The answer was "saya ingin vidio animasi premium", so
-the recommended one, Podium, was animated: `bot/src/gainersPodium.js`.
+Three concepts were then shown as stills (Podium, Ascend, Velocity), Podium was
+animated, and the next ask was "buatkan 10 media gif berbedaa dengan konsep
+berbeda piwarna biru premium". So `bot/src/gainersBlue/` is a SET, one concept
+per count, the way the premium stills are (`gainersPremium.js`):
 
-| part | what |
-| --- | --- |
-| stage | Dexvra blue, three spotlights, dust rising through the light |
-| top three | 3D coins (the token's logo on the face, the Dexvra gem on the back) on glass pedestals; the leader in the middle and tallest; each pedestal is the plaque: rank, ticker, gain, price · MC |
-| ranks 4–10 | a rail of glass tiles: rank, coin, ticker, gain, price · MC |
-| loop (8 s) | hold: the coins turn a full circle in turn, a shine crosses the leader's gain, a light runs the rail; exit: coins lift off, pedestals sink, the rail drops; enter: pedestals rise, each coin drops in spinning and lands with a flash, the gains count up |
+| id | name | concept |
+| --- | --- | --- |
+| blue1 | Halo | one giant coin inside three tilted rings of light, rays turning behind |
+| blue2 | Duel | two coins either side of a crackling seam of light |
+| blue3 | Podium | 3D coins on lit pedestals under sweeping spotlights |
+| blue4 | Flip | four glass cards that turn over (the Dexvra gem on their backs) |
+| blue5 | Comet | five comets racing; the distance run is the gain |
+| blue6 | Hive | a honeycomb, the leader in the large middle cell |
+| blue7 | Orbit | the leader a sun; six coins on a tilted orbit that turns one revolution |
+| blue8 | Ascend | eight glass columns on a mirrored floor; the height is the gain |
+| blue9 | Matrix | nine holographic tiles over falling blue digits |
+| blue10 | Stairway | a glass staircase climbing to the leader |
 
-- **The same API as Prism** (`podium1…podium10`, `still`, `render`, never throws,
-  frame 0 is the still, the loop is exact) so wiring it in is the Prism wiring
-  again. ⚠️ **It is NOT on the admin panel yet**: that waits for the operator's
-  verdict on the video.
-- ⚠️ **Light is ADDED, never stacked as faint layers.** The first spotlight sprite
-  was 22 slivers at alpha 0.075, and the un-premultiplied low-alpha pixels came
-  out as green and magenta bands across every beam. The cone is now drawn OPAQUE
-  on black, row by row with a soft falloff and a little noise against banding,
-  and composited with `lighter`.
-- **A count-up only counts UP.** The exit used the same 0→1 progress backwards,
-  so every gain counted DOWN as it faded; the figure is the real one outside the
-  entrance (`countLabel`).
-- **Every card prints its MC and price**, the rail included, and the test reads
-  distinct figures per coin so one card cannot answer for ten.
+- **One kit** (`gainersBlue/kit.js`): the 3D coin (logo face, gem back), light,
+  type, the clock, the header. Every design runs the same 8 s loop and phases
+  (hold → exit .64–.71 → enter .72–.98), frame 0 is the full board, t = 1
+  draws t = 0. **A short board draws the design for its count** (`designFor`).
+- **The same contract as Prism** (`still`, `render` → `{media, mediaType:
+  "animation", ext: "mp4", still}`, never throws), so wiring the set in is the
+  Prism wiring again. ⚠️ **It is NOT on the admin panel yet**: that waits for
+  the operator's verdict on the ten videos.
+- ⚠️ **A frame must not inherit the previous frame's context.** The still is
+  drawn on a FRESH context and the video's frames on a USED one, so the header's
+  leftover `textBaseline = "middle"` drew the Halo's price line 7px higher in the
+  video than in its thumbnail. A seam check comparing two LATER frames could not
+  see it; `begin()` resets every piece of state, and the test draws frame 0 twice.
+- ⚠️ **Light is ADDED, never stacked as faint layers.** A spotlight built from
+  22 slivers at alpha 0.075 printed green and magenta bands (un-premultiplied
+  low-alpha pixels). Beams, rays and coronas are drawn OPAQUE on black and
+  composited with `lighter`.
+- **A count-up only counts UP**; outside the entrance the figure is the real one.
+- **Every card prints its own gain, MC and price**, and the test reads distinct
+  figures per coin so one card cannot answer for ten.
+- ⚠️ **A whole-turn motion cut short is a JUMP mid-loop, not a seam.** A half
+  revolution of the Orbit passes the seam test (it is 0 at both ends) and jumps
+  at the exit. The boundary test compares 16×16-block brightness either side of
+  each phase change, blind to sub-pixel motion and not to a jump.
 
 ```bash
-cd bot && node scripts/run-tests.js test/gainersPodium.test.js   # 8 tests, no network
+cd bot && node scripts/run-tests.js test/gainersBlue.test.js   # 9 tests, no network
 ```
 
-Seven guarantees are MUTATION-TESTED: the exit counting down, a flash outliving
-the loop, the MC dropped from a card, dust rising half a span a loop, the camera
-off its period, a hold spin of half a turn (a visible jump mid-loop), and the %
-label kept with 📈 off. Each fails a test. Two are behaviour-neutral and said:
-the plaque's own `showPct` gate (prepare already empties the label) and a drop
-spinning 2.5 turns (it still lands face on).
+Fourteen guarantees are MUTATION-TESTED: the state reset removed, a short board
+drawn with the Top 10 design, the Duel's pulse and the Stairway's light not
+faded at the wrap, the exit counting down, the MC dropped, the Ascend price
+dropped, the % kept with 📈 off, a Matrix glitch on frame 0, the Halo rays
+turned off their symmetry, and a half turn in the Orbit, the Podium spins and
+the Flip wave. Each fails a test.
 
-**Config a fix depends on:** nothing. `bot/` only, and nothing calls the module yet.
+**Config a fix depends on:** nothing. `bot/` only, and nothing calls the set yet.
 
 ## Conventions
 
