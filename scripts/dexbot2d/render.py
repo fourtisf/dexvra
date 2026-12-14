@@ -245,6 +245,9 @@ def about(p, M):
 
 
 PLACE = T(512, 856) @ S(0.84) @ T(-570, -rig.FEET[1])   # feet at y 842, figure centred
+# close-up: the head and the body fill the sticker, the legs run off the foot,
+# under a caption across the top (the layout the operator's reference uses)
+CLOSE = T(512, 176) @ S(1.30) @ T(-575, -65)
 
 
 def figure(p, fc):
@@ -266,7 +269,8 @@ def figure(p, fc):
         ImageDraw.Draw(g).ellipse([512 - 70, 538 - 55, 512 + 70, 538 + 55], fill=CYAN + (int(220 * k),))
         fig = Image.alpha_composite(fig, g.filter(ImageFilter.GaussianBlur(26)))
     body = T(p.get("dx", 0), p.get("dy", 0)) @ about((512, 560), S(p.get("zoom", 1))) @ about(rig.FEET, R(p.get("rot", 0)) @ S(p.get("sx", 1), p.get("sy", 1)))
-    return affine(fig, PLACE @ body), PLACE @ body
+    place = p.get("place", PLACE)
+    return affine(fig, place @ body), place @ body
 
 
 def at(M, x, y):
@@ -786,125 +790,183 @@ def ticket(d, x, y, w, h, rot, label, col=GREEN):
     return tl, rot
 
 
+def stars(d, t, n=22, seed=3, area=(20, 20, 1004, 1004), col=WHITE):
+    """Twinkling stars round the figure: each twinkles a whole number of times a loop."""
+    rnd = random.Random(seed)
+    for i in range(n):
+        x, y = rnd.uniform(area[0], area[2]), rnd.uniform(area[1], area[3])
+        k = 0.5 + 0.5 * per(t, rnd.choice([1, 2, 3]), rnd.random())
+        r = rnd.uniform(5, 13)
+        if i % 3 == 0:
+            sparkle(d, x, y, r * (0.5 + k), col, 255 * (0.35 + 0.65 * k))
+        else:
+            d.ellipse([x - 2.5, y - 2.5, x + 2.5, y + 2.5], fill=col + (int(110 + 120 * k),))
+
+
+def puff(d, x, y, r, a=255):
+    """A cartoon smoke puff: overlapping soft circles, lit from the top."""
+    if r <= 1 or a <= 0:
+        return
+    for (ox, oy, k) in [(-0.55, 0.15, 0.62), (0.5, 0.2, 0.58), (0, -0.25, 0.75), (0.05, 0.3, 0.6)]:
+        rr = r * k
+        d.ellipse([x + ox * r - rr, y + oy * r - rr, x + ox * r + rr, y + oy * r + rr], fill=(225, 238, 245, int(a)))
+    for (ox, oy, k) in [(-0.2, -0.45, 0.32), (0.35, -0.2, 0.26)]:
+        rr = r * k
+        d.ellipse([x + ox * r - rr, y + oy * r - rr, x + ox * r + rr, y + oy * r + rr], fill=(255, 255, 255, int(a)))
+
+
 def st_aped(t):
-    """APED!: a crouch, a leap at the lens, $ eyes, Dexvra tokens splash out."""
-    crouch = win(t, 0.02, 0.2)
-    leap = win(t, 0.16, 0.6)
-    land = win(t, 0.56, 0.72)
-    p = dict(zoom=1 + 0.16 * leap, dy=22 * crouch - 30 * leap + 10 * land,
-             sy=1 - 0.1 * crouch + 0.06 * win(t, 0.16, 0.32) - 0.07 * land, sx=1 + 0.06 * crouch + 0.05 * land,
-             arm=-6 * crouch + 34 * leap, rot=-4 * crouch + 5 * leap, head=-3 * leap + 2 * per(t, 2))
-    eyes = "money" if leap > 0.25 or land > 0.1 else "happy"
-    fc = face(dict(eyes=eyes, mouth="grin" if eyes == "money" else "smile", col=GREEN if eyes == "money" else CYAN,
-                   s=1 + 0.12 * leap, blush=eyes != "money"))
+    """APED!: close in, the Dexvra token spins up from below, the eyes go $,
+    a jolt of excitement, tokens burst out; it settles grinning."""
+    grab = win(t, 0.12, 0.62)
+    jolt = win(t, 0.3, 0.48)
+    p = dict(place=CLOSE, head=-4 * jolt + 2.5 * per(t, 1), hy=-8 * jolt, dy=-12 * jolt + 6 * per(t, 2),
+             arm=10 * per(t, 2) + 26 * jolt, rot=1.2 * per(t, 1), sy=1 + 0.02 * jolt)
+    money = t > 0.28 and t < 0.86
+    fc = face(dict(eyes="money" if money else "big", mouth="grin" if money else "smile",
+                   col=GREEN if money else CYAN, s=1 + 0.14 * jolt, blush=not money, lid=blink(t, .08, .03)))
     fig, M = figure(p, fc)
-    rnd = random.Random(21)
-    coins = [(rnd.uniform(0, TAU), rnd.uniform(260, 430), rnd.uniform(0, 1)) for _ in range(14)]
-    def splash(d):
-        u = (t - 0.42) / 0.55
-        if 0 <= u <= 1:
-            ox, oy = at(M, 512, 560)
-            for a, sp, ph in coins:
-                x = ox + math.cos(a) * sp * smooth(u) * 1.1
-                y = oy + math.sin(a) * sp * smooth(u) * 0.8 + 260 * u * u
-                token(d, x, y, 42, 255 * (1 - u) ** 0.6, turn=math.cos(TAU * (2 * u + ph)))
-            r = 120 + 380 * smooth(u)
-            d.ellipse([ox - r, oy - r * 0.8, ox + r, oy + r * 0.8], outline=GREEN + (int(220 * (1 - u)),), width=10)
-    fx = glow_layer(splash, 6)
-    def dust(d):
-        k = land
-        cx, cy = at(M, 512, 965)
-        d.ellipse([cx - 260 * (0.6 + k), cy - 26, cx + 260 * (0.6 + k), cy + 26], fill=GREEN + (int(140 * k),))
-    back = glow_layer(dust, 14)
-    return back, fig, fx, ("APED!", "hop", GREEN, 4)
+    def back_fx(d):
+        stars(d, t, 18, 5)
+        cx, cy = at(M, 512, 300)
+        for i in range(10):   # a green halo that breathes
+            a = i * TAU / 10 + TAU * t / 10
+            r = 380 + 30 * jolt
+            d.polygon([(cx, cy), (cx + r * math.cos(a - .08), cy + r * math.sin(a - .08)), (cx + r * math.cos(a + .08), cy + r * math.sin(a + .08))],
+                      fill=GREEN + (int(40 + 60 * jolt),))
+    halo = fade(glow_layer(back_fx, 10, 0.9), 480, (512, 420))
+    def burst(d):
+        u = clamp((t - 0.32) / 0.5)
+        if 0 < u < 1:   # behind the robot, so no token crosses the face
+            rnd = random.Random(31)
+            for i in range(12):
+                a = rnd.uniform(-math.pi, 0)
+                sp = rnd.uniform(380, 540)
+                token(d, 512 + math.cos(a) * sp * u, 460 + math.sin(a) * sp * u * 0.8 + 300 * u * u, 38, 255 * (1 - u) ** 0.7,
+                      turn=math.cos(TAU * (2 * u + i * .3)))
+    back = glow_layer(burst, 6)
+    back = Image.alpha_composite(halo, back)
+    def front_fx(d):
+        # the token rises into the foreground, spinning, and hangs there
+        rise = smooth(clamp((t - 0.06) / 0.3)) * (1 - smooth(clamp((t - 0.82) / 0.16)))
+        x, y = 760, 1100 - 330 * rise + 10 * per(t, 2)
+        token(d, x, y, 120, 255, turn=math.cos(TAU * 2 * t))
+        sparkle(d, x - 60, y - 70, 30 * win((t * 2) % 1, 0, 1))
+    fx = glow_layer(front_fx, 8, 0.8)
+    return back, fig, fx, ("APED!", "top", GREEN, 1)
 
 
 def st_wenmoon(t):
-    """WEN MOON?: surfing a rocket, a shaky climb, eyes on the moon, the stars streaking past."""
+    """WEN MOON?: in the cockpit of a Dexvra ship, bobbing in space; puffs
+    billow off the wings, a coin-moon hangs in the corner, stars drift."""
     bob = per(t, 2)
-    tilt = -8 + 3 * per(t, 1)
-    p = dict(zoom=0.84, dy=-190 + 14 * bob + 3 * per(t, 15), rot=tilt + 1.2 * per(t, 13), arm=-10 + 6 * per(t, 4), head=-6 + 3 * per(t, 1),
-             sx=1, sy=1 + 0.015 * bob)
-    blinkk = blink(t, 0.62)
-    fc = face(dict(eyes="big", mouth="o" if per(t, 1) > 0.4 else "smile", look=(14, -12), lid=blinkk, ms=0.8))
+    p = dict(place=CLOSE, dy=20 + 10 * bob, rot=1.2 * per(t, 1), head=-5 + 4 * per(t, 1), hy=0, arm=8 * per(t, 2))
+    look = (12 + 4 * per(t, 1), -10)
+    fc = face(dict(eyes="big", mouth="o" if per(t, 1, .3) > 0.55 else "smile", look=look, lid=blink(t, .55, .03), ms=0.8))
     fig, M = figure(p, fc)
-    def rocket(d):
-        # the rocket under the boots, in the robot's own frame so it tilts with it
-        def P(x, y):
-            return at(M, x, y)
-        body = [P(250, 960), P(760, 960), P(880, 1010), P(760, 1060), P(250, 1060)]
-        for k, (col, w, h) in enumerate([((40, 160, 255), 70, 220), (CYAN, 52, 170), (WHITE, 28, 100)]):
-            fl = h * (1 + 0.16 * per(t, 10, k * .3))
-            a0, a1 = P(255, 1010 - w), P(255, 1010 + w)
-            tip = P(255 - fl, 1010)
-            mid1, mid2 = P(255 - fl * 0.55, 1010 - w * 0.4), P(255 - fl * 0.55, 1010 + w * 0.4)
-            d.polygon([a0, mid1, tip, mid2, a1], fill=col + (235,))
-        d.polygon(body, fill=(26, 38, 54, 255))
-        d.line(body + [body[0]], fill=CYAN + (255,), width=8)
-        d.polygon([P(360, 960), P(300, 890), P(440, 960)], fill=(26, 38, 54, 255), outline=CYAN + (255,))
-        d.polygon([P(360, 1060), P(300, 1130), P(440, 1060)], fill=(26, 38, 54, 255), outline=CYAN + (255,))
-        wx, wy = P(640, 1010)
-        d.ellipse([wx - 30, wy - 30, wx + 30, wy + 30], fill=(120, 220, 255, 255), outline=WHITE + (255,), width=5)
-    front = glow_layer(rocket, 10, 0.8)
-    def sky(d):
-        rnd = random.Random(9)
-        for i in range(16):
-            y = rnd.uniform(60, 900)
-            ln = rnd.uniform(60, 180)
-            u = (t * 2 + rnd.random()) % 1
-            x = 1150 - 1500 * u
-            d.line([(x, y), (x + ln, y + ln * 0.15)], fill=WHITE + (int(150 * win(u, 0, 1)),), width=5)
-        mx, my = 860, 130   # the moon, with a Dexvra token on it like a flag
-        d.ellipse([mx - 80, my - 80, mx + 80, my + 80], fill=(215, 230, 250, 255))
-        for (ox, oy, r) in [(-28, -20, 16), (24, 18, 22), (-10, 36, 10)]:
-            d.ellipse([mx + ox - r, my + oy - r, mx + ox + r, my + oy + r], fill=(180, 198, 225, 255))
-        token(d, mx - 36, my - 96 + 6 * per(t, 2), 26, 255, turn=math.cos(TAU * t))
-        for i in range(2):
-            u = (t + i / 2) % 1
-            text(d, 720 - 20 * i, 250 - 70 * u, "?", 58, CYAN, 255 * win(u, 0, 1), stroke=6)
-    back = glow_layer(sky, 6, 0.6)
+    sy = 10 * bob
+    def back_fx(d):
+        stars(d, t, 26, 8)
+        mx, my = 900, 150   # the moon, a Dexvra coin
+        d.ellipse([mx - 66, my - 66, mx + 66, my + 66], fill=(215, 232, 250, 255))
+        for (ox, oy, r) in [(-24, -16, 13), (20, 16, 17), (-8, 30, 8)]:
+            d.ellipse([mx + ox - r, my + oy - r, mx + ox + r, my + oy + r], fill=(180, 200, 228, 255))
+        token(d, mx - 4, my - 4, 30, 255 * (0.6 + 0.4 * per(t, 1)), turn=math.cos(TAU * t))
+        # flames under the ship
+        for side in (-1, 1):
+            bx, by = 512 + side * 250, 1000 + sy
+            for k, (col, w, h) in enumerate([((40, 160, 255), 50, 150), (CYAN, 36, 110), (WHITE, 18, 66)]):
+                fl = h * (1 + 0.2 * per(t, 8, k * .3 + side * .25))
+                d.polygon([(bx - w, by), (bx + w, by), (bx + w * .3, by + fl * .6), (bx, by + fl), (bx - w * .3, by + fl * .6)], fill=col + (235,))
+    back = glow_layer(back_fx, 8, 0.8)
+    def ship(d):
+        y0 = 720 + sy
+        # the hull: a wide rounded tub the robot sits in
+        d.rounded_rectangle([170, y0, 854, y0 + 330], 150, fill=(26, 38, 54, 255), outline=CYAN + (255,), width=10)
+        d.rounded_rectangle([200, y0 + 22, 824, y0 + 70], 24, fill=(46, 66, 88, 255))
+        d.line([(230, y0 + 34), (520, y0 + 34)], fill=(150, 220, 255, 160), width=6)
+        for side in (-1, 1):   # wings
+            wx = 512 + side * 340
+            d.polygon([(wx, y0 + 90), (wx + side * 150, y0 + 210), (wx + side * 140, y0 + 250), (wx, y0 + 230)], fill=(30, 46, 64, 255), outline=CYAN + (255,))
+            d.ellipse([wx - 22 + side * 10, y0 + 130, wx + 22 + side * 10, y0 + 174], fill=CYAN + (int(160 + 95 * max(0, per(t, 3, side * .25))),))
+        # the emblem: the Dexvra token, lit, slowly turning
+        token(d, 512, y0 + 190, 112, 255, turn=0.92 + 0.08 * per(t, 1))
+        g = win((t * 1) % 1, 0.15, 0.4)
+        d.polygon([(400 + 260 * g, y0 + 90), (430 + 260 * g, y0 + 90), (330 + 260 * g, y0 + 300), (300 + 260 * g, y0 + 300)], fill=(255, 255, 255, int(70 * g)))
+        # smoke puffs billowing off the sides
+        for side in (-1, 1):
+            for i in range(3):
+                u = (t + i / 3 + (0.17 if side > 0 else 0)) % 1
+                px = 512 + side * (360 + 110 * u)
+                py = y0 + 40 - 300 * u
+                puff(d, px, py, 34 + 40 * u, 230 * win(u, 0, 1) ** 0.6)
+    front = glow_layer(ship, 6, 0.7)
     lay = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     lay.alpha_composite(fig)
     lay.alpha_composite(front)
-    return back, lay, None, ("WEN MOON?", "float", None, 2)
+    return back, lay, None, ("Wen Moon?", "top", MINT, 1)
+
+
+def bag(d, x, y, s, rot, swing):
+    """A green BUY bag of tokens, held up."""
+    c, sn = math.cos(math.radians(rot)), math.sin(math.radians(rot))
+    def P(px, py):
+        return (x + (px * c - py * sn) * s, y + (px * sn + py * c) * s)
+    body = [P(-95, -70), P(95, -70), P(110, 120), P(-110, 120)]
+    d.polygon(body, fill=(18, 90, 60, 255))
+    d.line(body + [body[0]], fill=GREEN + (255,), width=int(8 * s))
+    d.polygon([P(-95, -70), P(95, -70), P(80, -110), P(-80, -110)], fill=(30, 130, 85, 255), outline=GREEN + (255,))
+    d.line([P(-40, -110), P(-30, -150), P(30, -150), P(40, -110)], fill=GREEN + (255,), width=int(10 * s), joint="curve")
+    return P(0, 25)
 
 
 def st_buy(t):
-    """BUY!: a BUY card in each hand, flashed up on the beat; the screen shouts BUY."""
+    """BUY!: arms up with a BUY bag in each hand, bouncing on the beat,
+    the screen flashing BUY, tokens spilling."""
     beat = max(0, per(t, 4))
-    p = dict(arm=-4 + 18 * beat, dy=-14 * beat, sy=1 + 0.02 * beat, head=3 * per(t, 2), rot=1.5 * per(t, 2))
-    flash = t > 0.0 and (int(t * 8) % 2 == 0)
+    p = dict(place=CLOSE, dy=-14 * beat + 8, sy=1 + 0.02 * beat, head=2.5 * per(t, 2), arm=-6 + 12 * beat, rot=1 * per(t, 2))
+    flash = int(t * 8) % 2 == 1
     if flash:
-        fc = screen_layer(lambda d: text(d, SCX, SCY + 4, "BUY", 96 + 8 * beat, GREEN), GREEN)
+        fc = screen_layer(lambda d: text(d, SCX, SCY + 4, "BUY", 96, GREEN), GREEN)
     else:
-        fc = face(dict(eyes="money", mouth="grin", col=GREEN, blush=False))
+        fc = face(dict(eyes="happy", mouth="grin", col=GREEN, lid=1, blush=False))
     fig, M = figure(p, fc)
-    cards = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    cd = ImageDraw.Draw(cards)
-    for (x, y, rot, lift) in [(*at(M, 330, 700), -14 - 6 * beat, 0), (*hand_at(p, M, 800, 330), 12 + 6 * beat, 1)]:
-        y -= 20 * beat
-        tl, r_ = ticket(cd, x, y, 190, 110, rot, "BUY")
-        tl = tl.rotate(-r_, Image.BICUBIC, expand=True)
-        cards.alpha_composite(tl, (int(x - tl.size[0] / 2), int(y - tl.size[1] / 2)))
-    cards = glow_layer(lambda d: None, 1)  if False else cards
-    g = cards.filter(ImageFilter.GaussianBlur(10))
-    g.alpha_composite(cards)
-    def arrows(d):
-        for i in range(5):
-            u = (t + i / 5) % 1
-            x = [180, 860, 250, 790, 150][i]
-            y = 820 - 560 * u
+    def back_fx(d):
+        stars(d, t, 16, 12, col=(170, 255, 210))
+        for i in range(6):
+            u = (t + i / 6) % 1
+            x = [130, 900, 200, 840, 90, 950][i]
+            y = 900 - 700 * u
             a = 255 * win(u, 0, 1)
-            d.polygon([(x, y - 34), (x + 28, y), (x + 11, y), (x + 11, y + 34), (x - 11, y + 34), (x - 11, y), (x - 28, y)], fill=GREEN + (int(a),))
-    back = glow_layer(arrows, 8)
+            d.polygon([(x, y - 30), (x + 24, y), (x + 9, y), (x + 9, y + 30), (x - 9, y + 30), (x - 9, y), (x - 24, y)], fill=GREEN + (int(a),))
+    back = glow_layer(back_fx, 8)
+    bags = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    bd = ImageDraw.Draw(bags)
+    f = ImageFont.truetype(FONT, 52)
+    for (x, y, rot) in [(*at(M, 345, 690), -10 - 4 * beat), (*hand_at(p, M, 795, 380), 10 + 4 * beat)]:
+        y -= 26 * beat
+        cx, cy = bag(bd, x, y - 40, 1.05, rot, beat)
+        lab = Image.new("RGBA", (200, 90), (0, 0, 0, 0))
+        ImageDraw.Draw(lab).text((100, 45), "BUY", font=f, anchor="mm", fill=WHITE + (255,), stroke_width=4, stroke_fill=(10, 60, 40, 255))
+        lab = lab.rotate(-rot, Image.BICUBIC, expand=True)
+        bags.alpha_composite(lab, (int(cx - lab.size[0] / 2), int(cy - lab.size[1] / 2)))
+    g = bags.filter(ImageFilter.GaussianBlur(12))
+    g.alpha_composite(bags)
+    def spill(d):
+        for side, (x0, y0) in ((-1, at(M, 345, 600)), (1, hand_at(p, M, 795, 300))):
+            for i in range(3):
+                u = (t * 2 + i / 3 + (0.5 if side > 0 else 0)) % 1
+                token(d, x0 + side * 60 * u, y0 - 160 * u + 320 * u * u, 26, 255 * win(u, 0, 1), turn=math.cos(TAU * (2 * u + i * .3)))
+    sp = glow_layer(spill, 5)
     lay = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     lay.alpha_composite(fig)
     lay.alpha_composite(g)
-    return back, lay, None, ("BUY!", "swell", GREEN, 4)
+    lay.alpha_composite(sp)
+    return back, lay, None, ("BUY!", "top", GREEN, 1)
 
 
 STICKERS = [
-    ("aped", "APED!", st_aped, 2.6), ("wenmoon", "WEN MOON?", st_wenmoon, 2.8), ("buy", "BUY!", st_buy, 2.4),
+    ("aped", "APED!", st_aped, 3.0), ("wenmoon", "Wen Moon?", st_wenmoon, 3.0), ("buy", "BUY!", st_buy, 3.0),
     ("hifren", "HI FREN", st_hifren, 2.6), ("wen", "WEN LISTING?", st_wen, 3.0), ("dyor", "DYOR", st_dyor, 3.0),
     ("sendit", "SEND IT", st_sendit, 2.4), ("based", "BASED", st_based, 3.0), ("fomo", "FOMO", st_fomo, 2.4),
     ("ngmi", "NGMI", st_ngmi, 2.8), ("alpha", "ALPHA", st_alpha, 3.0), ("nothing", "PROBABLY NOTHING", st_nothing, 3.0),
@@ -926,13 +988,95 @@ def outline(img, px=6):
     return base
 
 
+def caption_top(img, words, t, col):
+    """Across the top, typed in: on screen at frame 0, wiped right to left
+    late in the loop, typed back in letter by letter, each letter popping."""
+    size = 128 if len(words) <= 6 else 108 if len(words) <= 10 else 86
+    f = ImageFont.truetype(FONT, size)
+    widths = [f.getlength(ch) for ch in words]
+    total = sum(widths)
+    if total > 960:
+        size = int(size * 960 / total)
+        f = ImageFont.truetype(FONT, size)
+        widths = [f.getlength(ch) for ch in words]
+        total = sum(widths)
+    n = len(words)
+    if t < 0.70:
+        shown = n
+    elif t < 0.78:
+        shown = n * (1 - (t - 0.70) / 0.08)
+    elif t < 0.82:
+        shown = 0
+    else:
+        shown = n * clamp((t - 0.82) / 0.14)
+    top = col
+    bot = tuple(int(c * 0.62) for c in col)
+    x = 512 - total / 2
+    y0 = 92
+    layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    for i, ch in enumerate(words):
+        cx = x + widths[i] / 2
+        x += widths[i]
+        if ch == " " or i >= math.ceil(shown - 1e-9):
+            continue
+        pop = 1 + 0.35 * (1 - clamp(shown - i)) if shown < n else 1.0
+        cw, chh = int(widths[i] * 1.8 + 40), int(size * 1.8)
+        im = Image.new("RGBA", (cw, chh), (0, 0, 0, 0))
+        mask = Image.new("L", (cw, chh), 0)
+        ImageDraw.Draw(mask).text((cw / 2, chh / 2), ch, font=f, anchor="mm", fill=255)
+        st = Image.new("L", (cw, chh), 0)
+        ImageDraw.Draw(st).text((cw / 2, chh / 2), ch, font=f, anchor="mm", fill=255, stroke_width=int(size * 0.07))
+        im.paste(NAVY + (255,), (0, 0), st)
+        grad = Image.new("RGBA", (cw, chh))
+        gd = ImageDraw.Draw(grad)
+        for yy in range(chh):
+            u = clamp((yy - chh / 2 + size * 0.42) / (size * 0.84))
+            gd.line([(0, yy), (cw, yy)], fill=tuple(int(top[k] + (bot[k] - top[k]) * u) for k in range(3)) + (255,))
+        im.paste(grad, (0, 0), mask)
+        # a shine that crosses the word once a loop
+        sh = (t * 1.0) % 1
+        sx = (sh * 1.6 - 0.3) * 1024
+        if abs(cx - sx) < 60:
+            k = 1 - abs(cx - sx) / 60
+            im.paste((255, 255, 255, 255), (0, 0), mask.point(lambda v: int(v * 0.55 * k)))
+        if pop != 1:
+            im = im.resize((int(cw * pop), int(chh * pop)), Image.BICUBIC)
+        px, py = int(cx - im.size[0] / 2), int(y0 - im.size[1] / 2)
+        layer.alpha_composite(im, (px, py))
+        sd = Image.new("RGBA", im.size, (0, 0, 0, 0))
+        sd.paste((0, 0, 0, 200), (0, 0), im.split()[3])
+        shadow.alpha_composite(sd, (px + 5, py + 8))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(4))
+    img.alpha_composite(shadow)
+    img.alpha_composite(layer)
+
+
+def rim(img, col=CYAN):
+    """A soft light round a dark figure instead of a white sticker outline,
+    so it reads on a dark chat without the cut-out look."""
+    a = img.split()[3]
+    g = a.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(6))
+    base = Image.new("RGBA", img.size, col + (0,))
+    base.putalpha(g.point(lambda v: int(v * 0.55)))
+    base.alpha_composite(img)
+    return base
+
+
 def frame(fn, t):
     back, fig, fx, (words, mode, col, beats) = fn(t)
     solid = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     solid.alpha_composite(fig)
-    caption(solid, words, t, mode, col, beats)
-    solid = solid.resize((PX, PX), Image.LANCZOS)
-    solid = outline(solid)
+    if mode == "top":
+        solid = solid.resize((PX, PX), Image.LANCZOS)
+        solid = rim(solid)
+        cap = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+        caption_top(cap, words, t, col or MINT)
+        solid.alpha_composite(cap.resize((PX, PX), Image.LANCZOS))
+    else:
+        caption(solid, words, t, mode, col, beats)
+        solid = solid.resize((PX, PX), Image.LANCZOS)
+        solid = outline(solid)
     out = Image.new("RGBA", (PX, PX), (0, 0, 0, 0))
     if back is not None:
         out.alpha_composite(back.resize((PX, PX), Image.LANCZOS))
