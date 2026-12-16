@@ -44,6 +44,7 @@ const PRIMARY: { href: string; label: string }[] = [
   { href: "/watchlist", label: "Watchlist" },
   { href: "/alerts", label: "Alerts" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/dexvote", label: "DexVote" },
   { href: "/advertise", label: "Advertise" },
 ];
 
