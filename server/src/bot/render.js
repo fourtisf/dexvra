@@ -398,7 +398,7 @@ function roundResultText({ round, cfg }) {
   const lines = round.top.map(
     (t, i) => `${medal(i + 1, cfg)} $${esc(t.symbol)} ${chainLabel(cfg, t.chain)} — ${fmt(t.votes)} ${emoji(cfg, "vote")}`
   );
-  return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Every count is back to zero. Round ${round.number + 1} is live — start dexvoting!`;
+  return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 DexRank starts again from zero. Round ${round.number + 1} is live!`;
 }
 
 /** Reports channel: one block per vote. */

@@ -191,15 +191,14 @@ function createJobs(telegram, poster, { log = console } = {}) {
       for (const ch of [config.announceChannel, config.trendingChannel].filter(Boolean)) {
         poster.channelQ.enqueue(ch, null, () => telegram.sendMessage(ch, text, extra));
       }
-      const groups = (await Token.distinct("groupId", { active: true })).filter(isTelegramGroup);
+      // The tokens were deleted at rollover: groups come from the Round.
+      const groups = (r.groups || []).filter(isTelegramGroup);
+      const groupText = `${text}\n\n🔁 <b>Admins:</b> send /dvsetup &lt;contract address&gt; to activate DexVote for the new round.`;
       for (const g of groups) {
-        if (!muted.has(g)) poster.groupQ.enqueue(g, null, () => telegram.sendMessage(g, text, extra));
+        if (!muted.has(g)) poster.groupQ.enqueue(g, null, () => telegram.sendMessage(g, groupText, extra));
       }
       log.log(`[jobs] round ${r.number} results queued for ${groups.length} group(s)`);
     }
-    // Every pinned caption shows the old numbers: redraw them.
-    const pinned = await Token.find({ active: true, cardMessageId: { $gt: 0 } }).select("_id").lean();
-    pinned.forEach((t) => poster.scheduleActivationRefresh(t._id));
     triggerBoard();
     return pending.length;
   }

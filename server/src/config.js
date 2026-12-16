@@ -51,12 +51,16 @@ const config = Object.freeze({
   treasury: Object.freeze({
     evm: (process.env.TREASURY_EVM || "").trim(),
     solana: (process.env.TREASURY_SOLANA || "").trim(),
+    tron: (process.env.TREASURY_TRON || "").trim(),
   }),
   rpc: Object.freeze({
     ethereum: list(process.env.RPC_ETHEREUM || "https://ethereum-rpc.publicnode.com"),
     bsc: list(process.env.RPC_BSC || "https://bsc-rpc.publicnode.com"),
     base: list(process.env.RPC_BASE || "https://base-rpc.publicnode.com"),
+    monad: list(process.env.RPC_MONAD || "https://rpc.monad.xyz"),
+    robinhood: list(process.env.RPC_ROBINHOOD || "https://rpc.mainnet.chain.robinhood.com"),
     solana: list(process.env.RPC_SOLANA || "https://api.mainnet-beta.solana.com"),
+    tron: list(process.env.RPC_TRON || "https://api.trongrid.io"),
   }),
 
   corsOrigins: list(process.env.CORS_ORIGINS),

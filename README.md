@@ -69,7 +69,8 @@ Tap **⚡ Dexvote It!**. Like FourVote:
 - the banner is mirrored to `DEXVOTE_CHANNEL`, an audit line goes to `DEXVOTE_REPORTS_CHANNEL`.
 
 Votes from the website / Mini App also post the group's vote banner (no DM).
-One vote per user per token every 60s, shared by every surface and every group.
+One vote per user every 60s **per group DexVote**, like FourVote: the button, the Mini App and the website share
+that window for the same group's token; the same token running in another group is a separate DexVote.
 
 Telegram allows about 20 messages a minute in a group. Every post goes through a
 per-chat queue that spaces messages, honours 429 `retry_after`, and **merges a
@@ -80,11 +81,12 @@ banners instead of being rejected by Telegram.
 ### DexRank and rounds
 - Ranked by **total votes**, one row per token (summed over groups).
 - Every **48h** (`periodDays` = 2) the round ends:
-  - the Top 10 is archived (Winners tab) and posted to the channels and groups;
-  - **every count goes back to zero**, trending windows too;
+  - the Top 10 is archived (Winners tab) and posted to the channels and to every group that was running;
+  - **every token is deleted**, like FourVote — each group activates again with `/dvsetup`
+    (the old pinned button answers "❌ This DexVote is no longer active."; the round-end post tells admins);
   - the board is seeded with DexScreener's top boosted tokens (FourVote seeded its top gainers).
-- Unlike FourVote, group activations survive the reset. FourVote deleted every
-  token, which also killed each group's pinned button.
+- Activating a token in a new group starts from the votes it already has in its highest-vote group
+  (FourVote's seed); re-activating in the same group keeps that group's votes.
 
 ### Trending
 Every **1,000 votes** (`trendingThreshold`) a token trends for **24h**:
@@ -104,7 +106,9 @@ A group admin taps **⚡ Buy Votes**:
    |---|---|---|---|---|
    | solana | 0.2 SOL | 0.6 | 1 | 2 |
    | bsc | 0.075 BNB | 0.225 | 0.375 | 0.75 |
-   | ethereum / base | 0.015 ETH | 0.045 | 0.075 | 0.15 |
+   | ethereum / base / robinhood | 0.015 ETH | 0.045 | 0.075 | 0.15 |
+   | monad | 0.015 MON | 0.045 | 0.075 | 0.15 |
+   | tron | 212.5 TRX | 637.5 | 1062.5 | 2125 |
 
 3. A **new temporary wallet per order** shows the exact amount. Tap **✅ Confirm Payment** and the bot checks for 5 minutes.
    A watcher keeps checking every 20s for 24h, so a late payment is still credited.
@@ -118,10 +122,10 @@ A group admin taps **⚡ Buy Votes**:
 Rules:
 - The votes are credited exactly once per order, even if the confirm poll and the watcher race.
 - Private keys are encrypted at rest (AES-256-GCM, `WALLET_ENC_KEY`).
-- Funds only ever go to `TREASURY_EVM` / `TREASURY_SOLANA`.
+- Funds only ever go to `TREASURY_EVM` / `TREASURY_SOLANA` / `TREASURY_TRON`.
 - A failed sweep is retried every 10 minutes and listed by `/dvinvoices`.
 - Operators (`ADMIN_IDS`) get packages free.
-- Supported chains: **solana, bsc, ethereum, base**. Other chains get "aren't enabled yet".
+- Supported chains, as FourVote: **solana, bsc, ethereum, base, tron, monad, robinhood**. Other chains get "aren't enabled yet".
 
 ### Heartbeat and reminder
 - **Heartbeat:** a group with no vote for 5 minutes (`heartbeatMinutes`) gets the activation banner again.
@@ -220,27 +224,24 @@ pm2 start ecosystem.config.js         # ONE instance only (long polling)
 What `server/.env` needs:
 - **always:** `BOT_TOKEN`, `MONGO_URI`, `PUBLIC_URL`, `SESSION_SECRET`, `ADMIN_IDS`;
 - **channels:** `DEXVOTE_CHANNEL`, `DEXVOTE_TRENDING_CHANNEL`, `DEXVOTE_REPORTS_CHANNEL`;
-- **Buy Votes:** `WALLET_ENC_KEY`, `TREASURY_EVM`, `TREASURY_SOLANA`, and private RPCs (`RPC_*`) for production.
+- **Buy Votes:** `WALLET_ENC_KEY`, `TREASURY_EVM` (ethereum, bsc, base, monad, robinhood), `TREASURY_SOLANA`, `TREASURY_TRON`, and private RPCs (`RPC_*`) for production.
   **Back up `WALLET_ENC_KEY`**: without it, an unswept invoice wallet cannot be opened.
 
 Put nginx and TLS in front (`deploy/nginx.conf`). The Mini App and Telegram Login both need **https**.
 
 For local development, run `npm --prefix server run dev` and `npm --prefix web run dev`. Vite proxies `/api` to `:8080`.
 
-## Where DexVote differs from FourVote, and why
+## Where DexVote still differs from FourVote
 
 | FourVote | DexVote | Why |
 |---|---|---|
-| API cooldown in a process `Map`, bot cooldown in Redis | one `Cooldown` collection; the claim is atomic | with two windows, a vote on the button and on the Mini App both counted |
-| cooldown per group document | per **token** (`chain:address`) | the same token in two groups gave two windows |
-| round reset deletes every token | counts reset to 0, activations stay | the groups' pinned buttons keep working |
-| one message per vote, sent as fast as votes come | the same per-vote banner, through a rate-limited, merging queue | Telegram rejects more than ~20 messages a minute per group |
+| API cooldown in a process `Map` (forgotten on restart), bot cooldown in Redis | one `Cooldown` collection, claimed atomically | same rule, but a restart or a second surface cannot open a second window |
+| a vote banner sent as fast as votes come | the same per-vote banner, through a queue that respects Telegram's ~20 messages/minute per group | above that limit Telegram rejects the post |
 | base58 addresses could be lower-cased | EVM lower-cased, base58 kept as-is | base58 is case-sensitive |
 
-| a new group activation is seeded with the votes the token has in other groups | starts at 0 (re-activation in the same group keeps its votes) | DexRank sums groups, so seeding counted the same votes twice |
-
 **Not included:**
-- **Auto-voter**, on purpose. FourVote casts synthetic votes from a fake user every few minutes. That is fake engagement, misleading to the people who vote and to projects who buy votes.
+- **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
+  public ranking that projects pay to climb. DexVote does not fake votes.
 - **GIF/MP4 banners**: later.
-- **Tron payments**: Buy Votes covers Solana, BSC, Ethereum and Base.
-- FourVote's link to Fourtis' own products (listing check, BuyBot, Fourtis trending slots): DexVote has no listing site; a token only needs a DexScreener pair.
+- FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
+  DexVote has no listing site; a token only needs a DexScreener pair.

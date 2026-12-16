@@ -31,7 +31,7 @@ async function createInvoice({ token, buyer, size, wallets = defaultWallets }) {
   const cfg = await Config.get();
   const amount = packagePrice(cfg, token.chain, size);
   if (!amount) throw new Error("package not priced");
-  const w = wallets.createWallet(token.chain);
+  const w = await wallets.createWallet(token.chain);
   return Invoice.create({
     tokenId: token._id,
     tokenKey: token.tokenKey,

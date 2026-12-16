@@ -50,11 +50,25 @@ test("private keys are encrypted at rest and round-trip", () => {
   expect(() => wallets.decrypt(parts.join("."))).toThrow();
 });
 
-test("FourVote's package prices are the defaults", async () => {
+test("FourVote's chains and package prices are the defaults", async () => {
   const cfg = await Config.get();
   expect([100, 300, 500, 1000].map((s) => buy.packagePrice(cfg, "solana", s))).toEqual([0.2, 0.6, 1, 2]);
   expect(buy.packagePrice(cfg, "bsc", 1000)).toBe(0.75);
   expect(buy.packagePrice(cfg, "ethereum", 100)).toBe(0.015);
+  expect([100, 300, 500, 1000].map((s) => buy.packagePrice(cfg, "tron", s))).toEqual([212.5, 637.5, 1062.5, 2125]);
+  for (const c of ["base", "monad", "robinhood"]) expect(buy.packagePrice(cfg, c, 1000)).toBe(0.15);
+  expect(Object.keys(wallets.SUPPORTED).sort()).toEqual(["base", "bsc", "ethereum", "monad", "robinhood", "solana", "tron"]);
+  expect([wallets.nativeLabel("tron"), wallets.nativeLabel("monad"), wallets.nativeLabel("robinhood")]).toEqual(["TRX", "MON", "ETH"]);
+});
+
+test("Tron amounts use 6 decimals (sun) and a Tron wallet is created with an encrypted key", async () => {
+  expect(wallets.toBase("212.5", "tron")).toBe(212500000n);
+  expect(wallets.fromBase(2125000000n, "tron")).toBe("2125");
+  const w = await wallets.createWallet("tron");
+  expect(w.address).toMatch(/^T[1-9A-HJ-NP-Za-km-z]{33}$/);
+  expect(wallets.decrypt(w.encKey)).toMatch(/^[0-9a-f]{64}$/i);
+  const m = await wallets.createWallet("monad");
+  expect(m.address).toMatch(/^0x[0-9a-fA-F]{40}$/);
 });
 
 test("an invoice is credited exactly once, even when the poll and the watcher race", async () => {

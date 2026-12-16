@@ -3,14 +3,13 @@
  * Round rollover, as FourVote does it. When now >= start + periodDays:
  *   1. claim the boundary atomically (one caller wins, the rest no-op),
  *   2. archive the Top 10 of the finished round (Winners tab),
- *   3. clean slate: every count and trending window back to zero,
+ *   3. clean slate: EVERY token document is deleted (FourVote's
+ *      FourVoteToken.deleteMany({})) — each group activates again with
+ *      /dvsetup; its old pinned banner answers "no longer active",
  *   4. reseed the board with DexScreener's top boosted tokens under
  *      SEED_GROUP_ID (FourVote reseeded its top gainers).
- *
- * One deliberate difference: FourVote deleted every token document, which
- * also killed every group's activation (its pinned "Fourvote It!" button
- * then answered "no longer active"). Here the counts reset to zero and
- * the groups keep voting without re-running /dvsetup.
+ * The groups that were running are kept on the Round, so the results
+ * (and "activate again") reach them.
  */
 const { Token, Config, Round } = require("../models");
 const { SEED_GROUP_ID } = require("../models/Token");
@@ -92,15 +91,15 @@ async function rolloverIfExpired({ force = false, seedDeps } = {}) {
       logoUrl: r.logoUrl,
       votes: r.totalVotes,
     }));
-  await Round.create({ number: cfg.roundNumber, startedAt: cfg.periodStartedAt, endedAt: now, top }).catch((e) => {
+  const groups = (await Token.distinct("groupId", { active: true })).filter((g) => /^-?\d+$/.test(g));
+  await Round.create({ number: cfg.roundNumber, startedAt: cfg.periodStartedAt, endedAt: now, top, groups }).catch((e) => {
     if (e.code !== 11000) throw e;
   });
-  await Token.updateMany(
-    {},
-    { $set: { totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null } }
-  );
+  // Like FourVote: every token document is deleted. Groups activate again
+  // with /dvsetup (their pinned banner then answers "no longer active").
+  await Token.deleteMany({});
   const seeded = await reseed(claimed.seedLimit, seedDeps);
-  return { number: cfg.roundNumber, top, seeded, nextEndsAt: roundEndsAt(claimed) };
+  return { number: cfg.roundNumber, top, seeded, groups, nextEndsAt: roundEndsAt(claimed) };
 }
 
 module.exports = { rolloverIfExpired, roundEndsAt, reseed };

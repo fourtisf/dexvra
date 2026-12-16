@@ -45,8 +45,11 @@ async function claimCooldown(key, seconds, now = new Date()) {
   }
 }
 
+/** Seconds left before `userId` may vote on the doc a website vote for `tokenKey` would hit. */
 async function cooldownLeft(userId, tokenKey) {
-  const cur = await Cooldown.findById(`${userId}|${tokenKey}`).lean();
+  const doc = await Token.findOne({ tokenKey, active: true }).sort({ totalVotes: -1 }).select("_id").lean();
+  if (!doc) return 0;
+  const cur = await Cooldown.findById(`${userId}|${doc._id}`).lean();
   if (!cur) return 0;
   return Math.max(0, Math.ceil((new Date(cur.expiresAt) - Date.now()) / 1000));
 }
@@ -79,7 +82,9 @@ async function castVote({ tokenId, tokenKey, voter, source }) {
   if (!token || !token.active) throw new VoteError("NOT_FOUND", "This vote is no longer active");
   if (token.paused) throw new VoteError("PAUSED", "Voting is paused for this token");
 
-  const cdKey = `${userId}|${token.tokenKey}`;
+  // Per (voter, group token doc), like FourVote: the same token in another
+  // group is a separate DexVote with its own window.
+  const cdKey = `${userId}|${token._id}`;
   const left = await claimCooldown(cdKey, cfg.cooldownSeconds);
   if (left > 0) throw new VoteError("COOLDOWN", `Try again in ${left}s`, { secondsLeft: left });
 

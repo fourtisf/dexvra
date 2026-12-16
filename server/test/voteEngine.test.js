@@ -38,16 +38,26 @@ test("re-activating the same token in the same group does not duplicate it", asy
   expect(await Token.countDocuments({ groupId: "-100" })).toBe(1);
 });
 
-test("a vote counts once, then the cooldown applies — across groups AND surfaces", async () => {
+test("cooldown per group DexVote, like FourVote: another group's DexVote of the same token is its own window", async () => {
   const { a, b } = await setup();
   const r = await castVote({ tokenId: a._id, voter: alice, source: "button" });
   expect(r.token.totalVotes).toBe(1);
-  // same token in ANOTHER group: same window (FourVote keyed per group doc)
-  await expect(castVote({ tokenId: b._id, voter: alice, source: "button" })).rejects.toMatchObject({ code: "COOLDOWN" });
-  // same token from the website
+  await expect(castVote({ tokenId: a._id, voter: alice, source: "button" })).rejects.toMatchObject({ code: "COOLDOWN" });
+  // the website votes on the highest-vote group doc (a): same window as a's button
   await expect(castVote({ tokenKey: a.tokenKey, voter: alice, source: "web" })).rejects.toMatchObject({ code: "COOLDOWN" });
-  // a different voter is fine
+  // the same token in ANOTHER group: a separate DexVote
+  await castVote({ tokenId: b._id, voter: alice, source: "button" });
   await castVote({ tokenId: b._id, voter: bob, source: "miniapp" });
+});
+
+test("a new group's activation starts from the token's votes elsewhere (FourVote's seed); re-activation keeps its own", async () => {
+  const a = (await activate({ address: CA, groupId: "-100", lookup })).token;
+  await Token.updateOne({ _id: a._id }, { $set: { totalVotes: 50, periodVotes: 50 } });
+  const b = (await activate({ address: CA, groupId: "-200", lookup })).token;
+  expect(b.totalVotes).toBe(50);
+  await Token.updateOne({ _id: b._id }, { $set: { totalVotes: 7, active: false } });
+  const again = (await activate({ address: CA, groupId: "-200", lookup })).token;
+  expect(again).toMatchObject({ totalVotes: 7, active: true });
 });
 
 test("cooldown is atomic under concurrency: 10 parallel taps = 1 vote", async () => {
@@ -117,7 +127,7 @@ test("trending: crossing each threshold is claimed exactly once and opens a wind
   expect(r3.trending).toBeNull();
 });
 
-test("rollover: archives the Top, resets every count to zero, keeps activations, reseeds, runs once", async () => {
+test("rollover: archives the Top and the groups, DELETES every token (FourVote), reseeds, runs once", async () => {
   const { a } = await setup();
   await castVote({ tokenId: a._id, voter: alice, source: "button" });
   await Token.updateOne({ _id: a._id }, { $set: { lastTrendingThreshold: 1000, trendingUntil: new Date(Date.now() + 1e7) } });
@@ -133,8 +143,9 @@ test("rollover: archives the Top, resets every count to zero, keeps activations,
   expect(results.find(Boolean).seeded).toBe(1);
   const round = await Round.findOne({ number: 1 }).lean();
   expect(round.top[0]).toMatchObject({ symbol: "ONE", votes: 1 });
-  const tok = await Token.findById(a._id).lean();
-  expect(tok).toMatchObject({ active: true, totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null });
+  expect(round.groups.sort()).toEqual(["-100", "-200", "-300"]);
+  expect(await Token.findById(a._id).lean()).toBeNull();
+  expect(await Token.countDocuments({ groupId: { $ne: "dexvote-global" } })).toBe(0);
   const seeded = await Token.findOne({ groupId: "dexvote-global" }).lean();
   expect(seeded).toMatchObject({ symbol: "SEED", tokenAddress: SEED, totalVotes: 0 });
   // A seeded token is votable from the website.

@@ -308,6 +308,22 @@ test("a group that removed the bot is muted, not retried every minute", async ()
   expect(tg.jobs.muted.has(String(GROUP.id))).toBe(true);
 });
 
+test("round end: every group that was running gets the final DexRank and 'activate again'", async () => {
+  const t = await activated();
+  await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 3 } });
+  await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400e3), seedLimit: 0 } });
+  calls = [];
+  await tg.jobs.announceRounds();
+  await flush();
+  expect(await Token.countDocuments()).toBe(0);
+  const post = sent("sendMessage").find((c) => c.payload.chat_id === String(GROUP.id));
+  expect(post.payload.text).toMatch(/final DexRank[\s\S]*\$ONE[\s\S]*send \/dvsetup/);
+  // The old pinned button now answers like FourVote's.
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  expect(toasts()[0]).toBe("❌ This DexVote is no longer active.");
+});
+
 test("/delact: one token → confirm right away; votes are preserved and restored on re-activation", async () => {
   const t = await activated();
   await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 42 } });

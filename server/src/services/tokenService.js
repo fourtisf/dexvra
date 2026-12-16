@@ -30,6 +30,9 @@ async function activate({ address, chain = null, groupId, groupTitle = "", group
     );
   }
   const key = tokenKey(meta.chain, meta.address);
+  // FourVote seeds a NEW group's doc with the votes the token already has
+  // in its highest-vote group (the doc of a re-activation keeps its own).
+  const seedFrom = await Token.findOne({ tokenKey: key }).sort({ totalVotes: -1 }).select("totalVotes periodVotes").lean();
   const doc = await Token.findOneAndUpdate(
     { groupId: String(groupId), tokenKey: key },
     {
@@ -46,7 +49,12 @@ async function activate({ address, chain = null, groupId, groupTitle = "", group
         active: true,
         paused: false,
       },
-      $setOnInsert: { activatedBy: String(activatedBy), activatedAt: new Date() },
+      $setOnInsert: {
+        activatedBy: String(activatedBy),
+        activatedAt: new Date(),
+        totalVotes: (seedFrom && seedFrom.totalVotes) || 0,
+        periodVotes: (seedFrom && seedFrom.periodVotes) || 0,
+      },
     },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   ).lean();

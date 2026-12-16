@@ -8,6 +8,8 @@ const roundSchema = new mongoose.Schema({
   endedAt: Date,
   // Set by the bot once the results are posted (claim: exactly once).
   announcedAt: { type: Date, default: null },
+  // Telegram groups that were running when the round ended.
+  groups: { type: [String], default: [] },
   top: [
     {
       tokenKey: String,
