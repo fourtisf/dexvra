@@ -21,6 +21,8 @@ const DISCOVER: NavItem[] = [
   { href: "/trending", label: "Gainers & Losers", badge: "hot", icon: <svg viewBox="0 0 24 24" {...stroke}><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></svg> },
   { href: "/new-listings", label: "New Listings", badge: "live", icon: <svg viewBox="0 0 24 24" {...stroke}><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1.4" fill="currentColor" /></svg> },
   { href: "/leaderboard", label: "Leaderboard", badge: "new", icon: <svg viewBox="0 0 24 24" {...stroke}><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" /></svg> },
+  // DexVote lives at /dexvote (served by dexvote/, see next.config.mjs rewrites).
+  { href: "/dexvote", label: "DexVote", badge: "new", icon: <svg viewBox="0 0 24 24" {...stroke}><path d="M7 3h10l4 5-9 13L3 8l4-5z" /><path d="m8.5 10.5 2.5 2.5 4.5-4.5" /></svg> },
   { href: "/search", label: "Search", icon: <svg viewBox="0 0 24 24" {...stroke}><circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" /></svg> },
   { href: "/watchlist", label: "Watchlist", icon: <svg viewBox="0 0 24 24" {...stroke}><path d="m12 3.5 2.5 5.2 5.7.7-4.2 4 1.1 5.6L12 16.3 6.9 19l1.1-5.6-4.2-4 5.7-.7L12 3.5z" /></svg> },
 ];

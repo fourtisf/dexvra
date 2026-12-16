@@ -207,7 +207,7 @@ test("pricing, premium emoji slot, rank emoji, chain emoji", async () => {
   expect(render.medal(1, cfg)).toBe("👑");
   expect(render.chainLabel(cfg, "bsc")).toBe('<tg-emoji emoji-id="888">🟡</tg-emoji>');
   expect(render.top3Block(cfg, [{ symbol: "A", chain: "bsc", totalVotes: 3 }])).toContain(
-    '👑 $A <tg-emoji emoji-id="888">🟡</tg-emoji> — 3 <tg-emoji emoji-id="777">⚡</tg-emoji>'
+    '👑 $A <tg-emoji emoji-id="888">🟡</tg-emoji> — 3'
   );
 });
 

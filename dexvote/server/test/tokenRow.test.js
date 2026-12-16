@@ -50,3 +50,9 @@ test("the Top 3 row: medal, linked $SYM, chain logo, premium count", () => {
   const html = render.top3Block(cfg, [{ symbol: "PTY", chain: "solana", address: "PtyMint111", totalVotes: 1 }]);
   expect(html).toContain('<a href="https://dexvra.io/token/solana/PtyMint111">$PTY</a> ' + P(974, "🟣") + " — " + P(901, "1️⃣"));
 });
+
+test("the /dexvote launcher's Top 3 uses the premium count too, with no ⚡ after it", () => {
+  const html = render.launcherText({ cfg, top: [{ symbol: "PTY", chain: "solana", address: "PtyMint111", totalVotes: 1 }] });
+  expect(html).toContain(P(974, "🟣") + " — " + P(901, "1️⃣"));
+  expect(html).not.toMatch(/1️⃣<\/tg-emoji> \S/);
+});

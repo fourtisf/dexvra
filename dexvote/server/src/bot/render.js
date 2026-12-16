@@ -186,7 +186,7 @@ function trendingUrl(cfg) {
 
 function rankRowHtml(cfg, r, i, field = "totalVotes") {
   const chain = chainLabel(cfg, r.chain);
-  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])} ${emoji(cfg, "vote")}`;
+  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])}`;
 }
 
 function top3Block(cfg, rows) {
@@ -321,7 +321,7 @@ function launcherText({ cfg, top }) {
         .slice(0, 3)
         .map((r, i) => {
           const chain = chainLabel(cfg, r.chain);
-          return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${fmt(r.totalVotes)}`;
+          return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r.totalVotes)}`;
         })
         .join("\n");
     body += `\n\n${top3}`;
@@ -483,7 +483,7 @@ function roundResultText({ round, cfg }) {
   const brand = esc(cfg.brandName || "DexVote");
   if (!round.top.length) return `🏁 <b>${brand} Round ${round.number} has ended.</b>\n\nNo votes this round. Round ${round.number + 1} has started!`;
   const lines = round.top.map(
-    (t, i) => `${medal(i + 1, cfg)} $${esc(t.symbol)} ${chainLabel(cfg, t.chain)} — ${fmt(t.votes)} ${emoji(cfg, "vote")}`
+    (t, i) => `${medal(i + 1, cfg)} $${esc(t.symbol)} ${chainLabel(cfg, t.chain)} — ${countEmoji(cfg, t.votes)}`
   );
   return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Votes are back to zero — keep dexvoting, round ${round.number + 1} is live!`;
 }
