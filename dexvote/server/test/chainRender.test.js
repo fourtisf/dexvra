@@ -1,0 +1,57 @@
+const { addressFamily, tokenKey, findAddress } = require("../src/lib/chain");
+const render = require("../src/bot/render");
+
+test("address families", () => {
+  expect(addressFamily("0x" + "a".repeat(40))).toBe("evm");
+  expect(addressFamily("So11111111111111111111111111111111111111112")).toBe("solana");
+  expect(addressFamily("TCFLL5dx5ZJdKnWuesXxi1VPwjLVmWZZy9")).toBe("tron");
+  expect(addressFamily("hello")).toBeNull();
+});
+
+test("EVM keys are lower-cased, base58 keys are NOT", () => {
+  expect(tokenKey("bsc", "0xABCDEF" + "0".repeat(34))).toBe("bsc:0xabcdef" + "0".repeat(34));
+  expect(tokenKey("solana", "AbCdEf1111111111111111111111111111")).toBe("solana:AbCdEf1111111111111111111111111111");
+});
+
+test("findAddress pulls the CA out of a sentence", () => {
+  expect(findAddress("CA: 0x" + "b".repeat(40) + " lfg")).toBe("0x" + "b".repeat(40));
+  expect(findAddress("gm everyone")).toBeNull();
+});
+
+test("captions follow FourVote's format and escape attacker-controlled fields", () => {
+  const token = { _id: "a".repeat(24), symbol: "<b>X", name: "<script>", chain: "bsc", pairUrl: "javascript:alert(1)" };
+  const st = { totalVotes: 1234, rank: 7, toTop: 56, topN: 10 };
+  const cfg = { brandName: "DexVote", cooldownSeconds: 60, brandHandle: "@dexvote" };
+  const top = [{ symbol: "AAA", chain: "solana", totalVotes: 5210, pairUrl: "https://dexscreener.com/solana/a" }];
+  const vote = render.voteCaption({ token, standing: st, cfg, top });
+  expect(vote).not.toMatch(/<script>|<b>X|javascript:/);
+  expect(vote).toContain("$&lt;b&gt;X has received a new Dexvote!");
+  expect(vote).toContain("🚀 <u><b>Total Dexvotes:</b></u> 1,234 💎");
+  expect(vote).toContain("📊 <u><b>DexRank:</b></u> #7");
+  expect(vote).toContain("<i>(56 more votes to break into DexRank!)</i>");
+  expect(vote).toContain("⏱ <i>Each user gets to dexvote every 60 seconds</i>");
+  expect(vote).toContain("<blockquote>📊 <b>Top 3 on DexRank</b>");
+  expect(vote).toContain('🥇 <a href="https://dexscreener.com/solana/a">$AAA</a> <code>[solana]</code> — 5,210 ⚡');
+  expect(vote).not.toContain("@dexvote"); // the brand footer is for activation/reminder only
+  expect(render.activationCaption({ token, standing: st, cfg, top })).toMatch(/DexVote is now ACTIVATED for[\s\S]*<i>@dexvote<\/i>$/);
+  expect(render.reminderCaption({ token, standing: st, cfg, top })).toContain("is waiting for your dexvote!");
+  const kb = render.voteKeyboard(token).inline_keyboard;
+  expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${"a".repeat(24)}` });
+  expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${"a".repeat(24)}` });
+  expect(kb[2].map((b) => b.text)).toEqual(["📊 DexRank", "🔥 DexTrending"]);
+  const dm = render.voteSuccessKeyboard(token, "https://t.me/grp").inline_keyboard;
+  expect(dm.map((r) => r[0].text)).toEqual(["↗ Return to Group", "⚡ Dexvote Again", "📊 DexRank"]);
+});
+
+test("DexRank list and countdown", () => {
+  const rows = [
+    { symbol: "A", chain: "solana", totalVotes: 30 },
+    { symbol: "B", chain: "bsc", totalVotes: 20 },
+    { symbol: "C", chain: "base", totalVotes: 10 },
+    { symbol: "D", chain: "base", totalVotes: 1 },
+  ];
+  const t = render.leaderboardText({ rows, cfg: {}, endsAt: new Date(Date.now() + 3 * 3600e3 + 60e3) });
+  expect(t.split("\n")[0]).toBe("📊 <b>DexRank — Top 50</b>");
+  expect(t).toContain("#4 $D <code>[base]</code> — 1 ⚡");
+  expect(t).toMatch(/⏳ Resets in 3h [01]m$/);
+});

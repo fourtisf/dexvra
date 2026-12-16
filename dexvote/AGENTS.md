@@ -1,0 +1,60 @@
+# DexVote — notes for AI agents and contributors
+
+DexVote is community token voting for Dexvra: an Express + MongoDB server, the Telegram bot
+**@dexvrabot** (Telegraf) and a React/Vite website + Mini App. It follows the system of Fourtis'
+FourVote (activation, per-vote banners, DexRank rounds every 48 h, trending, Buy Votes).
+Read `README.md` first; it documents every behaviour.
+
+## Channels
+- **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
+  mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.
+
+## Brand rules (Dexvra)
+- **Name:** "Dexvra" (the platform), "DexVote" (this product), "Dexvote" (the verb, as in "⚡ Dexvote It!").
+- **Logo:** the Dexvra diamond, in **blue**: `#9FF8FF → #22D3EE → #12B9E0 / #2563EB`.
+  Use it **transparent**, with no dark tile or black background behind it.
+  The files are in the Dexvra repo at `public/brand/`, and the vector is `public/icons/icon.svg`.
+- **Palette:** background `#03040A`–`#0B0D26` (deep navy), accent cyan `#22D3EE`, blue `#2563EB`,
+  light `#7DF9FF`. Do not use green or purple as the main logo colour.
+- **Font:** Inter Display (bundled in `video/fonts/`, SIL OFL).
+- **Originality:** DexVote's videos and banners are its own designs. Do not copy MoonVote's, FourVote's
+  or any other product's artwork, animation or layout.
+
+## Premium emoji: always the Dexvra pack
+- **The pack:** https://t.me/addemoji/dexvra_by_dexvrabot (set name `dexvra_by_dexvrabot`,
+  "Dexvra Emoji by @dexvralisting").
+- **Slots, not literal ids:** every emoji the bot writes in a message is a slot in
+  `server/src/bot/render.js` (`DEFAULT_EMOJI`, 31 slots, plus the rank medals 🥇 🥈 🥉).
+  - Write the slot's plain character (or `render.emoji(cfg, "slot")`) and never hard-code a `custom_emoji_id`.
+  - `server/src/bot/premiumEmoji.js` swaps the plain character for the pack's premium emoji in every HTML text
+    and caption the bot sends or edits.
+  - **A new emoji in a message** needs a slot in `DEFAULT_EMOJI` (and an alias in `ALIASES` if the pack might
+    use another character), or it stays plain.
+- **Verified live (2026-12-16):** premium emoji from this pack render in a real Telegram group for the
+  Dexvra bot (a "NEW BUY ALERT" post with 💎 ⚡ 📈 💰 $ and more, all premium). So Telegram lets the bot send them;
+  do not treat premium emoji as unsupported or "might fall back". Screenshot: `docs/premium-emoji-live.png`.
+- **Send HTML:** messages go out with `parse_mode: "HTML"`, or they cannot carry premium emoji.
+- **Not covered yet:** button labels and `answerCbQuery` toasts. The bot sends plain emoji there today;
+  premium emoji in them is not built, so check what the current Bot API allows before adding it.
+- **How the pack gets in:**
+  - The bot imports the pack on its first start (`config.emojiPack`, env `DEXVOTE_EMOJI_PACK`).
+  - Operators can re-import it, or override single slots, in `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis.
+  - The import never runs again once a pack is stored, so operator choices are kept.
+
+## Media
+- **ACTIVATED video** (the activation banner):
+  - The scene is `video/scene-activated.html`; the generic render is `server/assets/activated.mp4`.
+  - Per-token renders are made by `server/src/bot/activationVideo.js` → `video/render.js`.
+  - When the scene changes, bump `SCENE_VERSION` and re-render the generic file:
+    `node video/render.js --scene activated --out server/assets/activated.mp4`.
+- **Intro video:** `video/scene.html`. Scenes are pure functions of time (`window.render(t)`), so every frame is deterministic.
+- **Telegram encoding:** H.264 Main profile, `yuv420p`. GIF-like loops have **no audio track**, so Telegram's
+  `sendAnimation` loops them.
+
+## Engineering rules
+- **Tests:** run with `npm --prefix server test` (jest, needs MongoDB at `TEST_MONGO_URI`, default `127.0.0.1:27017`).
+  Telegram is faked by replacing `Telegram.prototype.callApi`.
+- **Counts:** every counter changes through atomic claims (cooldown upsert, round boundary, invoice
+  pending → paid → credited, trending threshold). Keep it that way.
+- **No fake votes:** DexVote does not fake votes. Do not add an auto-voter or synthetic votes.
+- **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).

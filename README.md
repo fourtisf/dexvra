@@ -273,3 +273,10 @@ survives a VPS reset / container replace and the site + bot share one store:
 
 Fail-open: unset or unreachable → both fall back to local files (no outage).
 Optional `MONGO_DB` overrides the database name (default: from the URI).
+
+## DexVote (`dexvote/`)
+
+Community token voting — website, Telegram Mini App and the bot **@dexvrabot**,
+following FourVote's system. It is a separate Node app (Express + Telegraf +
+MongoDB) with its own README: see [`dexvote/README.md`](dexvote/README.md).
+Its channel is [@dexvravote](https://t.me/dexvravote).
