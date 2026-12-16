@@ -34,11 +34,16 @@ const MEMBER = { id: 22, is_bot: false, first_name: "Fan", username: "fan" };
 
 // The ACTIVATED video, faked: which file pick() gives, and what render() makes.
 const vid = {};
-const resetVid = () => Object.assign(vid, { file: null, own: null, vote: null, renderEnabled: false, rendered: [], remembered: [] });
+const resetVid = () => Object.assign(vid, { file: null, own: null, vote: null, ownVote: null, voteRendered: [], renderEnabled: false, rendered: [], remembered: [] });
 resetVid();
 const fakeVideo = {
   pick: () => vid.own || vid.file,
-  pickVote: () => vid.vote || vid.own || vid.file,
+  pickVote: () => vid.ownVote || vid.vote || vid.own || vid.file,
+  voteReady: () => vid.ownVote,
+  renderVote: async (token) => {
+    vid.voteRendered.push(token.tokenKey);
+    return null;
+  },
   ready: () => vid.own,
   render: async (token) => {
     vid.rendered.push(token.tokenKey);
@@ -384,17 +389,26 @@ test("votes use the vote clip, the activation keeps ACTIVATED; a channel gets th
   const t = await activated();
   const act = sent("sendAnimation").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
   expect(act.payload.animation.source.toString()).toBe("generic.mp4");
+  vid.renderEnabled = true; // the token's own vote video starts rendering at the first vote
   calls = [];
   await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
   await flush();
   const vote = sent("sendAnimation").find((c) => c.payload.chat_id === String(GROUP.id));
   expect(vote.payload.animation.source.toString()).toBe("/srv/assets/vote.mp4"); // a group: cached media
+  expect(vid.voteRendered).toContain(t.tokenKey);
+  // Once the token's own vote video is rendered, votes post it.
+  vid.ownVote = "/data/videos/vote-ONE.mp4";
+  calls = [];
+  await tg.bot.handleUpdate(cb({ ...MEMBER, id: 23, username: "fan2" }, `dv_vote_${t._id}`));
+  await flush();
+  const own = sent("sendAnimation").find((c) => c.payload.chat_id === String(GROUP.id));
+  expect(own.payload.animation.source.toString()).toBe("/data/videos/vote-ONE.mp4");
   // A channel: a path the main bot's premium account can upload, never bytes or a file_id.
   const { createPoster } = require("../src/bot/poster");
   const p = createPoster(tg.bot.telegram, { gapMs: 0, channelGapMs: 0, video: fakeVideo, channels: ["@dexvravote"], log: { log() {}, warn() {} } });
   calls = [];
   await p.sendBanner("@dexvravote", t, "vote", "<b>vote</b>", null, {});
-  expect(sent("sendAnimation")[0].payload.animation).toEqual({ source: "/srv/assets/vote.mp4" });
+  expect(sent("sendAnimation")[0].payload.animation).toEqual({ source: "/data/videos/vote-ONE.mp4" });
   calls = [];
   await p.sendBanner("@dexvravote", t, "activation", "<b>act</b>", null, { activationVideoEnabled: false });
   expect(sent("sendPhoto")[0].payload.photo.source).toMatch(/^\//); // the drawn banner, by path too

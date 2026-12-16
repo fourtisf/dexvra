@@ -84,11 +84,14 @@ Read `README.md` first; it documents every behaviour.
   - The import never runs again once a pack is stored, so operator choices are kept.
 
 ## Media
-- **Media of every DexVote post:** the ACTIVATED video for the activation and its heartbeat; the **vote clip**
-  (`video/scene-vote.html` → `server/assets/vote.mp4`, `activationVideo.pickVote`) for votes, reminders, trending and
-  the channel mirror. `poster.sendBanner` falls back to the drawn banner photo only when video is off
-  (`activationVideoEnabled`) or Telegram refuses it. Re-render the vote clip after changing its scene:
-  `node video/render.js --scene vote --out server/assets/vote.mp4`.
+- **Media of every DexVote post:** the ACTIVATED video for the activation and its heartbeat; for votes, reminders,
+  trending and the channel mirror, the token's **own vote video**: the DexVote intro (`video/scene.html`: the token's
+  card with logo, $TICKER, name · chain, "+1 vote", the Dexvoted button), rendered once per token in the background
+  (`activationVideo.renderVote`, started at activation and at the first vote, `--scene intro --gif`, 960px, ~0.5 MB,
+  cached as `DATA_DIR/videos/vote-*.mp4`; bump `VOTE_SCENE_VERSION` when `scene.html` changes). Until it is ready,
+  and for a token without a logo, the generic vote clip is posted (`video/scene-vote.html` → `server/assets/vote.mp4`;
+  re-render: `node video/render.js --scene vote --out server/assets/vote.mp4`). `poster.sendBanner` falls back to the
+  drawn banner photo only when video is off (`activationVideoEnabled`) or Telegram refuses it.
 - **Banner buttons:** 📊 DexRank → the website (`render.rankUrl()`), ⚡ DexVote → the DexVote channel
   (`render.channelUrl(cfg)`).
 - **The ACTIVATED video files:**
@@ -99,6 +102,9 @@ Read `README.md` first; it documents every behaviour.
 - **Intro video:** `video/scene.html`. Scenes are pure functions of time (`window.render(t)`), so every frame is deterministic.
 - **Telegram encoding:** H.264 Main profile, `yuv420p`. GIF-like loops have **no audio track**, so Telegram's
   `sendAnimation` loops them.
+- **Keep GIF-like loops LIGHT:** 720×720, CRF 24, ~1.2 Mbps cap, 1 s GOP (`render.js` does this by default; about
+  300–700 KB per file). Telegram downloads a GIF whole before it plays it, and the first 1080px / 2.7 Mbps renders
+  (1.2–1.4 MB) started late and stuttered on phones. A re-encode of the per-token renders needs a `SCENE_VERSION` bump.
 
 ## Engineering rules
 - **Tests:** run with `npm --prefix server test` (jest, needs MongoDB at `TEST_MONGO_URI`, default `127.0.0.1:27017`).
