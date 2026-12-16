@@ -383,6 +383,46 @@ them SURVIVED the first run — all four were test gaps, not code defects, and
 the tests they demanded are the `+dirty`, no-stamp, real-older-commit and
 delayed-boot cases.
 
+## Backups — `npm run backup`, and a new server is one `npm run backup:restore`
+
+Everything git does not hold lives only on the box: every `.env` (bot tokens,
+`WALLET_ENC_KEY`, `INTERNAL_API_TOKEN`), `bot/.keys/` (temp-wallet keys),
+`data/` of the site, the bot and the tradebot, and the MongoDB databases
+(DexVote's votes, tokens, invoices and wallets; the bot's mirror). A VPS that
+expires takes all of it.
+
+```bash
+cd /opt/dexvra && npm run backup            # one backup now
+cd /opt/dexvra && npm run backup:install    # every day at 03:17, via cron
+```
+
+- **One encrypted file** (`openssl` AES-256, PBKDF2) holding a `mongodump` of
+  every database a `MONGO_URI` in an `.env` points at (deduplicated) and every
+  untracked or ignored file except what an install or build recreates
+  (`node_modules`, `.next`, `dist`, logs, `.run`). The list is computed from
+  git, so a new state file is covered without anyone adding it.
+- **Off the box:** sent by the main bot to `BACKUP_CHAT_ID`, else `PK_CHANNEL`
+  (the private channel that already receives wallet keys), in 45 MB parts.
+  `BACKUP_RCLONE_REMOTE` copies it anywhere rclone reaches too. A backup that
+  stayed on the box exits RED: it dies with the box.
+- **The passphrase is made on the first run** and written to `.backup.env`
+  (chmod 600, gitignored). It must ALSO be kept off the box (a password
+  manager). On a new server it is the only key to every backup.
+- `.backups/` keeps the newest 7 locally (`BACKUP_KEEP`).
+- **Restore (new server):** clone to `/opt/dexvra`, install Node, pm2, MongoDB
+  and MongoDB Database Tools, put the downloaded file (every part) in
+  `/opt/dexvra/.backups/`, then `npm run backup:restore` (asks for the
+  passphrase). `--check` opens and lists it and changes nothing. Existing files
+  are moved to `.restore-old-*/`, never overwritten in place; each database is
+  restored with `--drop`, to the `MONGO_URI` of the restored `.env` it came
+  from, so a new IP changes nothing.
+- The URI is never written into the backup's manifest (it carries a password);
+  the restore reads it from the restored `.env`.
+
+```bash
+node --test --experimental-strip-types src/lib/backupScript.test.ts   # 11 tests, driven, no network
+```
+
 ## A third party will move, and it must not cost a user money
 
 Three outages in two days, all one shape: Jupiter retired

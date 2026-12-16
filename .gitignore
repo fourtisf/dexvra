@@ -39,3 +39,9 @@ bot/fonts-check.png
 # dexvraIds.js reads it). Live after a restart, and never a dirty tree for the
 # deploy to refuse; the committed copy is shared/emoji/ids.json.
 shared/emoji/ids.local.json
+
+# scripts/backup.sh: the encrypted backups kept on the box, their settings
+# (the passphrase) and the files a restore moved aside. Never commit any of it.
+.backups/
+.backup.env
+.restore-old-*/
