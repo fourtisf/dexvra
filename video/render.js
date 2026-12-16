@@ -1,18 +1,25 @@
 #!/usr/bin/env node
-// Renders the DexVote intro video: a 3D Dexvra diamond assembles from its facets,
-// becomes the DexVote logo, then a glass token card (logo, $TICKER, name · chain)
-// slides in and its "Dexvote" button gets pressed.
+// Renders the DexVote videos.
+//
+//   intro (default, 1800x782, 8s): a 3D Dexvra diamond assembles from its facets,
+//     becomes the DexVote logo, then a glass token card (logo, $TICKER, name · chain)
+//     slides in and its "Dexvote" button gets pressed.
+//   activated (1080x1080, 5s loop, no audio so Telegram plays it as a GIF): a switch
+//     whose knob is the Dexvra icon flips on, then "ACTIVATED" (for $TICKER).
 //
 //   node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Solana --out dexvote-PTY.mp4
+//   node video/render.js --scene activated --logo ./logo.png --ticker PTY --out activated-PTY.mp4
+//   node video/render.js --scene activated --out activated.mp4          (no token)
 //
 // Options:
+//   --scene    intro | activated (default intro)
 //   --logo     path or http(s) URL of the token logo (square works best)
 //   --ticker   token symbol, with or without the leading $
 //   --name     token name shown under the ticker (optional)
 //   --chain    chain shown under the ticker, e.g. Solana (optional)
 //   --out      output .mp4 (default dexvote-<TICKER>.mp4)
 //   --fps      frames per second (default 30; 60 is smoother but some phones refuse it)
-//   --scale    render scale; 1 = 1800x782 (default 1)
+//   --scale    render scale (default 1)
 //   --still    also write a PNG of the last frame next to the video
 //
 // Needs Playwright with Chromium and ffmpeg (libx264) on PATH.
@@ -50,23 +57,26 @@ async function logoDataUrl(src) {
 
 async function main() {
   const o = args();
-  if (!o.logo || !o.ticker) {
-    console.error("usage: node video/render.js --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 60]");
+  const scene = o.scene === "activated" ? "activated" : "intro";
+  if (scene === "intro" ? !o.logo || !o.ticker : o.logo && !o.ticker) {
+    console.error("usage: node video/render.js [--scene intro|activated] --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 30]");
     process.exit(2);
   }
-  const ticker = "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase();
+  const ticker = o.ticker && o.ticker !== true ? "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase() : "";
   const fps = Number(o.fps) || 30;
   const scale = Number(o.scale) || 1;
-  const out = path.resolve(o.out || `dexvote-${ticker.slice(1)}.mp4`);
-  const W = 1800, H = 782;
+  const out = path.resolve(o.out || `${scene === "intro" ? "dexvote" : "activated"}${ticker ? "-" + ticker.slice(1) : ""}.mp4`);
 
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
-    await page.goto("file://" + path.join(__dirname, "scene.html"));
+    const page = await browser.newPage({ viewport: { width: 1800, height: 782 }, deviceScaleFactor: scale });
+    await page.goto("file://" + path.join(__dirname, scene === "intro" ? "scene.html" : "scene-activated.html"));
+    const { w: W, h: H } = await page.evaluate(() => window.SIZE || { w: 1800, h: 782 });
+    const gifLike = await page.evaluate(() => !!window.GIFLIKE);
+    await page.setViewportSize({ width: W, height: H });
     await page.evaluate((p) => window.setup(p), {
-      logo: await logoDataUrl(o.logo),
+      logo: o.logo ? await logoDataUrl(o.logo) : "",
       ticker,
       name: typeof o.name === "string" ? o.name : "",
       chain: typeof o.chain === "string" ? o.chain : "",
@@ -77,12 +87,13 @@ async function main() {
     const ff = spawn("ffmpeg", [
       "-y", "-loglevel", "error",
       "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
-      // a silent audio track: some players and apps will not open an MP4 without one
-      "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+      // intro: a silent audio track, as some players will not open an MP4 without one;
+      // GIF-like scenes: no audio, so Telegram's sendAnimation loops it like a GIF
+      ...(gifLike ? [] : ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]),
       // Main profile, the level the size and frame rate need: plays on phones, browsers and Telegram
       "-c:v", "libx264", "-profile:v", "main", "-level:v", scale > 1 ? "5.1" : fps > 30 ? "4.2" : "4.0",
       "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
-      "-c:a", "aac", "-b:a", "64k", "-shortest",
+      ...(gifLike ? ["-an"] : ["-c:a", "aac", "-b:a", "64k", "-shortest"]),
       "-vf", `scale=${W * scale}:${H * scale}:flags=lanczos`,
       "-movflags", "+faststart", out,
     ], { stdio: ["pipe", "inherit", "inherit"] });

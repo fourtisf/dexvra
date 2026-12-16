@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-SemiBold.otf"); font-weight: 600; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-ExtraBold.otf"); font-weight: 800; }
+  html, body { margin: 0; width: 1080px; height: 1080px; overflow: hidden; background: #030611; }
+  body { font-family: "DV", "Inter", sans-serif; color: #fff; }
+  canvas { position: absolute; left: 0; top: 0; }
+  #fg { position: absolute; inset: 0; }
+
+  /* ---------- switch ---------- */
+  #track { position: absolute; left: 540px; top: 420px; width: 600px; height: 236px; margin: -118px 0 0 -300px; border-radius: 84px; }
+  #trackOff { position: absolute; inset: 0; border-radius: inherit; background: #070b18; box-shadow: inset 0 0 0 5px rgba(120,140,190,.28), inset 0 10px 30px rgba(0,0,0,.6); }
+  #trackOn { position: absolute; inset: 0; border-radius: inherit; opacity: 0;
+    background: linear-gradient(90deg, rgba(14,40,80,.95), rgba(10,60,110,.95));
+    box-shadow: inset 0 0 40px rgba(34,211,238,.28); }
+  #trackFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit;
+    background: linear-gradient(90deg, rgba(34,211,238,0), rgba(34,211,238,.35) 60%, rgba(125,249,255,.6)); }
+  #trackBorder { position: absolute; inset: 0; border-radius: inherit; padding: 6px; opacity: 0;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  #trackGlow { position: absolute; inset: -60px; border-radius: 140px; opacity: 0;
+    background: radial-gradient(closest-side, rgba(34,211,238,.55), rgba(37,99,235,.25) 60%, transparent); filter: blur(30px); }
+  #trackShine { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+  #trackShine i { position: absolute; top: -20%; bottom: -20%; width: 120px; left: -200px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: skewX(-20deg); }
+
+  .st { position: absolute; top: 50%; transform: translateY(-50%); font-weight: 800; font-size: 62px; letter-spacing: 6px; }
+  #stOff { right: 64px; color: rgba(140,160,200,.35); }
+  #stOn { left: 70px; color: #e6f7ff; opacity: 0; text-shadow: 0 0 24px rgba(56,189,248,.8); }
+  #knob { position: absolute; top: 26px; left: 26px; width: 184px; height: 184px; border-radius: 52px; }
+  #knobGlow { position: absolute; inset: -50px; border-radius: 90px; background: radial-gradient(closest-side, rgba(56,220,255,.85), rgba(37,99,235,.35) 55%, transparent); filter: blur(18px); opacity: 0; }
+  #knobBody { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, #141b2c, #0a0e16 55%, #070a12);
+    box-shadow: inset 0 0 0 2px rgba(125,249,255,.18), inset 0 2px 0 rgba(255,255,255,.12), 0 18px 40px rgba(0,0,0,.55); overflow: hidden; }
+  #knobBody svg { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; }
+  #knobSheen { position: absolute; top: -30%; bottom: -30%; width: 70px; left: -120px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-20deg); }
+
+  /* ---------- labels ---------- */
+  #brand { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-weight: 700; font-size: 30px; letter-spacing: 14px;
+    color: rgba(170,200,255,.75); padding-left: 14px; }
+  #word { position: absolute; left: 0; right: 0; top: 640px; display: flex; justify-content: center; font-weight: 800; font-size: 128px;
+    letter-spacing: -2px; line-height: 1.1; }
+  #word .m { display: inline-block; overflow: hidden; padding: 0 2px 12px; margin: 0 -2px -12px; }
+  #word .m > span { display: inline-block; background: linear-gradient(180deg, #ffffff 25%, #9fdcff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #token { position: absolute; left: 0; right: 0; top: 820px; display: flex; justify-content: center; align-items: center; gap: 20px;
+    font-weight: 700; font-size: 52px; color: #dbe8ff; }
+  #token .for { color: rgba(170,200,255,.6); font-weight: 600; }
+  #token img { width: 74px; height: 74px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 3px #0a0e16, 0 0 0 5px rgba(34,211,238,.7), 0 0 30px rgba(34,211,238,.45); }
+  #token .tk { background: linear-gradient(90deg, #7df9ff, #22d3ee 50%, #3b82f6); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; }
+  #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(75% 75% at 50% 48%, transparent 55%, rgba(0,0,0,.75) 100%); }
+</style>
+</head>
+<body>
+<canvas id="bg" width="1080" height="1080"></canvas>
+<div id="fg">
+  <div id="brand">DEXVOTE</div>
+  <div id="track">
+    <div id="trackGlow"></div>
+    <div id="trackOff"></div>
+    <div id="trackOn"></div>
+    <div id="trackFill"></div>
+    <div id="trackShine"><i></i></div>
+    <div id="trackBorder"></div>
+    <div class="st" id="stOff">OFF</div>
+    <div class="st" id="stOn">ON</div>
+    <div id="knob">
+      <div id="knobGlow"></div>
+      <div id="knobBody">
+        <svg viewBox="0 0 48 48"><defs>
+          <linearGradient id="dm" x1="8" y1="10" x2="40" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9ff8ff"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+          <filter id="dg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+          <g id="gem" filter="url(#dg)">
+            <path d="M15 12 H33 L39 19 L24 37 L9 19 Z" fill="url(#dm)"/>
+            <g stroke="#06142a" stroke-width="1.2" stroke-opacity=".45" fill="none"><path d="M9 19 H39"/><path d="M15 12 L20 19"/><path d="M33 12 L28 19"/><path d="M20 19 L24 37"/><path d="M28 19 L24 37"/></g>
+            <path d="M15.6 12.5 H22 L19 18.5 H10.5 Z" fill="#fff" fill-opacity=".25"/>
+          </g>
+        </svg>
+        <div id="knobSheen"></div>
+      </div>
+    </div>
+  </div>
+  <div id="word"></div>
+  <div id="token"></div>
+</div>
+<canvas id="fx" width="1080" height="1080"></canvas>
+<div id="vignette"></div>
+
+<script>
+/* Deterministic: window.render(t) paints frame t. The clip loops: it starts and ends on the same dark frame. */
+window.DURATION = 5.0;
+window.SIZE = { w: 1080, h: 1080 };
+window.GIFLIKE = true; // no audio track, so Telegram plays it as a looping GIF
+const W = 1080, H = 1080, DUR = 5.0;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut3 = k => 1 - Math.pow(1 - k, 3);
+const eInOut3 = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eOutExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const eOutBack = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const $ = id => document.getElementById(id);
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+let BURST, DUST;
+
+window.setup = async function ({ logo, ticker }) {
+  const r = rng(9);
+  BURST = Array.from({ length: 56 }, () => ({ a: r() * 6.283, v: 220 + r() * 420, s: 4 + r() * 9, spin: (r() - .5) * 12, hue: [185, 195, 205, 215][Math.floor(r() * 4)], life: .8 + r() * .8 }));
+  DUST = Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H, s: .5 + r() * 1.6, p: r() * 6.28 }));
+  $("word").innerHTML = [..."ACTIVATED"].map(c => `<span class="m"><span>${c}</span></span>`).join("");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  if (ticker) {
+    $("token").innerHTML = `<span class="for">for</span>${logo ? '<img id="tlogo" alt="">' : ""}<span class="tk">${esc(ticker)}</span>`;
+    if (logo) { const im = $("tlogo"); im.src = logo; await im.decode().catch(() => {}); }
+  } else {
+    $("token").innerHTML = `<span class="for">Vote · Rank · Trend</span>`;
+    $("token").style.fontSize = "36px"; $("token").style.letterSpacing = "6px";
+  }
+  await document.fonts.ready;
+};
+
+function drawBg(ctx, t, on, fade) {
+  const g = ctx.createRadialGradient(540, 470, 0, 540, 470, 820);
+  g.addColorStop(0, "#081226"); g.addColorStop(.6, "#050a18"); g.addColorStop(1, "#02040b");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // diagonal lattice drifting one cell per loop, so the loop is seamless
+  const cell = 120, off = (t / DUR) * cell;
+  ctx.save(); ctx.globalAlpha = (.55 + on * .45) * fade; ctx.lineWidth = 1;
+  for (let k = -12; k <= 22; k++) {
+    const c = k * cell + off;
+    const a = .05 + .05 * on;
+    ctx.strokeStyle = `rgba(90,150,255,${a})`;
+    ctx.beginPath(); ctx.moveTo(c, 0); ctx.lineTo(c - H, H); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(c - H, 0); ctx.lineTo(c, H); ctx.stroke();
+  }
+  ctx.restore();
+  // blue bloom that ignites with the switch
+  if (on > 0) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    const b = ctx.createRadialGradient(540, 420, 0, 540, 420, 620);
+    b.addColorStop(0, `rgba(34,170,255,${.32 * on * fade})`); b.addColorStop(.5, `rgba(37,99,235,${.12 * on * fade})`); b.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = b; ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const d of DUST) {
+    const y = ((d.y - 30 * (t / DUR) * H / 30) % H + H) % H; // also one full cycle per loop
+    ctx.fillStyle = `rgba(160,210,255,${(.15 + .2 * Math.sin(d.p + t * 6.283 / DUR * 2)) * fade})`;
+    ctx.beginPath(); ctx.arc(d.x, y, d.s, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+window.render = function (t) {
+  const fadeIn = eOut3(prog(t, 0, .45)), fadeOut = 1 - eInOut3(prog(t, 4.45, 5.0)), fade = fadeIn * fadeOut;
+  const slide = prog(t, .85, 1.35);
+  const kx = eOutBack(slide, 1.25);                       // knob travel 0 → 1 with a little overshoot
+  const on = eOut3(prog(t, 1.15, 1.6));                    // lit state
+  const ctx = $("bg").getContext("2d");
+  drawBg(ctx, t, on, fade);
+
+  $("fg").style.opacity = fade;
+  $("brand").style.opacity = eOut3(prog(t, .15, .6)) * (.6 + .4 * on);
+  $("brand").style.letterSpacing = `${lerp(22, 14, eOut3(prog(t, .15, .8)))}px`;
+
+  // anticipation: knob squashes before it jumps, then stretches while it travels
+  const squash = Math.sin(prog(t, .7, .85) * Math.PI) * .06;
+  const stretch = Math.sin(slide * Math.PI) * .12;
+  const travel = 600 - 26 * 2 - 184;
+  const ks = $("knob").style;
+  ks.left = `${26 + travel * kx}px`;
+  ks.transform = `scale(${1 + stretch - squash}, ${1 - stretch * .6 + squash})`;
+  $("knobGlow").style.opacity = on * (.75 + .25 * Math.sin(t * 5));
+  $("gem").style.opacity = .35 + .65 * on;
+  $("knobBody").style.filter = `saturate(${.25 + .75 * on}) brightness(${.8 + .35 * on + Math.max(0, 1 - Math.abs(t - 1.3) / .2) * .6})`;
+  $("knobSheen").style.left = `${lerp(-120, 260, eInOut3(prog(t, 2.9, 3.35)))}px`;
+
+  $("trackOn").style.opacity = on;
+  $("stOff").style.opacity = 1 - prog(t, .9, 1.15);
+  const so = eOut3(prog(t, 1.3, 1.7));
+  $("stOn").style.opacity = so; $("stOn").style.transform = `translateY(-50%) translateX(${(1 - so) * -20}px)`;
+  $("trackFill").style.width = `${(26 + travel * clamp(kx) + 184) * clamp(eOut3(prog(t, .9, 1.4)))}px`;
+  $("trackFill").style.opacity = 1 - prog(t, 1.4, 2.2) * .5;
+  $("trackGlow").style.opacity = on * (.7 + .3 * Math.sin(t * 3.5));
+  const bd = $("trackBorder").style;
+  bd.opacity = on;
+  bd.background = `conic-gradient(from ${t * 110}deg, #7df9ff, #22d3ee 25%, #2563eb 50%, #22d3ee 75%, #7df9ff)`;
+  $("trackShine").firstElementChild.style.left = `${lerp(-200, 760, eInOut3(prog(t, 3.0, 3.55)))}px`;
+
+  // ACTIVATED letters rise out of a mask
+  const ms = $("word").children;
+  for (let i = 0; i < ms.length; i++) {
+    const k = eOutExpo(prog(t, 1.45 + i * .045, 2.0 + i * .045));
+    const s = ms[i].firstElementChild.style;
+    s.transform = `translateY(${(1 - k) * 110}%)`;
+    const d = i / (ms.length - 1) - lerp(-.3, 1.3, eInOut3(prog(t, 2.35, 2.9))), g = Math.exp(-d * d / .02);
+    ms[i].style.filter = `brightness(${1 + g * .7}) drop-shadow(0 0 ${8 + g * 24}px rgba(56,189,248,${.35 + g * .5}))`;
+  }
+  const tk = eOut3(prog(t, 2.0, 2.5)), ts = $("token").style;
+  ts.opacity = tk; ts.transform = `translateY(${(1 - tk) * 24}px)`;
+
+  // fx: shockwaves + diamond burst when the switch lands
+  const fx = $("fx").getContext("2d"); fx.clearRect(0, 0, W, H);
+  const cx = 540 + 300 - 26 - 92, cy = 420;
+  fx.save(); fx.globalCompositeOperation = "lighter"; fx.globalAlpha = fade;
+  for (const [st, dur, maxR, w] of [[1.28, .7, 420, 4], [1.4, .9, 620, 2]]) {
+    const k = prog(t, st, st + dur);
+    if (k <= 0 || k >= 1) continue;
+    const rr = 90 + eOutExpo(k) * maxR;
+    fx.strokeStyle = `rgba(125,230,255,${(1 - k) * .85})`; fx.lineWidth = w * (1 - k) + .5;
+    fx.beginPath(); fx.roundRect(cx - rr, cy - rr * .62, rr * 2, rr * 1.24, rr * .4); fx.stroke();
+  }
+  for (const b of BURST) {
+    const k = (t - 1.3) / b.life; if (k <= 0 || k >= 1) continue;
+    const tt = t - 1.3, x = cx + Math.cos(b.a) * b.v * eOut3(k), y = cy + Math.sin(b.a) * b.v * eOut3(k) * .75 + 120 * tt * tt;
+    fx.save(); fx.translate(x, y); fx.rotate(b.spin * tt); fx.globalAlpha = (1 - k) * fade;
+    const g = fx.createLinearGradient(-b.s, -b.s, b.s, b.s);
+    g.addColorStop(0, `hsl(${b.hue},100%,85%)`); g.addColorStop(1, `hsl(${b.hue},95%,55%)`);
+    fx.fillStyle = g; fx.beginPath(); fx.moveTo(0, -b.s); fx.lineTo(b.s * .7, 0); fx.lineTo(0, b.s); fx.lineTo(-b.s * .7, 0); fx.closePath(); fx.fill();
+    fx.restore();
+  }
+  const fl = Math.max(0, 1 - Math.abs(t - 1.3) / .18);
+  if (fl > 0) {
+    const g = fx.createRadialGradient(cx, cy, 0, cx, cy, 360);
+    g.addColorStop(0, `rgba(255,255,255,${.75 * fl})`); g.addColorStop(.3, `rgba(125,230,255,${.35 * fl})`); g.addColorStop(1, "rgba(0,0,0,0)");
+    fx.fillStyle = g; fx.fillRect(0, 0, W, H);
+  }
+  fx.restore();
+};
+</script>
+</body>
+</html>
