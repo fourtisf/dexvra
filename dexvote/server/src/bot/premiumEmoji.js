@@ -198,4 +198,20 @@ function mapPack(stickers) {
   return { emojis, rankEmojis, missing, packChars: [...byChar.values()].map((v) => v.char) };
 }
 
-module.exports = { premiumize, premiumizePayload, installPremiumEmoji, packName, mapPack, premiumMap };
+/**
+ * Read a custom-emoji pack from Telegram and store its emoji in the slots.
+ * Throws when Telegram cannot open the pack. Slots the pack has no match for
+ * keep what they had.
+ */
+async function importPack(telegram, name, Config) {
+  const set = await telegram.getStickerSet(name);
+  const r = mapPack(set && set.stickers);
+  const $set = { emojiPack: name };
+  for (const [k, v] of Object.entries(r.emojis)) $set[`emojis.${k}`] = v;
+  for (const [k, v] of Object.entries(r.rankEmojis)) $set[`rankEmojis.${k}`] = v;
+  await Config.get();
+  await Config.updateOne({ _id: "dexvote" }, { $set });
+  return { name, ...r };
+}
+
+module.exports = { premiumize, premiumizePayload, installPremiumEmoji, packName, mapPack, premiumMap, importPack };

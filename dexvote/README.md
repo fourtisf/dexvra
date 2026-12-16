@@ -190,7 +190,10 @@ Inputs are only read from the operator who tapped the button, in that DM, for 10
 
 #### Dexvra premium emoji everywhere
 Every emoji the bot writes has a slot: ⚡ 📊 🚀 ⏱ 🔥 💎 ⏳ 🗳 ✅ ❌ ⚠️ ℹ️ 🔎 ❓ 👉 👇 📜 👤 👥 🏁 ✨ 🛡 🗑 🟢 📈 ⏸ ▶️ 🏄 ⌛ 💳 💰, plus 🥇 🥈 🥉.
-- **Import the pack:** `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis → 📦 Import Dexvra Emoji Pack, then send
+- **The Dexvra pack is built in:** [`dexvra_by_dexvrabot`](https://t.me/addemoji/dexvra_by_dexvrabot)
+  ("Dexvra Emoji by @dexvralisting"). The bot imports it on its first start, while no pack was imported yet;
+  the log line lists any slot it had no match for. `DEXVOTE_EMOJI_PACK` names another pack, or is left empty for none.
+- **Import a pack by hand:** `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis → 📦 Import Dexvra Emoji Pack, then send
   `https://t.me/addemoji/<pack>`. The bot reads the pack (`getStickerSet`) and gives each slot the pack's emoji with
   the same character (⚡ → vote, ✅ → success…). Slots with no match are listed; set those by hand (tap a slot, send the emoji).
 - **Where they show:** once a slot has a premium emoji, the plain character becomes the premium one in every HTML

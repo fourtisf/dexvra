@@ -24,7 +24,7 @@ const wallets = require("../lib/wallets");
 const banner = require("./banner");
 const tpl = require("./templates");
 const render = require("./render");
-const { packName, mapPack } = require("./premiumEmoji");
+const { packName, importPack } = require("./premiumEmoji");
 
 const STEP_TTL_MS = 10 * 60 * 1000;
 const KIND_LABEL = { activation: "🎬 Activation", vote: "🎉 Vote", reminder: "🕐 Reminder", trending: "🔥 Trending" };
@@ -650,13 +650,12 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       case "emoji_pack": {
         const name = packName(text);
         if (!name) return done("❌ Send a pack link like <code>https://t.me/addemoji/DexvraEmoji</code> or the pack name.");
-        let set;
+        let r;
         try {
-          set = await ctx.telegram.getStickerSet(name);
+          r = await importPack(ctx.telegram, name, Config);
         } catch (e) {
           return done(`❌ Telegram could not open the pack <code>${render.esc(name)}</code>:\n<code>${render.esc(e.description || e.message)}</code>`);
         }
-        const r = mapPack(set && set.stickers);
         const got = Object.keys(r.emojis);
         if (!got.length && !Object.keys(r.rankEmojis).length) {
           return done(
@@ -664,10 +663,6 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
               "Set the slots by hand: tap a slot, then send the emoji from the pack."
           );
         }
-        const $set = { emojiPack: name };
-        for (const [k, v] of Object.entries(r.emojis)) $set[`emojis.${k}`] = v;
-        for (const [k, v] of Object.entries(r.rankEmojis)) $set[`rankEmojis.${k}`] = v;
-        await setCfg({ $set });
         const prem = (v) => `<tg-emoji emoji-id="${v.id}">${render.esc(v.char)}</tg-emoji>`;
         await done(
           [

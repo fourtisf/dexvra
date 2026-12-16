@@ -74,6 +74,8 @@ function fakeApi(method, payload) {
     case "sendMessage":
     case "sendPhoto":
       return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0 };
+    case "getStickerSet":
+      return { name: payload.name, stickers: [{ emoji: "⚡", custom_emoji_id: "8801" }, { emoji: "💎", custom_emoji_id: "8802" }] };
     case "sendAnimation":
       return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0, animation: { file_id: `anim-${msgId}` } };
     default:
@@ -258,6 +260,21 @@ test("Dexvra premium emoji reach every HTML message: caption, ack, DM", async ()
   await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
   await flush();
   expect(toasts()[0]).toBe("✅ You Dexvoted!");
+});
+
+test("first start imports the Dexvra emoji pack once; an operator's later choices are never overwritten", async () => {
+  const r = await tg.syncEmojiPack();
+  expect(r.name).toBe("dexvra_by_dexvrabot");
+  expect(sent("getStickerSet")[0].payload.name).toBe("dexvra_by_dexvrabot");
+  const cfg = await Config.get();
+  expect(cfg.emojiPack).toBe("dexvra_by_dexvrabot");
+  expect(cfg.emojis.vote).toEqual({ char: "⚡", id: "8801" });
+  expect(cfg.emojis.gem).toEqual({ char: "💎", id: "8802" });
+  await Config.updateOne({ _id: "dexvote" }, { $set: { "emojis.vote": { char: "⚡", id: "1234" } } });
+  calls = [];
+  expect(await tg.syncEmojiPack()).toBeNull();
+  expect(sent("getStickerSet")).toHaveLength(0);
+  expect((await Config.get()).emojis.vote.id).toBe("1234");
 });
 
 test("a pin that fails says so in the ack", async () => {

@@ -45,6 +45,10 @@ const config = Object.freeze({
   dataDir: process.env.DATA_DIR || require("path").join(__dirname, "..", "data"),
   // Render each token's own ACTIVATED video (needs Playwright/Chromium + ffmpeg,
   // see video/README.md). Off with DEXVOTE_VIDEO_RENDER=0; the generic video is used then.
+  // The Dexvra premium emoji pack (https://t.me/addemoji/dexvra_by_dexvrabot).
+  // Imported into the emoji slots on the bot's first start; re-import from
+  // /dvsettings → Premium Emojis. Empty = no automatic import.
+  emojiPack: process.env.DEXVOTE_EMOJI_PACK === undefined ? "dexvra_by_dexvrabot" : process.env.DEXVOTE_EMOJI_PACK,
   videoRender: process.env.DEXVOTE_VIDEO_RENDER !== "0" && process.env.NODE_ENV !== "test",
 
   // ── Buy Votes ──
