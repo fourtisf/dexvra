@@ -86,6 +86,9 @@ test("every callback the card offers is actually registered", () => {
   // feature is broken rather than absent.
   const reg = fss.readFileSync(path.join(__dirname, "..", "src", "handlers", "registry.js"), "utf8");
   for (const cb of dataOf(start.groupStartKeyboard())) {
+    // ⚡ DexVote is answered by DexVote through the relay, not by this bot;
+    // dexvoteRelay.test.js checks that DexVote registers it.
+    if (cb === require("../src/dexvoteRelay").HANDOFF) continue;
     const handled = reg.includes(`"${cb}"`) || /bs_\(\[a-z\]\+\)/.test(reg) && cb.startsWith("bs_");
     assert.ok(handled, `${cb} has no handler`);
   }

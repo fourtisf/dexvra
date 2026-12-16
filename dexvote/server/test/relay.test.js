@@ -83,6 +83,20 @@ test("the paste-your-CA wait is reported back, and the pasted CA is claimed", as
   expect(paste.body.awaiting).toEqual([]);
 });
 
+test("⚡ DexVote on the main bot's group /start card opens the launcher, with Activate when none runs", async () => {
+  const tap = {
+    update_id: upd++,
+    callback_query: { id: "10", from: ADMIN, chat_instance: "x", data: "dv_home", message: { message_id: 2, date: 0, chat: GROUP, text: "card" } },
+  };
+  const r = await post(tap);
+  expect(r.body.handled).toBe(true);
+  expect(calls.some((c) => c.method === "answerCallbackQuery")).toBe(true);
+  const sent = calls.find((c) => c.method === "sendMessage" && c.payload.chat_id === GROUP.id);
+  expect(sent).toBeTruthy();
+  const data = sent.payload.reply_markup.inline_keyboard.flat().map((b) => b.callback_data).filter(Boolean);
+  expect(data).toEqual(expect.arrayContaining(["dv_addhere", "dv_rank"]));
+});
+
 test("an update DexVote has no handler for comes back unhandled", async () => {
   const r = await post(msg("gm everyone", GROUP, { id: 55, is_bot: false, first_name: "Fan" }));
   expect(r.status).toBe(200);

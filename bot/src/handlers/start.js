@@ -130,10 +130,10 @@ async function homeHandler(ctx) {
  * FIELD-BY-FIELD fallback so a half-typed override still renders a keyboard
  * rather than a row of blanks — same rule as `group_buy_tiers`.
  */
-const START_BUTTON_DEFAULTS = ["🤖 Buy Bot", "🚀 Raid", "⚙️ Settings", "🔥 Listing / Trending", "📢 Channel"];
+const START_BUTTON_DEFAULTS = ["🤖 Buy Bot", "🚀 Raid", "⚙️ Settings", "🔥 Listing / Trending", "📢 Channel", "⚡ DexVote"];
 function groupStartKeyboard() {
   const parts = String(tpl.t("group_start_buttons") || "").split("|");
-  const [buybot, raid, settings, listing, channel] = START_BUTTON_DEFAULTS.map(
+  const [buybot, raid, settings, listing, channel, dexvote] = START_BUTTON_DEFAULTS.map(
     (def, i) => (parts[i] || "").trim() || def,
   );
   const { BOT_USERNAME, CHANNELS } = require("../config/constants");
@@ -143,6 +143,9 @@ function groupStartKeyboard() {
       { text: raid, callback_data: "gs_raid" },
       { text: settings, callback_data: "bs_home" },
     ],
+    // DexVote (dexvote/) answers this: `dv_` callbacks are relayed to it
+    // (dexvoteRelay.js), and dv_home is its launcher — activate, vote, DexRank.
+    [{ text: dexvote, callback_data: require("../dexvoteRelay").HANDOFF }],
   ];
   // URL buttons only when there is a real target. Telegram rejects the WHOLE
   // message over one malformed URL, so a bad link would take the welcome card

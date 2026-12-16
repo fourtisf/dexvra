@@ -226,7 +226,8 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       ? { text, url: render.leaderboardUrl(view) }
       : { text, web_app: { url: render.siteUrl(view) } };
 
-  bot.command(["dexvote", "dv"], async (ctx) => {
+  async function launcher(ctx) {
+    if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 3 });
@@ -234,13 +235,19 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     if (isGroup(ctx)) {
       const mine = await Token.findOne({ groupId: String(ctx.chat.id), active: true, paused: { $ne: true } }).sort({ activatedAt: -1 }).lean();
       if (mine) kb.push([{ text: `⚡ Dexvote $${String(mine.symbol).slice(0, 20)}!`, callback_data: `dv_vote_${mine._id}` }]);
+      // No DexVote running here yet: the way in (admins only; dv_addhere checks).
+      else kb.push([{ text: "✅ Activate DexVote here", callback_data: "dv_addhere" }]);
     }
     kb.push([
       { text: "📊 Leaderboard", callback_data: "dv_rank" },
       { text: "🔥 Trending", url: render.trendingUrl(cfg) },
     ]);
     return html(ctx, render.launcherText({ cfg, top: rows }), { reply_markup: { inline_keyboard: kb } });
-  });
+  }
+  bot.command(["dexvote", "dv"], launcher);
+  // "⚡ DexVote" on the main Dexvra bot's group /start card (bot/src/handlers/start.js),
+  // relayed here like every dv_ callback.
+  bot.action("dv_home", launcher);
 
   // ── /dvsetup — activation (FourVote's /fvsetup) ─────────────────────
   async function handleSetupCommand(ctx) {

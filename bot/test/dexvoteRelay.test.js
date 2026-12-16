@@ -209,6 +209,18 @@ test("no button of this bot uses DexVote's dv_ prefix", () => {
   assert.deepStrictEqual(hits, []);
 });
 
+test("the group /start card's ⚡ DexVote button reaches DexVote, which answers it", () => {
+  const { HANDOFF } = require("../src/dexvoteRelay");
+  assert.match(HANDOFF, /^dv_/, "a dv_ callback, so the relay forwards it");
+  const kb = require("../src/handlers/start").groupStartKeyboard();
+  const btn = kb.inline_keyboard.flat().find((b) => b.callback_data === HANDOFF);
+  assert.ok(btn, "the card carries it");
+  assert.match(btn.text, /DexVote/);
+  // DexVote registers the handler (dexvote/server, another package: read, not required).
+  const dv = fs.readFileSync(path.join(__dirname, "..", "..", "dexvote", "server", "src", "bot", "index.js"), "utf8");
+  assert.ok(dv.includes(`bot.action("${HANDOFF}"`), `dexvote/server handles ${HANDOFF}`);
+});
+
 test("the relay runs first: before the session, the rate limit and every handler", () => {
   const s = fs.readFileSync(path.join(SRC, "bot.js"), "utf8");
   const body = s.slice(s.indexOf("function applyMiddleware"));

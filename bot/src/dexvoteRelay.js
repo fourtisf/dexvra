@@ -36,6 +36,10 @@ const DEFAULT_URL = "http://127.0.0.1:8080/internal/telegram";
 const COMMANDS = new Set(["dexvote", "dexsetup", "delact", "dexstop", "dexrank", "dextrending"]);
 const START_PAYLOAD = /^(vote|dexvote|dv[a-z0-9_-]*)$/i;
 const CHAT_PICKER_ID = 1001;
+// The one DexVote button this bot shows: "⚡ DexVote" on the group /start card
+// (handlers/start.js). Its press is relayed like every dv_ callback, and DexVote
+// answers it with its launcher. This bot never handles a dv_ callback itself.
+const HANDOFF = "dv_home";
 const TIMEOUT_MS = 30000;
 
 /** "/cmd@bot args" → { name, target, args } for a message that starts with a command. */
@@ -140,4 +144,4 @@ function createDexvoteRelay({
   return { middleware, routeOf, send, setWaits, waiting, get enabled() { return enabled && !!secret; }, url };
 }
 
-module.exports = { createDexvoteRelay, parseCommand, isDexvoteCommand, COMMANDS, START_PAYLOAD };
+module.exports = { createDexvoteRelay, parseCommand, isDexvoteCommand, COMMANDS, START_PAYLOAD, HANDOFF };
