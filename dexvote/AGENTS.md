@@ -52,8 +52,13 @@ Read `README.md` first; it documents every behaviour.
   Dexvra bot (a "NEW BUY ALERT" post with 💎 ⚡ 📈 💰 $ and more, all premium). So Telegram lets the bot send them;
   do not treat premium emoji as unsupported or "might fall back". Screenshot: `docs/premium-emoji-live.png`.
 - **Send HTML:** messages go out with `parse_mode: "HTML"`, or they cannot carry premium emoji.
-- **Not covered yet:** button labels and `answerCbQuery` toasts. The bot sends plain emoji there today;
-  premium emoji in them is not built, so check what the current Bot API allows before adding it.
+- **Buttons (Bot API 9.4 `icon_custom_emoji_id`):** `premiumEmoji.js` also decorates every inline button the bot
+  sends in a private chat or a group: a LEADING emoji that has a premium id (slot, rank or any pack emoji,
+  `Config.packIds`) becomes the button's icon and is removed from the label. Emoji-only labels, trailing emoji and
+  ✖/🔢 stay plain. Channel posts (`@dexvravote`, the configured channels) keep plain buttons: Telegram allows icons
+  only in private chats and groups. If Telegram refuses an icon, the message is resent plain and icons pause 1h.
+  Existing installs fetch the whole pack once at boot (`ensurePackIds`). Write buttons with the plain emoji first.
+- **Not covered:** `answerCbQuery` toasts. Telegram shows plain text there.
 - **How the pack gets in:**
   - The bot imports the pack on its first start (`config.emojiPack`, env `DEXVOTE_EMOJI_PACK`).
   - Operators can re-import it, or override single slots, in `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis.

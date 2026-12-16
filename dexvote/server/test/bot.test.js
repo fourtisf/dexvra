@@ -254,8 +254,8 @@ test("Dexvra premium emoji reach every HTML message: caption, ack, DM", async ()
   const steps = sent("editMessageText").map((c) => c.payload.text);
   expect(steps[0].startsWith(`${P(7003, "🔎")} <b>DexVote</b>: looking up`)).toBe(true);
   expect(steps.pop().startsWith(`${P(7002, "✅")} <b>DexVote</b> activated`)).toBe(true);
-  // Buttons and toasts stay plain: Telegram shows no premium emoji there.
-  expect(banner.payload.reply_markup.inline_keyboard[0][0].text).toBe("⚡ Dexvote It!");
+  // Group buttons carry the premium emoji as their icon (Bot API 9.4); toasts stay plain.
+  expect(banner.payload.reply_markup.inline_keyboard[0][0]).toMatchObject({ text: "Dexvote It!", icon_custom_emoji_id: "7001" });
   calls = [];
   await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
   await flush();

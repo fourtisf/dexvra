@@ -25,7 +25,9 @@ Dexvra is a multi-chain token listing & discovery platform:
   - Never hard-code `custom_emoji_id`s.
 - **Verified live (2026-12-16):** the Dexvra bot already posts this pack's premium emoji in real Telegram groups
   (screenshot: `dexvote/docs/premium-emoji-live.png`). Keep using the pack in every bot message.
-- **Not covered yet:** button labels and pop-up toasts still use plain emoji (not built yet; check the current Bot API before adding it).
+- **Buttons:** DexVote buttons in private chats and groups get the pack emoji as their icon (`icon_custom_emoji_id`,
+  Bot API 9.4), like the main bot's `shared/emoji/buttonIcons.js`. Channel buttons stay plain (Telegram rule).
+  Pop-up toasts stay plain text.
 
 ## One bot, two apps
 - **@dexvrabot is shared** by the main bot (`bot/`) and DexVote (`dexvote/`). Only `bot/` polls it.

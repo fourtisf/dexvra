@@ -48,6 +48,9 @@ const configSchema = new mongoose.Schema(
     // Emoji slots (vote, rank, total, cooldown, trending, gem, timer):
     // slot → { char, id } — id = premium custom_emoji_id, optional.
     emojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Every emoji of the imported pack: plain char → custom_emoji_id. Lets any
+    // emoji the pack has (in text and as a button icon) be premium, not only slots.
+    packIds: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
     // DexRank position labels 1..20: n → { char, id }.
     rankEmojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
     // Chain label: chain → { char, id } (replaces the [chain] tag).

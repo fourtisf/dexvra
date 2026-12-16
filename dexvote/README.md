@@ -199,7 +199,9 @@ Every emoji the bot writes has a slot: ⚡ 📊 🚀 ⏱ 🔥 💎 ⏳ 🗳 ✅ 
 - **Where they show:** once a slot has a premium emoji, the plain character becomes the premium one in every HTML
   text and caption the bot sends or edits. That covers banners, DMs, acks, errors, wizards, Buy Votes, round results,
   channel posts, reports, the admin panel and your saved templates (`premiumEmoji.js`, on the Telegram client).
-- **Where they don't (yet):** button labels and pop-up toasts still use plain emoji.
+- **Buttons:** in private chats and groups, a button's leading emoji becomes a premium icon (Bot API 9.4). Channel
+  posts keep plain buttons, because Telegram allows button icons only in private chats and groups.
+- **Where they don't:** pop-up toasts (plain text in Telegram).
 
 **Verified live (2026-12-16):** the Dexvra bot's posts show the pack's premium emoji in a real group ([screenshot](docs/premium-emoji-live.png)).
 If a future bot account is not allowed to send them, Telegram shows the emoji's normal character, with no error.
