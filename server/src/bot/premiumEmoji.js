@@ -12,7 +12,7 @@
  *
  * Left alone: text inside <tg-emoji>, <code> and <pre>, tag attributes,
  * messages that are not parse_mode HTML, button labels and pop-up toasts
- * (Telegram shows only plain emoji there).
+ * (those stay plain).
  */
 const { DEFAULT_EMOJI } = require("./render");
 
