@@ -21,13 +21,18 @@ const nextConfig = {
       {
         // The CSP is for PAGES only: /api/logo and /api/media send a stricter
         // sandbox CSP of their own, and a config header must not replace it.
-        source: "/((?!api/).*)",
+        source: "/((?!api/|dexvote(?:/|$)).*)",
         headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'" }],
+      },
+      {
+        // DexVote (/dexvote, proxied below) is a Telegram Mini App: Telegram's
+        // web client frames it, and DexVote sends its own frame-ancestors.
+        source: "/((?!dexvote(?:/|$)).*)",
+        headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }],
       },
       {
         source: "/:path*",
         headers: [
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
@@ -35,6 +40,18 @@ const nextConfig = {
         ],
       },
     ];
+  },
+  // DexVote (dexvote/, PM2 `dexvote`, port 8080) is served at dexvra.io/dexvote.
+  // The path is forwarded intact: DexVote mounts its site under the path of its
+  // PUBLIC_URL (https://dexvra.io/dexvote). beforeFiles, so no page can take it.
+  async rewrites() {
+    const origin = (process.env.DEXVOTE_ORIGIN || "http://127.0.0.1:8080").replace(/\/+$/, "");
+    return {
+      beforeFiles: [
+        { source: "/dexvote", destination: `${origin}/dexvote` },
+        { source: "/dexvote/:path*", destination: `${origin}/dexvote/:path*` },
+      ],
+    };
   },
 };
 

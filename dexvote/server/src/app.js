@@ -18,7 +18,10 @@ function secretOk(got, want) {
 function createApp({ relaySecret } = {}) {
   const secret = () => (relaySecret !== undefined ? relaySecret : config.relaySecret);
   const app = express();
-  app.set("trust proxy", 1);
+  // Requests arrive through nginx and then dexvra.io's Next.js proxy, both on
+  // this box: trust every loopback hop so req.ip (rate limits) is the visitor,
+  // not 127.0.0.1 for everyone.
+  app.set("trust proxy", "loopback");
   app.disable("x-powered-by");
   app.use(
     helmet({
@@ -37,9 +40,12 @@ function createApp({ relaySecret } = {}) {
       },
       crossOriginEmbedderPolicy: false,
       frameguard: false,
+      // Served on dexvra.io: no includeSubDomains, the same choice as dexvra.io's
+      // own HSTS (next.config.mjs) — a subdomain this app does not know about
+      // must not be forced onto https by it.
+      strictTransportSecurity: { maxAge: 15552000, includeSubDomains: false },
     })
   );
-  if (config.corsOrigins.length) app.use("/api", cors({ origin: config.corsOrigins }));
   // The main Dexvra bot (bot/) owns getUpdates for @dexvrabot and forwards
   // DexVote's updates here. Answers once DexVote has handled the update, with
   // the chats/users it now waits on, so the relay can route their next message.
@@ -60,18 +66,30 @@ function createApp({ relaySecret } = {}) {
   });
   app.use(express.json({ limit: "32kb" }));
 
-  app.get("/health", (req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()) }));
-
-  app.use("/api", require("./routes/api"));
+  // Everything public is one router, mounted at the root AND at the base path
+  // of PUBLIC_URL ("/dexvote"): dexvra.io forwards https://dexvra.io/dexvote/*
+  // here with the path intact, while the root keeps 127.0.0.1:8080 working.
+  // /internal/telegram above stays at the root only: it is for the local relay.
+  const site = express.Router();
+  site.get("/health", (req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()) }));
+  if (config.corsOrigins.length) site.use("/api", cors({ origin: config.corsOrigins }));
+  site.use("/api", require("./routes/api"));
 
   // The website (also the Mini App). SPA fallback for client routes.
   if (fs.existsSync(path.join(config.webDist, "index.html"))) {
-    app.use(express.static(config.webDist, { index: false, maxAge: "1h" }));
-    app.get(/^\/(?!api\/).*/, (req, res) => {
+    // redirect:false — at the base path "/dexvote" is a directory to serve-static,
+    // which would 301 it to "/dexvote/" while dexvra.io 308s "/dexvote/" back
+    // to "/dexvote": a redirect loop. The SPA fallback below serves it instead.
+    site.use(express.static(config.webDist, { index: false, redirect: false, maxAge: "1h" }));
+    site.get(/^\/(?!api\/).*/, (req, res) => {
       res.set("Cache-Control", "no-store");
       res.sendFile(path.join(config.webDist, "index.html"));
     });
   }
+  // Unhandled under the base path ends there: falling through to the root
+  // mount would let its SPA fallback answer /dexvote/api/<typo> with a page.
+  if (config.basePath) app.use(config.basePath, site, (req, res) => res.status(404).json({ ok: false, error: "not found" }));
+  app.use(site);
   return app;
 }
 

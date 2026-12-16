@@ -17,6 +17,12 @@ Read `README.md` first; it documents every behaviour.
   `bot/test/dexvoteRelay.test.js` fails if the main bot ever registers a command or button DexVote routes.
 - Bare CAs in groups belong to the main bot's buy bot; in relay mode DexVote ignores them.
 
+## Website: https://dexvra.io/dexvote
+- No domain of its own: dexvra.io's `next.config.mjs` forwards `/dexvote/*` to this server (port 8080), path intact.
+- Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
+  `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
+- Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
+
 ## Channels
 - **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
   mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.

@@ -11,6 +11,12 @@ const TABS = [
   { id: "rounds", label: "Winners" },
 ];
 
+/** The site's own path: "/dexvote" under dexvra.io (no trailing slash: dexvra.io
+ *  redirects "/dexvote/" to it), "/" at a bare origin. */
+function siteRoot() {
+  return import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+}
+
 function initialView() {
   const q = new URLSearchParams(window.location.search).get("view");
   const sp = tg?.initDataUnsafe?.start_param;
@@ -33,7 +39,7 @@ function LoginButton({ botUsername }) {
     s.setAttribute("data-size", "large");
     s.setAttribute("data-radius", "12");
     s.setAttribute("data-request-access", "write");
-    s.setAttribute("data-auth-url", `${window.location.origin}/?view=${initialView()}`);
+    s.setAttribute("data-auth-url", `${window.location.origin}${siteRoot()}?view=${initialView()}`);
     ref.current.appendChild(s);
   }, [botUsername]);
   return <div ref={ref} className="dv-login-widget" />;
@@ -327,7 +333,7 @@ export default function App() {
     <div className="dv-app">
       <header className="dv-header">
         <div className="dv-brand">
-          <img src="/favicon.svg" alt="" width="30" height="30" />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="30" height="30" />
           <span>{brand}</span>
         </div>
         {!inTelegram &&
