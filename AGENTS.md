@@ -23,7 +23,7 @@ Dexvra is a multi-chain token listing & discovery platform:
   for the pack's premium one in every HTML message (`dexvote/server/src/bot/premiumEmoji.js`).
   - Add new emoji as slots (`DEFAULT_EMOJI` in `dexvote/server/src/bot/render.js`).
   - Never hard-code `custom_emoji_id`s.
-- **Limits:** button labels and pop-up toasts can only show plain emoji. That is a Telegram limit, not a bug.
+- **Not covered yet:** button labels and pop-up toasts still use plain emoji (not built yet; check the current Bot API before adding it).
 
 ## Rules
 - **Secrets:** never commit them (`.env`, bot tokens, wallet keys).
