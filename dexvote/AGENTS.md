@@ -27,7 +27,8 @@ Read `README.md` first; it documents every behaviour.
   - **A new emoji in a message** needs a slot in `DEFAULT_EMOJI` (and an alias in `ALIASES` if the pack might
     use another character), or it stays plain.
 - **Send HTML:** messages go out with `parse_mode: "HTML"`, or they cannot carry premium emoji.
-- **Plain-only places:** button labels and `answerCbQuery` toasts. Telegram shows only plain emoji there.
+- **Not covered yet:** button labels and `answerCbQuery` toasts. The bot sends plain emoji there today;
+  premium emoji in them is not built, so check what the current Bot API allows before adding it.
 - **How the pack gets in:**
   - The bot imports the pack on its first start (`config.emojiPack`, env `DEXVOTE_EMOJI_PACK`).
   - Operators can re-import it, or override single slots, in `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis.
