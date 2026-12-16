@@ -11,7 +11,7 @@
 //   --name     token name shown under the ticker (optional)
 //   --chain    chain shown under the ticker, e.g. Solana (optional)
 //   --out      output .mp4 (default dexvote-<TICKER>.mp4)
-//   --fps      frames per second (default 60)
+//   --fps      frames per second (default 30; 60 is smoother but some phones refuse it)
 //   --scale    render scale; 1 = 1800x782 (default 1)
 //   --still    also write a PNG of the last frame next to the video
 //
@@ -55,7 +55,7 @@ async function main() {
     process.exit(2);
   }
   const ticker = "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase();
-  const fps = Number(o.fps) || 60;
+  const fps = Number(o.fps) || 30;
   const scale = Number(o.scale) || 1;
   const out = path.resolve(o.out || `dexvote-${ticker.slice(1)}.mp4`);
   const W = 1800, H = 782;
@@ -77,7 +77,12 @@ async function main() {
     const ff = spawn("ffmpeg", [
       "-y", "-loglevel", "error",
       "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
-      "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+      // a silent audio track: some players and apps will not open an MP4 without one
+      "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo",
+      // Main profile, the level the size and frame rate need: plays on phones, browsers and Telegram
+      "-c:v", "libx264", "-profile:v", "main", "-level:v", scale > 1 ? "5.1" : fps > 30 ? "4.2" : "4.0",
+      "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
+      "-c:a", "aac", "-b:a", "64k", "-shortest",
       "-vf", `scale=${W * scale}:${H * scale}:flags=lanczos`,
       "-movflags", "+faststart", out,
     ], { stdio: ["pipe", "inherit", "inherit"] });
