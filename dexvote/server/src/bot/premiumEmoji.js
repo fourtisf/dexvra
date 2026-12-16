@@ -20,10 +20,21 @@ const VS16 = /️/g;
 const norm = (s) => String(s || "").replace(VS16, "");
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SKIP = new Set(["tg-emoji", "code", "pre"]);
+// Characters the Dexvra pack draws as something else (✖ is the X logo, 🔢 the
+// number 11): never taken from the pack as themselves. The main bot keeps the
+// same list (scripts/emoji/emoji.js MAIN_BOT).
+const NEVER = new Set(["✖", "🔢"]);
 
-/** plain char (no VS16) → custom_emoji_id, for every slot that has a premium id. */
+/**
+ * plain char (no VS16) → custom_emoji_id: every emoji of the imported pack
+ * (`cfg.packIds`), then every slot that has a premium id on top — an operator's
+ * slot choice wins over the pack's own emoji for that character.
+ */
 function premiumMap(cfg) {
   const map = new Map();
+  for (const [char, id] of Object.entries((cfg && cfg.packIds) || {})) {
+    if (char && !NEVER.has(norm(char)) && /^\d+$/.test(String(id || ""))) map.set(norm(char), String(id));
+  }
   const set = (char, entry) => {
     const id = entry && entry.id;
     if (char && /^\d+$/.test(String(id || ""))) map.set(norm(char), String(id));
@@ -90,7 +101,77 @@ function premiumizePayload(payload, cfg) {
   return next;
 }
 
+// ── Button icons ────────────────────────────────────────────────────────
+// Bot API 9.4: InlineKeyboardButton.icon_custom_emoji_id draws a custom emoji in
+// front of the label, on the same terms as custom emoji in text (private chats,
+// groups and supergroups; never a channel). A button whose label STARTS with an
+// emoji the map knows ("📊 Leaderboard") becomes { text: "Leaderboard",
+// icon_custom_emoji_id }. The emoji leaves the text, or it would show twice.
+// A label that is only an emoji, a trailing emoji, or a button that already
+// has an icon is left alone. Same rule as the main bot (shared/emoji/buttonIcons.js).
+const seg = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter("en", { granularity: "grapheme" }) : null;
+const PICTO = /\p{Extended_Pictographic}|\u20E3/u;
+
+function leadEmoji(text) {
+  if (typeof text !== "string" || !seg) return null;
+  const t = text.replace(/^\s+/, "");
+  const first = t && seg.segment(t)[Symbol.iterator]().next().value;
+  if (!first || !PICTO.test(first.segment)) return null;
+  const rest = t.slice(first.segment.length).replace(/^[\s\uFE0F]+/, "");
+  return rest.trim() ? { g: first.segment, rest } : null;
+}
+
+/** Pure: `{ markup, n }`, the inline keyboard with an icon on every button it could give one. */
+function decorateMarkup(markup, cfg) {
+  let m = markup;
+  if (typeof m === "string") {
+    try {
+      m = JSON.parse(m);
+    } catch {
+      return { markup, n: 0 };
+    }
+  }
+  if (!m || typeof m !== "object" || !Array.isArray(m.inline_keyboard)) return { markup, n: 0 };
+  const map = premiumMap(cfg);
+  if (!map.size) return { markup, n: 0 };
+  let n = 0;
+  const rows = m.inline_keyboard.map((row) =>
+    Array.isArray(row)
+      ? row.map((b) => {
+          if (!b || typeof b !== "object" || b.icon_custom_emoji_id) return b;
+          const l = leadEmoji(b.text);
+          const id = l && map.get(norm(l.g));
+          if (!id) return b;
+          n++;
+          return { ...b, text: l.rest, icon_custom_emoji_id: id };
+        })
+      : row
+  );
+  return n ? { markup: { ...m, inline_keyboard: rows }, n } : { markup, n: 0 };
+}
+
+/** A chat whose buttons may carry icons: not a channel (an @name, or a configured channel). */
+function iconChat(chatId, channels) {
+  if (chatId === undefined || chatId === null) return true; // inline_message_id edits
+  const c = String(chatId);
+  if (c.startsWith("@")) return false;
+  return !channels.some((ch) => ch && String(ch) === c);
+}
+
 const WRAPPED = Symbol.for("dexvote.premiumEmoji");
+const BUTTON_METHODS = new Set([
+  "sendMessage",
+  "editMessageText",
+  "editMessageReplyMarkup",
+  "sendPhoto",
+  "sendAnimation",
+  "sendVideo",
+  "sendDocument",
+  "editMessageCaption",
+  "editMessageMedia",
+  "copyMessage",
+]);
+const ICON_PAUSE_MS = 60 * 60 * 1000;
 const METHODS = new Set([
   "sendMessage",
   "editMessageText",
@@ -107,23 +188,57 @@ const METHODS = new Set([
  * Wrap Telegram.prototype.callApi (Telegraf builds a client per update, so
  * the prototype is the one place every call passes). Idempotent.
  */
-function installPremiumEmoji(TelegramClass, getCfg, { log = console } = {}) {
+function installPremiumEmoji(TelegramClass, getCfg, { log = console, channels = () => [] } = {}) {
   const proto = TelegramClass.prototype;
   const current = proto.callApi;
   if (current[WRAPPED]) {
     current[WRAPPED].getCfg = getCfg;
+    current[WRAPPED].channels = channels;
     return;
   }
-  const state = { getCfg };
+  const state = { getCfg, channels, iconsPausedUntil: 0 };
   const wrapped = async function (method, payload, ...rest) {
+    const given = payload;
+    let iconed = 0;
+    let cfg = null;
+    const getOnce = async () => (cfg = cfg || (await state.getCfg()));
     if (METHODS.has(method) && payload && (payload.parse_mode === "HTML" || (payload.media && payload.media.parse_mode === "HTML"))) {
       try {
-        payload = premiumizePayload(payload, await state.getCfg());
+        payload = premiumizePayload(payload, await getOnce());
       } catch (e) {
         log.warn(`[emoji] premium emoji skipped: ${e.message}`);
       }
     }
-    return current.call(this, method, payload, ...rest);
+    if (
+      BUTTON_METHODS.has(method) &&
+      payload &&
+      payload.reply_markup &&
+      Date.now() >= state.iconsPausedUntil &&
+      iconChat(payload.chat_id, state.channels() || [])
+    ) {
+      try {
+        const r = decorateMarkup(payload.reply_markup, await getOnce());
+        if (r.n) {
+          payload = { ...payload, reply_markup: r.markup };
+          iconed = r.n;
+        }
+      } catch (e) {
+        log.warn(`[emoji] button icons skipped: ${e.message}`);
+      }
+    }
+    try {
+      return await current.call(this, method, payload, ...rest);
+    } catch (e) {
+      // A refusal over the icons may never cost the message: send it as given,
+      // and leave buttons plain for an hour (the bot's owner may lack Premium).
+      const why = String((e && (e.description || e.message)) || "");
+      if (iconed && /emoji|icon|button/i.test(why)) {
+        state.iconsPausedUntil = Date.now() + ICON_PAUSE_MS;
+        log.warn(`[emoji] Telegram refused button icons (${why}); buttons stay plain for an hour`);
+        return current.call(this, method, { ...payload, reply_markup: given.reply_markup }, ...rest);
+      }
+      throw e;
+    }
   };
   wrapped[WRAPPED] = state;
   proto.callApi = wrapped;
@@ -195,7 +310,9 @@ function mapPack(stickers) {
     const hit = byChar.get(norm(c));
     if (hit) rankEmojis[String(i + 1)] = hit;
   });
-  return { emojis, rankEmojis, missing, packChars: [...byChar.values()].map((v) => v.char) };
+  const packIds = {};
+  for (const [k, v] of byChar) if (!NEVER.has(k)) packIds[k] = v.id;
+  return { emojis, rankEmojis, packIds, missing, packChars: [...byChar.values()].map((v) => v.char) };
 }
 
 /**
@@ -206,7 +323,7 @@ function mapPack(stickers) {
 async function importPack(telegram, name, Config) {
   const set = await telegram.getStickerSet(name);
   const r = mapPack(set && set.stickers);
-  const $set = { emojiPack: name };
+  const $set = { emojiPack: name, packIds: r.packIds };
   for (const [k, v] of Object.entries(r.emojis)) $set[`emojis.${k}`] = v;
   for (const [k, v] of Object.entries(r.rankEmojis)) $set[`rankEmojis.${k}`] = v;
   await Config.get();
@@ -214,4 +331,29 @@ async function importPack(telegram, name, Config) {
   return { name, ...r };
 }
 
-module.exports = { premiumize, premiumizePayload, installPremiumEmoji, packName, mapPack, premiumMap, importPack };
+/**
+ * Every emoji of the stored pack, for an install that imported its pack before
+ * `packIds` existed: reads the pack again and stores only that map, never the
+ * slots (operator choices are kept). Does nothing once `packIds` is stored.
+ */
+async function ensurePackIds(telegram, Config) {
+  const cfg = await Config.get();
+  if (!cfg.emojiPack || (cfg.packIds && Object.keys(cfg.packIds).length)) return null;
+  const set = await telegram.getStickerSet(cfg.emojiPack);
+  const { packIds } = mapPack(set && set.stickers);
+  await Config.updateOne({ _id: "dexvote" }, { $set: { packIds } });
+  return packIds;
+}
+
+module.exports = {
+  premiumize,
+  premiumizePayload,
+  installPremiumEmoji,
+  packName,
+  mapPack,
+  premiumMap,
+  importPack,
+  ensurePackIds,
+  decorateMarkup,
+  leadEmoji,
+};

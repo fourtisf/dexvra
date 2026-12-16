@@ -30,7 +30,7 @@ const { activate, deactivate, activeInGroup, ActivationError } = require("../ser
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
-const { installPremiumEmoji, importPack } = require("./premiumEmoji");
+const { installPremiumEmoji, importPack, ensurePackIds } = require("./premiumEmoji");
 const { createJobs } = require("./jobs");
 const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
@@ -53,7 +53,11 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   if (!token) throw new Error("BOT_TOKEN is not set");
   const bot = new Telegraf(token, telegramOptions ? { telegram: telegramOptions } : undefined);
   // Dexvra premium emoji in every HTML text/caption this process sends.
-  installPremiumEmoji(Telegram, () => Config.get(), { log });
+  installPremiumEmoji(Telegram, () => Config.get(), {
+    log,
+    // Telegram allows no custom emoji on a channel's buttons.
+    channels: () => [config.announceChannel, config.trendingChannel, config.reportsChannel],
+  });
   const poster = createPoster(bot.telegram, { log, ...posterOptions });
   const jobs = createJobs(bot.telegram, poster, { log });
 
@@ -657,7 +661,15 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   async function syncEmojiPack() {
     if (!config.emojiPack) return null;
     const cfg = await Config.get();
-    if (cfg.emojiPack) return null;
+    if (cfg.emojiPack) {
+      // Imported before packIds existed: read the whole pack once more.
+      const ids = await ensurePackIds(bot.telegram, Config).catch((e) => {
+        log.warn(`[bot] emoji pack ${cfg.emojiPack}: could not read its emoji: ${e.description || e.message}`);
+        return null;
+      });
+      if (ids) log.log(`[bot] emoji pack ${cfg.emojiPack}: ${Object.keys(ids).length} emoji available for text and buttons`);
+      return null;
+    }
     try {
       const r = await importPack(bot.telegram, config.emojiPack, Config);
       log.log(
