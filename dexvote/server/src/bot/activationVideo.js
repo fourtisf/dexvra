@@ -24,12 +24,22 @@ const GENERIC = path.join(__dirname, "..", "..", "assets", "activated.mp4");
 const VOTE = path.join(__dirname, "..", "..", "assets", "vote.mp4");
 const RENDER_SCRIPT = path.join(__dirname, "..", "..", "..", "video", "render.js");
 // Bump when video/scene-activated.html changes, so cached renders are redone.
-const SCENE_VERSION = 2;
+const SCENE_VERSION = 3; // 3: light 720px encode
 
-function spawnRender({ logo, ticker, out, timeoutMs }) {
+// Bump when video/scene.html (the per-token vote video) changes.
+const VOTE_SCENE_VERSION = 1;
+const CHAIN_NAMES = { solana: "Solana", sol: "Solana", eth: "Ethereum", ethereum: "Ethereum", bsc: "BNB Chain", base: "Base", robinhood: "Robinhood", tron: "Tron", elysium: "Elysium" };
+const chainName = (c) => CHAIN_NAMES[String(c || "").toLowerCase()] || String(c || "");
+
+function spawnRender({ scene = "activated", logo, ticker, name, chain, out, timeoutMs }) {
   return new Promise((resolve, reject) => {
-    const args = [RENDER_SCRIPT, "--scene", "activated", "--ticker", ticker, "--out", out];
+    const args = [RENDER_SCRIPT, "--scene", scene, "--ticker", ticker, "--out", out];
     if (logo) args.push("--logo", logo);
+    if (scene === "intro") {
+      args.push("--gif");
+      if (name) args.push("--name", name);
+      if (chain) args.push("--chain", chain);
+    }
     const child = spawn(process.execPath, args, { stdio: ["ignore", "ignore", "pipe"] });
     let err = "";
     child.stderr.on("data", (d) => {
@@ -71,6 +81,15 @@ function createActivationVideo({
       .slice(0, 20);
     return path.join(dir, `activated-${key}.mp4`);
   }
+  /** The token's own vote video: the DexVote intro (token card, +1 vote, Dexvoted). Needs a logo. */
+  function votePathFor(token) {
+    const key = crypto
+      .createHash("sha1")
+      .update(["vote", VOTE_SCENE_VERSION, token.tokenKey, symbolOf(token), token.name || "", token.logoUrl || ""].join("|"))
+      .digest("hex")
+      .slice(0, 20);
+    return path.join(dir, `vote-${key}.mp4`);
+  }
   const exists = (p) => {
     try {
       return fs.statSync(p).size > 0;
@@ -80,16 +99,28 @@ function createActivationVideo({
   };
   const ready = (token) => (exists(pathFor(token)) ? pathFor(token) : null);
   const pick = (token) => ready(token) || (generic && exists(generic) ? generic : null);
-  /** The vote clip, else the ACTIVATED video (so a missing file never costs the post its video). */
-  const pickVote = (token) => (voteClip && exists(voteClip) ? voteClip : pick(token));
+  const voteReady = (token) => (exists(votePathFor(token)) ? votePathFor(token) : null);
+  /**
+   * The token's own vote video, else the generic vote clip, else the ACTIVATED
+   * video (so a missing file never costs the post its video).
+   */
+  const pickVote = (token) => voteReady(token) || (voteClip && exists(voteClip) ? voteClip : pick(token));
 
-  async function doRender(token, out) {
+  async function doRender(token, out, scene = "activated") {
     if (!enabled) return null;
     if (exists(out)) return out;
     fs.mkdirSync(dir, { recursive: true });
     const tmp = `${out}.${process.pid}.tmp.mp4`;
     try {
-      await renderImpl({ logo: token.logoUrl || "", ticker: symbolOf(token), out: tmp, timeoutMs });
+      await renderImpl({
+        scene,
+        logo: token.logoUrl || "",
+        ticker: symbolOf(token),
+        name: token.name || "",
+        chain: chainName(token.chain),
+        out: tmp,
+        timeoutMs,
+      });
       if (!exists(tmp)) throw new Error("render wrote nothing");
       fs.renameSync(tmp, out);
       return out;
@@ -119,6 +150,18 @@ function createActivationVideo({
     return p;
   }
 
+  /** The token's vote video (the intro scene), rendered in the same one-at-a-time queue. */
+  function renderVote(token) {
+    if (!enabled || !symbolOf(token) || !token.logoUrl) return Promise.resolve(null);
+    const out = votePathFor(token);
+    if (exists(out)) return Promise.resolve(out);
+    if (inflight.has(out)) return inflight.get(out);
+    const p = (chain = chain.then(() => doRender(token, out, "intro")));
+    inflight.set(out, p);
+    p.finally(() => inflight.delete(out));
+    return p;
+  }
+
   const media = (p) => fileIds.get(p) || { source: fs.readFileSync(p), filename: "dexvote-activated.mp4" };
   function remember(p, msg) {
     const m = msg && typeof msg === "object" ? msg : {};
@@ -129,6 +172,9 @@ function createActivationVideo({
   return {
     pick,
     pickVote,
+    voteReady,
+    votePathFor,
+    renderVote,
     ready,
     render,
     media,

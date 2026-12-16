@@ -158,9 +158,10 @@ There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
 DexVote posts loop one of two videos from [`video/`](video/README.md):
 - **ACTIVATED** (`scene-activated.html`): the activation post and its heartbeat reposts. A transparent 3D Dexvra
   diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
-- **Vote clip** (`scene-vote.html` → `server/assets/vote.mp4`, 4 s): every vote banner, the "waiting for your dexvote"
-  reminder, trending alerts and the channel mirror. The Dexvra diamond drops in with a shockwave, "+1" rises, then
-  the DexVote wordmark and a NEW VOTE pill.
+- **Vote video** (`scene.html`, 8 s): every vote banner, the "waiting for your dexvote" reminder, trending alerts and
+  the channel mirror. The Dexvra diamond becomes the DexVote logo, then the token's card ([logo] $TICKER, name · chain)
+  slides in, gets "+1 vote" and its Dexvote button is pressed. Rendered once per token in the background; until then
+  (and for a token with no logo) the generic clip `scene-vote.html` → `server/assets/vote.mp4` is posted.
 
 The drawn banner photo is only the fallback (video off, or Telegram refuses it).
 It is sent with `sendAnimation` without an audio track, so Telegram shows it as a GIF.

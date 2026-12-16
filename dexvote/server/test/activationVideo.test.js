@@ -104,3 +104,32 @@ test("the shipped vote clip exists", () => {
   const { VOTE } = require("../src/bot/activationVideo");
   expect(fs.statSync(VOTE).size).toBeGreaterThan(10000);
 });
+
+test("the token's own vote video: the intro scene with its card, rendered once; preferred once ready", async () => {
+  const voteClip = path.join(tmp, "vote.mp4");
+  fs.writeFileSync(voteClip, "vote");
+  const asked = [];
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    voteClip,
+    renderEnabled: true,
+    log: quiet,
+    renderImpl: async (o) => {
+      asked.push(o);
+      fs.writeFileSync(o.out, "own vote");
+    },
+  });
+  const t = { ...token, name: "One Token", chain: "solana" };
+  expect(v.pickVote(t)).toBe(voteClip); // generic until rendered
+  const [a, b] = await Promise.all([v.renderVote(t), v.renderVote(t)]);
+  expect(a).toBe(v.votePathFor(t));
+  expect(b).toBe(a);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ scene: "intro", ticker: "ONE", name: "One Token", chain: "Solana", logo: "https://img/x.png" });
+  expect(v.pickVote(t)).toBe(a);
+  expect(v.pick(t)).toBe(generic); // the activation keeps ACTIVATED
+  expect(v.votePathFor(t)).not.toBe(v.pathFor(t));
+  // No logo: the card would be empty, so no render.
+  expect(await v.renderVote({ ...t, logoUrl: "" })).toBeNull();
+});

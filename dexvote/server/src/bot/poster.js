@@ -116,8 +116,21 @@ function createPoster(
    */
   const VOTE_KINDS = new Set(["vote", "reminder", "trending"]);
   function clipFor(token, kind) {
-    if (VOTE_KINDS.has(kind) && typeof video.pickVote === "function") return video.pickVote(token);
+    if (VOTE_KINDS.has(kind) && typeof video.pickVote === "function") {
+      prepareVoteVideo(token);
+      return video.pickVote(token);
+    }
     return video.pick(token);
+  }
+  /**
+   * The token's own vote video (the DexVote intro: its card, "+1 vote",
+   * Dexvoted) is rendered once in the background; until it is ready the
+   * generic vote clip is posted.
+   */
+  function prepareVoteVideo(token) {
+    if (!video || typeof video.renderVote !== "function" || !video.renderEnabled) return;
+    if (video.voteReady && video.voteReady(token)) return;
+    video.renderVote(token).catch((e) => log.warn(`[poster] vote video for ${token.tokenKey}: ${errText(e)}`));
   }
   /**
    * A channel post goes out through the main bot's premium account
@@ -215,6 +228,7 @@ function createPoster(
     const { cfg, standing: st, top } = await context(token);
     const caption = render.activationCaption({ token, standing: st, cfg, top });
     const msg = await sendActivationMedia(token.groupId, token, caption, render.voteKeyboard(token, cfg), cfg);
+    if (cfg.activationVideoEnabled !== false) prepareVoteVideo(token); // ready before the first vote
     if (pin) {
       try {
         await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true });

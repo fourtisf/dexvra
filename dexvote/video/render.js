@@ -23,7 +23,11 @@
 //   --out      output .mp4 (default dexvote-<TICKER>.mp4)
 //   --fps      frames per second (default 30; 60 is smoother but some phones refuse it)
 //   --scale    render scale (default 1)
+//   --size     output width in px (GIF-like scenes default to 720: Telegram downloads a GIF whole
+//              before it plays, and a 1080px file at high bitrate stutters and starts late on phones)
 //   --still    also write a PNG of the last frame next to the video
+//   --gif      no audio track, light encode, so Telegram's sendAnimation plays it as a looping GIF
+//              (the bot renders the intro this way as the per-token vote video)
 //
 // Needs Playwright with Chromium and ffmpeg (libx264) on PATH.
 "use strict";
@@ -76,7 +80,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1800, height: 782 }, deviceScaleFactor: scale });
     await page.goto("file://" + path.join(__dirname, { intro: "scene.html", activated: "scene-activated.html", vote: "scene-vote.html" }[scene]));
     const { w: W, h: H } = await page.evaluate(() => window.SIZE || { w: 1800, h: 782 });
-    const gifLike = await page.evaluate(() => !!window.GIFLIKE);
+    const gifLike = o.gif === true || (await page.evaluate(() => !!window.GIFLIKE));
     await page.setViewportSize({ width: W, height: H });
     await page.evaluate((p) => window.setup(p), {
       // A logo that will not download costs the logo, not the video.
@@ -88,6 +92,10 @@ async function main() {
     const DUR = await page.evaluate(() => window.DURATION);
     const frames = Math.round(DUR * fps);
 
+    // GIF-like loops are played inline by Telegram: keep them light (720px, ~1 Mbps cap, short GOP).
+    const outW = Number(o.size) || (gifLike && scale === 1 ? (W === H ? 720 : 960) : W * scale);
+    const outH = Math.round((outW * H) / W / 2) * 2;
+    const light = gifLike && outW <= 960;
     const ff = spawn("ffmpeg", [
       "-y", "-loglevel", "error",
       "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
@@ -95,10 +103,11 @@ async function main() {
       // GIF-like scenes: no audio, so Telegram's sendAnimation loops it like a GIF
       ...(gifLike ? [] : ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]),
       // Main profile, the level the size and frame rate need: plays on phones, browsers and Telegram
-      "-c:v", "libx264", "-profile:v", "main", "-level:v", scale > 1 ? "5.1" : fps > 30 ? "4.2" : "4.0",
-      "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
+      "-c:v", "libx264", "-profile:v", "main", "-level:v", scale > 1 ? "5.1" : fps > 30 ? "4.2" : light ? "3.1" : "4.0",
+      "-preset", "slow", "-crf", light ? "24" : "18", "-pix_fmt", "yuv420p",
+      ...(light ? ["-maxrate", "1200k", "-bufsize", "2400k", "-g", String(fps), "-tune", "animation"] : []),
       ...(gifLike ? ["-an"] : ["-c:a", "aac", "-b:a", "64k", "-shortest"]),
-      "-vf", `scale=${W * scale}:${H * scale}:flags=lanczos`,
+      "-vf", `scale=${outW}:${outH}:flags=lanczos`,
       "-movflags", "+faststart", out,
     ], { stdio: ["pipe", "inherit", "inherit"] });
     const done = new Promise((res, rej) => ff.on("close", (c) => (c === 0 ? res() : rej(new Error("ffmpeg exited " + c)))));
