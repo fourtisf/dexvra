@@ -1,4 +1,6 @@
-# DexVote intro video
+# DexVote videos
+
+## Intro
 
 An 8-second animated intro (1800×782, 30fps, H.264 Main profile MP4 with a silent audio track so every player opens it), an original design:
 
@@ -32,3 +34,15 @@ node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Sola
 
 Needs Playwright with Chromium and ffmpeg (libx264). A render takes about 1.5 minutes at 30fps.
 The Inter Display fonts are bundled in `fonts/` (SIL Open Font License, see `fonts/LICENSE-Inter.txt`).
+
+## ACTIVATED loop
+
+`--scene activated` renders a 5-second square loop (1080×1080, 30fps, no audio, so Telegram's
+`sendAnimation` plays it like a GIF). A switch whose knob is the Dexvra icon flips from OFF to ON
+with a shockwave and a burst of blue diamonds, then **ACTIVATED** rises in, with "for [logo] $TICKER"
+underneath. It starts and ends on the same dark frame, so the loop has no visible seam.
+
+```bash
+node video/render.js --scene activated --logo ./logo.png --ticker PTY --out video/out/activated-PTY.mp4
+node video/render.js --scene activated --out video/out/activated.mp4   # no token: "Vote · Rank · Trend"
+```
