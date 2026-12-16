@@ -32,6 +32,7 @@ const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
 const { createJobs } = require("./jobs");
 const { registerBuyVotes } = require("./buyVotes");
+const { registerAdminPanel } = require("./adminPanel");
 const { saveBase, resetBase, KINDS } = require("./banner");
 const render = require("./render");
 
@@ -52,6 +53,9 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   const bot = new Telegraf(token, telegramOptions ? { telegram: telegramOptions } : undefined);
   const poster = createPoster(bot.telegram, { log, ...posterOptions });
   const jobs = createJobs(bot.telegram, poster, { log });
+
+  // Operator panel first: its awaited inputs must win over the generic handlers below.
+  const panel = registerAdminPanel(bot, { poster, jobs, isOperator: (ctx) => !!ctx.from && config.adminIds.includes(String(ctx.from.id)), log });
 
   const awaitingCa = new Map(); // `${chatId}:${userId}` → expiresAt
   const pending = new Map(); // id → { chatId, userId, address, chain, expiresAt }
@@ -90,29 +94,96 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   }
   const isGroupAdmin = (ctx) => isGroup(ctx) && isAdminOf(ctx, ctx.chat.id);
 
-  async function doActivate(ctx, address, chain) {
+  /**
+   * FourVote's activateForAddress: one ack message edited through the steps
+   * ("looking up…" → "found $X… building banner" → "✅ activated"), then the
+   * activation banner posted and pinned, and an audit to the reports channel.
+   */
+  async function doActivate(ctx, address, chain, ackMessageId) {
     const chat = ctx.chat;
-    const wait = await html(ctx, "🔎 Looking up the token on DexScreener…");
+    const groupId = String(chat.id);
+    const edit = async (text) => {
+      if (ackMessageId) {
+        const ok = await ctx.telegram
+          .editMessageText(groupId, ackMessageId, undefined, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
+          .then(() => true)
+          .catch(() => false);
+        if (ok) return;
+      }
+      const m = await html(ctx, text).catch(() => null);
+      if (m) ackMessageId = m.message_id;
+    };
+    await edit(`🔎 <b>DexVote</b>: looking up <code>${render.esc(address)}</code>…`);
+    let t;
     try {
-      const { token: t } = await activate({
+      ({ token: t } = await activate({
         address,
         chain,
-        groupId: String(chat.id),
+        groupId,
         groupTitle: chat.title || "",
         groupUsername: chat.username || "",
         activatedBy: String(ctx.from.id),
-      });
-      await ctx.telegram.deleteMessage(chat.id, wait.message_id).catch(() => {});
-      await poster.postActivation(t);
-      jobs.triggerBoard();
-      log.log(`[bot] activated ${t.tokenKey} in ${chat.id} by ${ctx.from.id}`);
+      }));
     } catch (e) {
-      const msg = e instanceof ActivationError ? e.message : "Something went wrong, please try again.";
+      const msg = e instanceof ActivationError ? e.message : "could not resolve token.";
       if (!(e instanceof ActivationError)) log.error("[bot] activate:", e);
-      await ctx.telegram
-        .editMessageText(chat.id, wait.message_id, undefined, `❌ ${render.esc(msg)}`, { parse_mode: "HTML" })
-        .catch(() => html(ctx, `❌ ${render.esc(msg)}`));
+      return edit(`❌ <b>DexVote</b>: ${render.esc(msg)}`);
     }
+    await edit(`🔎 <b>DexVote</b>: found <b>${render.sym(t)}</b> on <code>${render.esc(t.chain)}</code>. Building banner…`);
+    let posted;
+    try {
+      posted = await poster.postActivation(t);
+    } catch (e) {
+      return edit(`❌ <b>DexVote</b>: could not post banner in this group.\n\n<code>${render.esc(e.description || e.message)}</code>`);
+    }
+    const cfg = await Config.get();
+    await edit(
+      `✅ <b>DexVote</b> activated for <b>${render.sym(t)}</b>! Members can tap <b>Dexvote It!</b> every ${cfg.cooldownSeconds}s.` +
+        (posted.pinned
+          ? ""
+          : `\n\n⚠️ I couldn't pin the DexVote banner — make this bot an <b>admin with the "Pin Messages" right</b> so the live scoreboard stays at the top.` +
+            (posted.pinError ? `\n<i>(${render.esc(posted.pinError)})</i>` : ""))
+    );
+    poster.reportActivation(t, ctx.from);
+    jobs.triggerBoard();
+    log.log(`[bot] activated ${t.tokenKey} in ${groupId} by ${ctx.from.id}`);
+    return undefined;
+  }
+
+  /** FourVote's runDirectActivation: ask first — [✅ DexVote] [❌ Cancel]. */
+  async function askActivation(ctx, address) {
+    const cfg = await Config.get();
+    const id = crypto.randomBytes(4).toString("hex");
+    pending.set(id, { chatId: ctx.chat.id, userId: ctx.from.id, address, expiresAt: Date.now() + PENDING_TTL_MS });
+    const askedBy = ctx.from.username ? `@${render.esc(ctx.from.username)}` : `<i>${render.esc(ctx.from.first_name || "Admin")}</i>`;
+    return html(ctx, render.activateConfirmText(cfg, address, askedBy), {
+      reply_to_message_id: ctx.message && ctx.message.message_id,
+      disable_notification: true,
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "✅ DexVote", callback_data: `dv_actcfm_${id}` }],
+          [{ text: "❌ Cancel", callback_data: `dv_actcncl_${id}` }],
+        ],
+      },
+    });
+  }
+
+  /** "👇 Paste your token address below" — armed for this admin in this group. */
+  async function promptPasteCA(ctx) {
+    awaitingCa.set(`${ctx.chat.id}:${ctx.from.id}`, Date.now() + PENDING_TTL_MS);
+    return html(ctx, render.pasteCaText(await Config.get()));
+  }
+
+  async function sendWizard(ctx) {
+    return html(ctx, render.wizardText(await Config.get()), {
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: "🗳 Setup New DexVote", callback_data: "dv_setup_new" }],
+          [{ text: "📊 View DexRank", url: render.leaderboardUrl("rank") }],
+          [{ text: "❌ Cancel", callback_data: "dv_cancel" }],
+        ],
+      },
+    });
   }
 
   // ── /start /help ──────────────────────────────────────────────────────
@@ -144,117 +215,203 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   });
   bot.help(async (ctx) => html(ctx, helpText(await Config.get())));
 
-  // ── /dexvote — launcher ───────────────────────────────────────────────
+  // ── /dexvote — launcher (FourVote's /fourvote) ───────────────────────
+  // web_app buttons only work in private chats; in groups the t.me link opens the Mini App.
+  const miniAppBtn = (ctx, text, view) =>
+    isGroup(ctx) || process.env.MINIAPP_SHORT_NAME
+      ? { text, url: render.leaderboardUrl(view) }
+      : { text, web_app: { url: `${config.publicUrl}/${view ? `?view=${view}` : ""}` } };
+
   bot.command(["dexvote", "dv"], async (ctx) => {
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 3 });
-    const mine = isGroup(ctx) ? (await activeInGroup(ctx.chat.id))[0] : null;
-    const kb = [];
-    // web_app buttons only work in private chats; groups get the URL form.
-    kb.push([isGroup(ctx) ? { text: "🗳 Open DexVote", url: render.leaderboardUrl("rank") } : { text: "🗳 Open DexVote", web_app: { url: `${config.publicUrl}/?view=rank` } }]);
-    if (mine) kb.push([{ text: `⚡ Dexvote $${mine.symbol}`, callback_data: `dv_vote_${mine._id}` }]);
+    const kb = [[miniAppBtn(ctx, "🗳 Open DexVote Mini App", "")]];
+    if (isGroup(ctx)) {
+      const mine = await Token.findOne({ groupId: String(ctx.chat.id), active: true, paused: { $ne: true } }).sort({ activatedAt: -1 }).lean();
+      if (mine) kb.push([{ text: `⚡ Dexvote $${String(mine.symbol).slice(0, 20)}!`, callback_data: `dv_vote_${mine._id}` }]);
+    }
     kb.push([
-      { text: "📊 DexRank", url: render.leaderboardUrl("rank") },
-      { text: "🔥 DexTrending", url: render.trendingUrl() },
+      { text: "📊 Leaderboard", callback_data: "dv_rank" },
+      { text: "🔥 Trending", url: render.trendingUrl(cfg) },
     ]);
-    return html(ctx, render.launcherText({ cfg, top: rows, token: mine, endsAt: roundEndsAt(cfg) }), { reply_markup: { inline_keyboard: kb } });
+    return html(ctx, render.launcherText({ cfg, top: rows }), { reply_markup: { inline_keyboard: kb } });
   });
 
-  // ── /dvsetup — activation ─────────────────────────────────────────────
-  bot.command(["dvsetup", "dexsetup"], async (ctx) => {
+  // ── /dvsetup — activation (FourVote's /fvsetup) ─────────────────────
+  async function handleSetupCommand(ctx) {
+    if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+    if (isGroup(ctx) && !(await isGroupAdmin(ctx))) return html(ctx, "❌ Only group admins can activate DexVote here.");
+    const text = String((ctx.message && ctx.message.text) || "");
+    const inline = (text.match(/^\/[a-zA-Z0-9_]+(?:@\w+)?\s+(\S.*?)\s*$/s) || [])[1] || "";
+    if (inline && isGroup(ctx)) {
+      const address = findAddress(inline);
+      if (!address) {
+        return html(ctx, "❌ <b>DexVote</b>: that doesn't look like a token address.\n\n<i>Supported: EVM (0x…), Solana, Tron, TON, Sui.</i>");
+      }
+      return askActivation(ctx, address);
+    }
+    return sendWizard(ctx);
+  }
+  bot.command(["dvsetup", "dexsetup"], handleSetupCommand);
+  bot.action("dv_addhere", handleSetupCommand);
+
+  bot.action("dv_cancel", async (ctx) => {
+    await ctx.answerCbQuery("Cancelled").catch(() => {});
+    if (ctx.chat) awaitingCa.delete(`${ctx.chat.id}:${ctx.from.id}`);
+    return ctx.deleteMessage().catch(() => {});
+  });
+
+  bot.action("dv_setup_new", async (ctx) => {
+    await ctx.answerCbQuery().catch(() => {});
     if (!isGroup(ctx)) {
-      return html(ctx, "Add me to your project group as an admin, then send <code>/dvsetup &lt;contract address&gt;</code> there.", {
-        reply_markup: { inline_keyboard: [[{ text: "➕ Add to group", url: addToGroupUrl() }]] },
+      // In DM: pick the group with Telegram's native chat picker.
+      return html(ctx, "👇 <b>Select a group to setup DexVote</b>\n\n<i>I must already be a member (and ideally admin) of the group you pick.</i>", {
+        reply_markup: {
+          keyboard: [[{ text: "➕ Select group", request_chat: { request_id: 1001, chat_is_channel: false, bot_is_member: true } }]],
+          resize_keyboard: true,
+          one_time_keyboard: true,
+        },
       });
     }
-    if (!(await isGroupAdmin(ctx))) return html(ctx, "❌ Only group admins can activate DexVote here.");
-    const args = String(ctx.message.text || "").split(/\s+/).slice(1);
-    const address = findAddress(args.join(" "));
-    const chain = args.find((a) => /^[a-z][a-z0-9-]{1,20}$/.test(a) && !addressFamily(a)) || null;
-    if (address) return doActivate(ctx, address, chain);
-
-    const live = await activeInGroup(ctx.chat.id);
-    awaitingCa.set(`${ctx.chat.id}:${ctx.from.id}`, Date.now() + PENDING_TTL_MS);
-    const listed = live.length ? `\n\nAlready live here: ${live.map((t) => `$${render.esc(t.symbol)}`).join(", ")}` : "";
-    return html(ctx, `🗳 Send the token's <b>contract address</b> to activate DexVote in this group.${listed}`, {
-      reply_markup: { force_reply: true, selective: true },
-    });
+    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Admins only", { show_alert: true }).catch(() => {});
+    const actives = await Token.find({ groupId: String(ctx.chat.id), active: true }).sort({ totalVotes: -1 }).lean();
+    if (actives.length) {
+      const cfg = await Config.get();
+      const kb = actives.map((t) => [{ text: `🗑 Delete $${String(t.symbol).slice(0, 20)}`, callback_data: `dv_delact_${t._id}` }]);
+      kb.push([{ text: "➕ Paste new CA anyway", callback_data: "dv_paste_anyway" }]);
+      kb.push([{ text: "❌ Cancel", callback_data: "dv_cancel" }]);
+      return html(ctx, render.setupActiveListText(cfg, actives), { reply_markup: { inline_keyboard: kb } });
+    }
+    return promptPasteCA(ctx);
   });
 
-  // ── /delact — deactivation ────────────────────────────────────────────
+  bot.action("dv_paste_anyway", async (ctx) => {
+    await ctx.answerCbQuery().catch(() => {});
+    if (!(await isGroupAdmin(ctx))) return undefined;
+    return promptPasteCA(ctx);
+  });
+
+  // DM picker result: tell the chosen group how to continue.
+  bot.on("message", async (ctx, next) => {
+    const shared = ctx.message && ctx.message.chat_shared;
+    if (!shared || shared.request_id !== 1001) return next();
+    await html(ctx, "✅ <b>Group selected.</b> Continuing setup in your group…", { reply_markup: { remove_keyboard: true } });
+    const userTag = ctx.from.username ? `@${render.esc(ctx.from.username)}` : render.esc(ctx.from.first_name || "Group admin");
+    try {
+      await ctx.telegram.sendMessage(shared.chat_id, `🗳 <b>DexVote setup</b>\n\n${userTag}, run /dvsetup here to paste your token address and activate.`, { parse_mode: "HTML" });
+    } catch (_) {
+      await html(ctx, "❌ Couldn't post in that group. Make sure I'm a member with permission to send messages there.");
+    }
+    return undefined;
+  });
+
+  // ── /delact — deactivation (votes are preserved) ──────────────────────
+  const delConfirm = (t) => ({
+    text:
+      `⚠️ <b>Confirm: deactivate DexVote for ${render.sym(t)}?</b>\n\n` +
+      `This will stop voting in this group. The <b>${render.fmt(t.totalVotes)}</b> accumulated vote(s) are <i>preserved</i> — re-activating with <code>/dvsetup</code> on the same contract restores them.\n\nCancel to go back.`,
+    extra: {
+      reply_markup: {
+        inline_keyboard: [[{ text: `✅ Yes, deactivate $${String(t.symbol).slice(0, 20)}`, callback_data: `dv_delcfm_${t._id}` }, { text: "❌ Cancel", callback_data: "dv_delcncl" }]],
+      },
+    },
+  });
+
   bot.command(["delact", "dexstop"], async (ctx) => {
-    if (!isGroup(ctx)) return html(ctx, "Use /delact inside the group.");
-    if (!(await isGroupAdmin(ctx))) return html(ctx, "❌ Only group admins can do that.");
-    const live = await activeInGroup(ctx.chat.id);
-    if (!live.length) return html(ctx, "DexVote isn't active in this group.");
-    const kb = live.map((t) => [{ text: `🛑 Deactivate $${t.symbol}`, callback_data: `dv_delact_${t._id}` }]);
-    kb.push([{ text: "✖ Cancel", callback_data: "dv_delno" }]);
-    return html(ctx, "Which token should stop DexVote in this group?", { reply_markup: { inline_keyboard: kb } });
+    if (!isGroup(ctx)) return html(ctx, "ℹ️ <code>/delact</code> only works inside a project group.");
+    if (!(await isGroupAdmin(ctx))) return html(ctx, "❌ Only group admins can deactivate DexVote.");
+    const live = await Token.find({ groupId: String(ctx.chat.id), active: true }).sort({ activatedAt: -1 }).lean();
+    if (!live.length) return html(ctx, "ℹ️ No active DexVote in this group. Use <code>/dvsetup</code> to activate one.");
+    if (live.length === 1) {
+      const c = delConfirm(live[0]);
+      return html(ctx, c.text, c.extra);
+    }
+    const lines = live.map((t, i) => `${i + 1}. <b>${render.sym(t)}</b> — ${render.fmt(t.totalVotes)} vote(s)`).join("\n");
+    const kb = live.map((t) => [{ text: `🗑 Delete $${String(t.symbol).slice(0, 20)}`, callback_data: `dv_delact_${t._id}` }]);
+    kb.push([{ text: "❌ Cancel", callback_data: "dv_delcncl" }]);
+    return html(ctx, `<b>Active DexVotes in this group:</b>\n\n${lines}\n\nPick which one to deactivate. Votes are preserved either way.`, {
+      reply_markup: { inline_keyboard: kb },
+    });
   });
 
   bot.action(/^dv_delact_([a-f0-9]{24})$/, async (ctx) => {
-    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Only group admins can do that.", { show_alert: true });
-    const t = await Token.findOne({ _id: ctx.match[1], groupId: String(ctx.chat.id) }).lean();
-    if (!t) return ctx.answerCbQuery("Not found.");
-    await ctx.answerCbQuery();
-    return ctx.editMessageText(`Deactivate DexVote for <b>$${render.esc(t.symbol)}</b>? Votes stop and the banner is unpinned.`, {
-      parse_mode: "HTML",
-      reply_markup: { inline_keyboard: [[{ text: "✅ Yes, deactivate", callback_data: `dv_delcfm_${t._id}` }, { text: "✖ No", callback_data: "dv_delno" }]] },
-    });
+    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Admins only", { show_alert: true });
+    await ctx.answerCbQuery().catch(() => {});
+    const t = await Token.findOne({ _id: ctx.match[1], groupId: String(ctx.chat.id), active: true }).lean();
+    if (!t) return ctx.editMessageText("ℹ️ <i>No active DexVote found to delete.</i>", { parse_mode: "HTML" }).catch(() => {});
+    const c = delConfirm(t);
+    return ctx.editMessageText(c.text, { parse_mode: "HTML", ...c.extra });
   });
-  bot.action("dv_delno", async (ctx) => {
-    await ctx.answerCbQuery("Cancelled.");
-    return ctx.deleteMessage().catch(() => {});
+  bot.action("dv_delcncl", async (ctx) => {
+    await ctx.answerCbQuery("Cancelled — DexVote stays active.").catch(() => {});
+    return ctx.editMessageText("↩️ <i>Cancelled. No changes made.</i>", { parse_mode: "HTML" }).catch(() => {});
   });
   bot.action(/^dv_delcfm_([a-f0-9]{24})$/, async (ctx) => {
-    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Only group admins can do that.", { show_alert: true });
-    const t = await Token.findOne({ _id: ctx.match[1], groupId: String(ctx.chat.id) }).lean();
-    if (!t) return ctx.answerCbQuery("Not found.");
-    await deactivate(t._id);
+    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Admins only", { show_alert: true });
+    await ctx.answerCbQuery().catch(() => {});
+    const t = await Token.findOneAndUpdate(
+      { _id: ctx.match[1], groupId: String(ctx.chat.id), active: true },
+      { $set: { active: false } },
+      { new: true }
+    ).lean();
+    if (!t) return ctx.editMessageText("ℹ️ <i>No active DexVote found to delete.</i>", { parse_mode: "HTML" }).catch(() => {});
     if (t.cardMessageId) await ctx.telegram.unpinChatMessage(t.groupId, { message_id: t.cardMessageId }).catch(() => {});
-    await ctx.answerCbQuery("Deactivated.");
     jobs.triggerBoard();
-    return ctx.editMessageText(`🛑 DexVote deactivated for $${render.esc(t.symbol)} in this group.`, { parse_mode: "HTML" }).catch(() => {});
+    return ctx
+      .editMessageText(
+        `🗑 <b>DexVote removed.</b>\n\n<b>${render.sym(t)}</b> has been deactivated for this group. <b>${render.fmt(t.totalVotes)}</b> vote(s) preserved — paste the same contract to <code>/dvsetup</code> later and the count is restored. Or paste a new contract address to set up a different token.`,
+        { parse_mode: "HTML" }
+      )
+      .catch(() => {});
   });
 
-  // ── paste a CA (after /dvsetup, or an admin pasting one bare) ─────────
+  // ── paste a CA: after "Paste your token address", or a bare CA from an admin ──
   bot.on("message", async (ctx, next) => {
     const text = ctx.message && (ctx.message.text || "");
     if (!isGroup(ctx) || !text || text.startsWith("/")) return next();
-    const address = findAddress(text);
-    if (!address) return next();
     const k = `${ctx.chat.id}:${ctx.from.id}`;
     if ((awaitingCa.get(k) || 0) > Date.now()) {
       awaitingCa.delete(k);
       if (!(await isGroupAdmin(ctx))) return next();
-      return doActivate(ctx, address, null);
+      const address = findAddress(text);
+      if (!address) return html(ctx, "❌ <b>DexVote</b>: that doesn't look like a token address.\n\n<i>Supported: EVM (0x…), Solana, Tron, TON, Sui.</i>");
+      const ack = await html(ctx, "🔎 <b>DexVote</b>: looking up token…", { reply_to_message_id: ctx.message.message_id, disable_notification: true });
+      return doActivate(ctx, address, null, ack.message_id);
     }
-    // A bare CA from an admin: offer, never assume (people paste CAs to share them).
-    if (text.trim() !== address) return next();
+    // A bare CA (one word) from an admin.
+    const raw = text.trim();
+    if (/\s/.test(raw) || !addressFamily(raw)) return next();
     if (!(await isGroupAdmin(ctx))) return next();
-    const already = await Token.exists({ groupId: String(ctx.chat.id), active: true, tokenAddress: address });
-    if (already) return next();
-    const id = crypto.randomBytes(4).toString("hex");
-    pending.set(id, { chatId: ctx.chat.id, userId: ctx.from.id, address, expiresAt: Date.now() + PENDING_TTL_MS });
-    return html(ctx, "Activate DexVote for this token in this group?", {
-      reply_to_message_id: ctx.message.message_id,
-      reply_markup: { inline_keyboard: [[{ text: "✅ Activate DexVote", callback_data: `dv_actcfm_${id}` }, { text: "✖ No", callback_data: `dv_actno_${id}` }]] },
-    });
+    const existing = await Token.findOne({
+      groupId: String(ctx.chat.id),
+      active: true,
+      tokenAddress: { $in: [raw, raw.toLowerCase()] },
+    }).lean();
+    if (existing) {
+      return html(ctx, `ℹ️ <b>DexVote</b>: <code>${render.sym(existing)}</code> is already active in this group.`, {
+        reply_to_message_id: ctx.message.message_id,
+        disable_notification: true,
+      });
+    }
+    return askActivation(ctx, raw);
   });
 
-  bot.action(/^dv_act(cfm|no)_([a-f0-9]{8})$/, async (ctx) => {
+  bot.action(/^dv_act(cfm|cncl)_([a-f0-9]{8})$/, async (ctx) => {
     const p = pending.get(ctx.match[2]);
     if (!p || p.expiresAt < Date.now()) {
-      await ctx.answerCbQuery("This prompt expired.");
-      return ctx.deleteMessage().catch(() => {});
+      await ctx.answerCbQuery().catch(() => {});
+      return ctx.editMessageText("⌛ <i>This activation prompt expired. Paste the contract address again to retry.</i>", { parse_mode: "HTML" }).catch(() => {});
     }
-    if (p.userId !== ctx.from.id) return ctx.answerCbQuery("Only the admin who pasted it can answer.", { show_alert: true });
+    if (ctx.match[1] === "cncl") {
+      pending.delete(ctx.match[2]);
+      await ctx.answerCbQuery("Activation cancelled.").catch(() => {});
+      return ctx.editMessageText("❌ <i>DexVote activation cancelled.</i>", { parse_mode: "HTML" }).catch(() => {});
+    }
+    if (p.userId !== ctx.from.id) return ctx.answerCbQuery("Only the admin who pasted the address can confirm.", { show_alert: true });
     pending.delete(ctx.match[2]);
-    await ctx.answerCbQuery();
-    await ctx.deleteMessage().catch(() => {});
-    if (ctx.match[1] === "no") return undefined;
-    return doActivate(ctx, p.address, p.chain);
+    await ctx.answerCbQuery().catch(() => {});
+    return doActivate(ctx, p.address, p.chain, ctx.callbackQuery.message && ctx.callbackQuery.message.message_id);
   });
 
   // ── ⚡ Dexvote It! ─────────────────────────────────────────────────────
@@ -265,8 +422,13 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       r = await castVote({ tokenId: ctx.match[1], voter, source: "button" });
     } catch (e) {
       if (e instanceof VoteError) {
+        let cdText = `⏱ Slow down! Try again in ${e.secondsLeft}s.`;
+        if (e.code === "COOLDOWN") {
+          const t = await Token.findById(ctx.match[1]).lean().catch(() => null);
+          cdText = render.cooldownToast(await Config.get(), t || {}, e.secondsLeft);
+        }
         const map = {
-          COOLDOWN: [`⏱ Slow down! Try again in ${e.secondsLeft}s.`, false],
+          COOLDOWN: [cdText, false],
           RATE_LIMIT: ["⏱ Too many votes, take a breather.", false],
           BANNED: [`🚫 ${e.message}`, true],
           PAUSED: ["⏸ DexVote is paused for this token.", true],
@@ -283,21 +445,28 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     return undefined;
   });
 
-  // ── leaderboards ──────────────────────────────────────────────────────
-  bot.command(["dexrank", "rank"], async (ctx) => {
+  // ── leaderboards (FourVote's /fourrank, /fourtrending) ───────────────
+  async function showRank(ctx) {
+    if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    return html(ctx, render.leaderboardText({ rows, cfg, endsAt: roundEndsAt(cfg) }), {
-      reply_markup: { inline_keyboard: [[{ text: "📊 Open DexRank", url: render.leaderboardUrl("rank") }]] },
+    return html(ctx, render.leaderboardText({ rows, cfg, limit: 50 }), {
+      reply_markup: { inline_keyboard: [[miniAppBtn(ctx, "📊 Open DexRank Mini App", "rank")]] },
     });
-  });
-  bot.command(["dextrending", "trending"], async (ctx) => {
-    const rows = await trending24h({ limit: 20 });
-    return html(ctx, render.trendingText({ rows }), {
-      reply_markup: { inline_keyboard: [[{ text: "🔥 Open DexTrending", url: render.leaderboardUrl("trending") }]] },
+  }
+  async function showTrending(ctx) {
+    if (ctx.callbackQuery) await ctx.answerCbQuery().catch(() => {});
+    const cfg = await Config.get();
+    const rows = await trending24h({ limit: 50 });
+    return html(ctx, render.trendingText({ rows, cfg }), {
+      reply_markup: { inline_keyboard: [[miniAppBtn(ctx, "🔥 Open DexTrending Mini App", "trending")]] },
     });
-  });
+  }
+  bot.command(["dexrank", "rank"], showRank);
+  bot.command(["dextrending", "trending"], showTrending);
+  bot.action("dv_rank", showRank);
+  bot.action("dv_trending", showTrending);
 
   // ── Buy Votes ─────────────────────────────────────────────────────────
   const buyVotes = registerBuyVotes(bot, { poster, isOperator, isAdminOf, log, wallets, pollMs });
@@ -331,29 +500,6 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     if (arg.includes(":")) return Token.find({ tokenKey: arg }).lean();
     return Token.find({ tokenAddress: arg }).lean().then((r) => (r.length ? r : Token.find({ tokenAddress: arg.toLowerCase() }).lean()));
   }
-
-  bot.command("dvstats", op(async (ctx) => {
-    const cfg = await Config.get();
-    const since = new Date(Date.now() - 86400000);
-    const [tokens, groups, votes24, voters24, voters, paid] = await Promise.all([
-      Token.countDocuments({ active: true }),
-      Token.distinct("groupId", { active: true }).then((g) => g.length),
-      Vote.countDocuments({ createdAt: { $gte: since } }),
-      Vote.distinct("userId", { createdAt: { $gte: since } }).then((v) => v.length),
-      Voter.countDocuments(),
-      Invoice.countDocuments({ status: "credited", free: false }),
-    ]);
-    return html(ctx, [
-      `📈 <b>${render.esc(cfg.brandName)} stats</b>`,
-      `Active tokens: ${tokens} in ${groups} group(s)`,
-      `Votes 24h: ${render.fmt(votes24)} from ${render.fmt(voters24)} voter(s)`,
-      `Voters all-time: ${render.fmt(voters)} · paid packages: ${render.fmt(paid)}`,
-      "",
-      `Round ${cfg.roundNumber} · ${cfg.periodDays}d · cooldown ${cfg.cooldownSeconds}s · trending every ${cfg.trendingThreshold} for ${cfg.trendingDurationHours}h`,
-      `Heartbeat ${cfg.heartbeatMinutes}m · reminder ${cfg.reminderMinutes}m · seed ${cfg.seedLimit} · max ${cfg.maxVotesPerMinute}/min`,
-      `Resets: ${render.fmtDateUtc(roundEndsAt(cfg))}`,
-    ].join("\n"));
-  }));
 
   bot.command("dvban", op(async (ctx, [userId, ...reason]) => {
     if (!/^\d+$/.test(userId || "")) return html(ctx, "Usage: /dvban &lt;telegram user id&gt; [reason]");
@@ -483,7 +629,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     } catch (_) {}
   }
 
-  return { bot, poster, jobs, buyVotes, launch, stop, onExternalVote, standing };
+  return { bot, poster, jobs, buyVotes, panel, launch, stop, onExternalVote, standing };
 }
 
 module.exports = { createBot, COMMANDS };

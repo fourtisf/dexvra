@@ -31,8 +31,24 @@ const configSchema = new mongoose.Schema(
     trendingThreshold: { type: Number, default: 1000, min: 0 },
     trendingDurationHours: { type: Number, default: 24, min: 1, max: 168 },
     // Repost the activation banner after N idle minutes; remind after M.
-    heartbeatMinutes: { type: Number, default: 5, min: 0, max: 1440 },
-    reminderMinutes: { type: Number, default: 60, min: 0, max: 10080 },
+    heartbeatEnabled: { type: Boolean, default: true },
+    heartbeatMinutes: { type: Number, default: 5, min: 1, max: 1440 },
+    reminderEnabled: { type: Boolean, default: true },
+    reminderMinutes: { type: Number, default: 60, min: 1, max: 10080 },
+    // Admin-edited message templates: key → { text, entities } exactly as the
+    // operator sent them (premium emoji and formatting kept).
+    textTemplates: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Emoji slots (vote, rank, total, cooldown, trending, gem, timer):
+    // slot → { char, id } — id = premium custom_emoji_id, optional.
+    emojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // DexRank position labels 1..20: n → { char, id }.
+    rankEmojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // Chain label: chain → { char, id } (replaces the [chain] tag).
+    chainEmojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // The 🔥 DexTrending button target. Empty = trending channel / website.
+    trendingUrl: { type: String, default: "" },
+    // Banner overlay layout (1280×640 canvas).
+    bannerLayout: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
     votePackagePricing: { type: mongoose.Schema.Types.Mixed, default: () => DEFAULT_PRICING },
     // Pinned messages edited in place.
     channelBoardMessageId: { type: Number, default: 0 },

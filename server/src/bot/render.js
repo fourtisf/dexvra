@@ -1,11 +1,15 @@
 "use strict";
 /**
- * Pure text/keyboard builders (HTML parse mode), in FourVote's format with
+ * Text/keyboard builders (HTML parse mode) in FourVote's format, with
  * DexVote's words: "Dexvote It!", DexRank, DexTrending. No I/O.
+ *
+ * Every message checks for an operator-saved template first
+ * (templates.apply); the code below is the built-in default.
  * Every value from outside (token name, symbol, usernames) goes through
  * esc(): a token can be NAMED "<b>".
  */
 const config = require("../config");
+const tpl = require("./templates");
 
 const esc = (s) =>
   String(s == null ? "" : s)
@@ -15,8 +19,36 @@ const esc = (s) =>
     .replace(/"/g, "&quot;");
 
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
-const medal = (rank) => (rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`);
 const sym = (t) => `$${esc(String(t.symbol || "TOKEN").replace(/^\$+/, ""))}`;
+
+// ── emoji slots (FourVote's premiumEmojiIds) ─────────────────────────────
+const DEFAULT_EMOJI = { vote: "⚡", rank: "📊", total: "🚀", cooldown: "⏱", trending: "🔥", gem: "💎", timer: "⏳" };
+const EMOJI_SLOTS = Object.keys(DEFAULT_EMOJI);
+
+function premium(entry, fallbackChar) {
+  const char = (entry && entry.char) || fallbackChar;
+  const id = entry && entry.id;
+  return /^\d+$/.test(String(id || "")) ? `<tg-emoji emoji-id="${id}">${esc(char)}</tg-emoji>` : esc(char);
+}
+
+/** Emoji for a slot: premium when an id is set, else the char. */
+function emoji(cfg, slot) {
+  return premium(cfg && cfg.emojis && cfg.emojis[slot], DEFAULT_EMOJI[slot] || "•");
+}
+
+/** Position label: 🥇 🥈 🥉 then #4…, overridable for 1..20. */
+function medal(rank, cfg) {
+  const def = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : rank === 10 ? "🔟" : `#${rank}`;
+  const entry = cfg && cfg.rankEmojis && cfg.rankEmojis[String(rank)];
+  return entry ? premium(entry, def) : esc(def);
+}
+
+/** Chain tag: <code>[bsc]</code>, or the operator's emoji for that chain. */
+function chainLabel(cfg, chain) {
+  if (!chain) return "";
+  const entry = cfg && cfg.chainEmojis && cfg.chainEmojis[String(chain).toLowerCase()];
+  return entry ? premium(entry, "⛓") : `<code>[${esc(chain)}]</code>`;
+}
 
 function safeUrl(u) {
   try {
@@ -49,72 +81,99 @@ function duration(sec) {
   return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
-/** DexRank button: the Mini App when registered, else the website. */
+/** DexRank / Mini App link: t.me/<bot>/<short> when registered, else the website. */
 function leaderboardUrl(view = "rank") {
   const short = process.env.MINIAPP_SHORT_NAME;
-  if (short) return `https://t.me/${config.botUsername}/${short}?startapp=${encodeURIComponent(view)}`;
-  return `${config.publicUrl}/?view=${encodeURIComponent(view)}`;
+  if (short) return `https://t.me/${config.botUsername}/${short}${view ? `?startapp=${encodeURIComponent(view)}` : ""}`;
+  return `${config.publicUrl}/${view ? `?view=${encodeURIComponent(view)}` : ""}`;
 }
 
-/** DexTrending button: the trending channel when set (FourVote: @FourtisTrending). */
-function trendingUrl() {
+/** 🔥 DexTrending target: operator link → trending channel → website. */
+function trendingUrl(cfg) {
+  const custom = safeUrl(cfg && cfg.trendingUrl);
+  if (custom) return custom;
   const ch = String(config.trendingChannel || "");
   if (/^@[A-Za-z0-9_]{4,}$/.test(ch)) return `https://t.me/${ch.slice(1)}`;
   return leaderboardUrl("trending");
 }
 
-function top3Block(rows) {
+function rankRowHtml(cfg, r, i, field = "totalVotes") {
+  const chain = chainLabel(cfg, r.chain);
+  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${fmt(r[field])} ${emoji(cfg, "vote")}`;
+}
+
+function top3Block(cfg, rows) {
   if (!rows || !rows.length) return "";
-  const lines = rows
-    .slice(0, 3)
-    .map((r, i) => `${medal(i + 1)} ${symbolLink(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r.totalVotes)} ⚡`);
-  return `<blockquote>📊 <b>Top 3 on DexRank</b>\n${lines.join("\n")}</blockquote>`;
+  const lines = rows.slice(0, 3).map((r, i) => rankRowHtml(cfg, r, i));
+  return `<blockquote>${emoji(cfg, "rank")} <b>Top 3 on DexRank</b>\n${lines.join("\n")}</blockquote>`;
 }
 
-function statsLines(standing) {
-  return [
-    `🚀 <u><b>Total Dexvotes:</b></u> ${fmt(standing.totalVotes)} 💎`,
-    `📊 <u><b>DexRank:</b></u> ${standing.rank ? `#${standing.rank}` : "#—"}`,
-    standing.toTop > 0 ? `<i>(${fmt(standing.toTop)} more votes to break into DexRank!)</i>` : "",
-  ].filter(Boolean);
+function tokenRepl({ token, standing, cfg, top }) {
+  return {
+    symbol: esc(String(token.symbol || "TOKEN").replace(/^\$+/, "")),
+    symbolLink: symbolLink(token),
+    chain: esc(token.chain || ""),
+    totalVotes: fmt(standing.totalVotes),
+    rank: standing.rank ? `#${standing.rank}` : "#—",
+    breakIn: standing.toTop > 0 ? fmt(standing.toTop) : "",
+    cooldownSec: String((cfg && cfg.cooldownSeconds) || 60),
+    top3: top3Block(cfg, top),
+    brandHandle: cfg && cfg.brandHandle ? esc(cfg.brandHandle) : "",
+  };
 }
 
-function captionFor(head, { standing, cfg, top, footer }) {
+function captionFor(key, head, ctx, footer) {
+  const repl = tokenRepl(ctx);
+  const saved = tpl.apply(ctx.cfg, key, repl);
+  if (saved) return saved;
+  const { cfg } = ctx;
   const parts = [
-    head,
+    head(repl),
     "",
-    ...statsLines(standing),
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotes} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rank}`,
+    repl.breakIn ? `<i>(${repl.breakIn} more votes to break into DexRank!)</i>` : "",
     "",
-    `⏱ <i>Each user gets to dexvote every ${cfg.cooldownSeconds || 60} seconds</i>`,
+    `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
+    "",
+    repl.top3,
   ];
-  const block = top3Block(top);
-  if (block) parts.push("", block);
-  if (footer && cfg.brandHandle) parts.push("", `<i>${esc(cfg.brandHandle)}</i>`);
-  return parts.join("\n");
+  if (footer && repl.brandHandle) parts.push("", `<i>${repl.brandHandle}</i>`);
+  return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** Pinned activation banner (its caption is re-edited after each vote). */
-const activationCaption = ({ token, standing, cfg, top }) =>
-  captionFor(`⚡ <b>DexVote is now ACTIVATED for ${symbolLink(token)}</b>`, { standing, cfg, top, footer: true });
+const activationCaption = (ctx) =>
+  captionFor("activation", (r) => `${emoji(ctx.cfg, "vote")} <b>DexVote is now ACTIVATED for ${r.symbolLink}</b>`, ctx, true);
 
 /** Posted as a NEW message after every vote. */
-const voteCaption = ({ token, standing, cfg, top }) =>
-  captionFor(`🔥 <b>${symbolLink(token)} has received a new Dexvote!</b>`, { standing, cfg, top });
+const voteCaption = (ctx) =>
+  captionFor("vote", (r) => `${emoji(ctx.cfg, "trending")} <b>${r.symbolLink} has received a new Dexvote!</b>`, ctx, false);
 
 /** Idle reminder. */
-const reminderCaption = ({ token, standing, cfg, top }) =>
-  captionFor(`⚡ <b>${symbolLink(token)} is waiting for your dexvote!</b>`, { standing, cfg, top, footer: true });
+const reminderCaption = (ctx) =>
+  captionFor("reminder", (r) => `${emoji(ctx.cfg, "vote")} <b>${r.symbolLink} is waiting for your dexvote!</b>`, ctx, true);
 
 /** DM to the voter. */
 function voteSuccessCaption({ token, standing, cfg }) {
+  const r = tokenRepl({ token, standing, cfg, top: [] });
+  const saved = tpl.apply(cfg, "voteSuccess", r);
+  if (saved) return saved;
   return [
-    `💎 <b>You Have Successfully Dexvoted ${symbolLink(token)}</b>`,
+    `${emoji(cfg, "gem")} <b>You Have Successfully Dexvoted ${r.symbolLink}</b>`,
     "",
-    `🚀 <u><b>Total Dexvotes:</b></u> ${fmt(standing.totalVotes)} 💎`,
-    `📊 <u><b>DexRank:</b></u> ${standing.rank ? `#${standing.rank}` : "#—"}`,
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${r.totalVotes} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${r.rank}`,
     "",
-    `⏱ <i>Each user gets to dexvote every ${cfg.cooldownSeconds || 60} seconds</i>`,
+    `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${r.cooldownSec} seconds</i>`,
   ].join("\n");
+}
+
+/** Cooldown pop-up (plain text: callback answers carry no formatting). */
+function cooldownToast(cfg, token, secondsLeft) {
+  const symbol = String(token.symbol || "TOKEN").replace(/^\$+/, "");
+  const saved = tpl.applyPlain(cfg, "cooldown", { symbol, secondsLeft: String(secondsLeft) });
+  return (saved || `⏱ Slow down! Try again in ${secondsLeft}s.`).slice(0, 200);
 }
 
 /**
@@ -122,58 +181,104 @@ function voteSuccessCaption({ token, standing, cfg }) {
  *   [⚡ Buy Votes]
  *   [📊 DexRank] [🔥 DexTrending]
  */
-function voteKeyboard(token) {
+function voteKeyboard(token, cfg) {
   return {
     inline_keyboard: [
       [{ text: "⚡ Dexvote It!", callback_data: `dv_vote_${token._id}` }],
       [{ text: "⚡ Buy Votes", callback_data: `dv_buy_${token._id}` }],
       [
         { text: "📊 DexRank", url: leaderboardUrl("rank") },
-        { text: "🔥 DexTrending", url: trendingUrl() },
+        { text: "🔥 DexTrending", url: trendingUrl(cfg) },
       ],
     ],
   };
 }
 
-function voteSuccessKeyboard(token, returnGroupUrl) {
+function voteSuccessKeyboard(token, returnGroupUrl, cfg) {
   const rows = [];
   if (returnGroupUrl) rows.push([{ text: "↗ Return to Group", url: returnGroupUrl }]);
   rows.push([{ text: "⚡ Dexvote Again", callback_data: `dv_vote_${token._id}` }]);
   rows.push([
     { text: "📊 DexRank", url: leaderboardUrl("rank") },
-    { text: "🔥 DexTrending", url: trendingUrl() },
+    { text: "🔥 DexTrending", url: trendingUrl(cfg) },
   ]);
   return { inline_keyboard: rows };
 }
 
-function rankRow(r, i, field = "totalVotes") {
-  return `${medal(i + 1)} ${symbolLink(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r[field])} ⚡`;
+function listCaption(cfg, key, title, rows, field, emptyText) {
+  const body = rows.length ? rows.map((r, i) => rankRowHtml(cfg, r, i, field)).join("\n") : `<i>${emptyText}</i>`;
+  return tpl.apply(cfg, key, { title, rows: body }) || `${title}\n\n${body}`;
 }
 
-/** DexRank — Top N, with the round countdown. */
-function leaderboardText({ rows, cfg, endsAt, title, limit = 50 }) {
-  const head = title || `📊 <b>DexRank — Top ${limit}</b>`;
-  const body = rows.length
-    ? rows.map((r, i) => rankRow(r, i)).join("\n")
-    : "<i>No tokens have been Dexvoted yet. Activate one to start the race!</i>";
-  const tail = endsAt ? `\n\n⏳ Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : "";
-  return `${head}\n\n${body}${tail}`;
+/** /dexrank and the pinned channel board — Top N, optional countdown. */
+function leaderboardText({ rows, cfg, endsAt, limit = 50 }) {
+  const title = `${emoji(cfg, "rank")} <b>DexRank — Top ${limit}</b>`;
+  const text = listCaption(cfg, "leaderboard", title, rows, "totalVotes", "No tokens have been Dexvoted yet. Activate one to start the race!");
+  return endsAt ? `${text}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : text;
 }
 
-function trendingText({ rows }) {
-  const head = "🔥 <b>DexTrending — last 24h</b>";
-  if (!rows.length) return `${head}\n\n<i>No votes in the last 24 hours.</i>`;
-  return `${head}\n\n${rows.map((r, i) => rankRow(r, i, "votes24h")).join("\n")}`;
+function trendingText({ rows, cfg }) {
+  const title = `${emoji(cfg, "trending")} <b>DexTrending — Last 24h</b>`;
+  return listCaption(cfg, "trending", title, rows, "votes24h", "No votes in the last 24 hours.");
 }
 
 /** /dexvote launcher. */
-function launcherText({ cfg, top, token, endsAt }) {
-  const parts = [`🗳 <b>${esc(cfg.brandName || "DexVote")}</b> — vote for your favourite tokens.`];
-  const block = top3Block(top);
-  parts.push("", block || "<i>No tokens have been Dexvoted yet.</i>");
-  if (token) parts.push("", `This group votes for ${symbolLink(token)}.`);
-  if (endsAt) parts.push("", `⏳ Round ${cfg.roundNumber} resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}`);
-  return parts.join("\n");
+function launcherText({ cfg, top }) {
+  const title = `${emoji(cfg, "rank")} <b>DexVote</b>`;
+  let body = "Vote for your favourite tokens and watch them climb the DexRank leaderboard.";
+  let top3 = "";
+  if (top && top.length) {
+    top3 =
+      "<b>Top 3 right now</b>\n" +
+      top
+        .slice(0, 3)
+        .map((r, i) => {
+          const chain = chainLabel(cfg, r.chain);
+          return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${fmt(r.totalVotes)}`;
+        })
+        .join("\n");
+    body += `\n\n${top3}`;
+  }
+  return tpl.apply(cfg, "dexvote", { title, body, top3 }) || `${title}\n\n${body}`;
+}
+
+function wizardText(cfg) {
+  const miniAppUrl = leaderboardUrl("rank");
+  return (
+    tpl.apply(cfg, "wizard", { miniAppUrl: esc(miniAppUrl) }) ||
+    "🗳 <b>Welcome to DexVote Setup</b>\n\n" +
+      "You're about to activate DexVote for your token.\n\n" +
+      `${emoji(cfg, "vote")} <b>DexVote</b> — Bring your token to the top of <a href="${esc(miniAppUrl)}">DexRank</a>`
+  );
+}
+
+const DEFAULT_PASTE_CA =
+  "👇 <b>Paste your token address below</b>\n\n" +
+  "<i>Supported: EVM (0x…), Solana, Tron, TON, Sui.\n" +
+  "Other bots in this chat may also see the address — that's OK, just wait for the DexVote banner.</i>";
+const pasteCaText = (cfg) => tpl.apply(cfg, "pasteCA", {}) || DEFAULT_PASTE_CA;
+
+function activateConfirmText(cfg, address, askedBy) {
+  const repl = { address: `<code>${esc(address)}</code>`, askedBy };
+  return (
+    tpl.apply(cfg, "autoActivateConfirm", repl) ||
+    `❓ <b>DexVote activation</b>\n\nActivate DexVote for this token?\n${repl.address}\n\n<i>Requested by ${askedBy}. Tap below to confirm or cancel.</i>`
+  );
+}
+
+function setupActiveListText(cfg, actives) {
+  const tokens = actives
+    .map(
+      (t) =>
+        `• <b>${sym(t)}</b> on <code>${esc(t.chain)}</code> — <b>${fmt(t.totalVotes)}</b> votes\n  CA: <code>${esc(t.tokenAddress)}</code>`
+    )
+    .join("\n\n");
+  const plural = actives.length === 1 ? "" : "s";
+  return (
+    tpl.apply(cfg, "setupActiveList", { count: String(actives.length), plural, tokens }) ||
+    `ℹ️ <b>DexVote is active in this group for ${actives.length} token${plural}:</b>\n\n${tokens}\n\n` +
+      "<i>Delete the ones you don't want before setting up a new token, or paste a fresh CA to add another in parallel.</i>"
+  );
 }
 
 function buyerHandle(b) {
@@ -184,44 +289,119 @@ function buyerHandle(b) {
 }
 
 function trendingChannelCaption({ token, cfg, by }) {
+  const hours = String(cfg.trendingDurationHours || 24);
+  const repl = {
+    symbolLink: symbolLink(token),
+    symbol: esc(token.symbol),
+    chain: esc(token.chain),
+    totalVotes: fmt(token.totalVotes),
+    durationHours: hours,
+    buyerHandle: buyerHandle(by),
+    ca: `<code>${esc(token.tokenAddress)}</code>`,
+    groupLink: token.groupUsername ? `@${esc(token.groupUsername)}` : "",
+  };
+  const saved = tpl.apply(cfg, "trendingChannel", repl);
+  if (saved) return saved;
   const parts = [
-    `🔥 <b>${symbolLink(token)} is now TRENDING for ${cfg.trendingDurationHours || 24}h!</b>`,
+    `${emoji(cfg, "trending")} <b>${repl.symbolLink} is now TRENDING for ${hours}h!</b>`,
     "",
-    `Pushed past <b>${fmt(token.totalVotes)}</b> votes by ${buyerHandle(by)} on DexVote.`,
-    `Chain: <code>${esc(token.chain)}</code>`,
+    `Pushed past <b>${repl.totalVotes}</b> votes by ${repl.buyerHandle} on DexVote.`,
+    `Chain: ${chainLabel(cfg, token.chain)}`,
     "",
-    `📜 <b>CA:</b> <code>${esc(token.tokenAddress)}</code>`,
+    `📜 <b>CA:</b> ${repl.ca}`,
   ];
-  if (token.groupUsername) parts.push("", `👉 Vote in @${esc(token.groupUsername)}`);
+  if (repl.groupLink) parts.push("", `👉 Vote in ${repl.groupLink}`);
   return parts.join("\n");
 }
 
 function trendingGroupCaption({ token, cfg, by }) {
-  const where = config.trendingChannel ? `on ${esc(config.trendingChannel)} ` : "";
-  return [
-    `🔥 <b>${symbolLink(token)} is TRENDING!</b>`,
-    "",
-    `Boosted past <b>${fmt(token.totalVotes)}</b> votes by ${buyerHandle(by)} on DexVote — you're now featured ${where}for the next <b>${cfg.trendingDurationHours || 24}h</b>.`,
-  ].join("\n");
+  const hours = String(cfg.trendingDurationHours || 24);
+  const channelHandle = config.trendingChannel ? esc(config.trendingChannel) : "DexTrending";
+  const repl = {
+    symbolLink: symbolLink(token),
+    symbol: esc(token.symbol),
+    totalVotes: fmt(token.totalVotes),
+    durationHours: hours,
+    buyerHandle: buyerHandle(by),
+    channelHandle,
+  };
+  return (
+    tpl.apply(cfg, "trendingGroup", repl) ||
+    [
+      `${emoji(cfg, "trending")} <b>${repl.symbolLink} is TRENDING!</b>`,
+      "",
+      `Boosted past <b>${repl.totalVotes}</b> votes by ${repl.buyerHandle} on DexVote — you're now featured on ${channelHandle} for the next <b>${hours}h</b>.`,
+    ].join("\n")
+  );
 }
 
-function votesLandedText({ token, packageSize }) {
-  return [
-    `✨ <b>+${fmt(packageSize)} votes</b> just landed for <b>${sym(token)}</b>!`,
-    "",
-    `<b>Total Dexvotes:</b> ${fmt(token.totalVotes)}`,
-    "<i>An admin boosted the count — keep voting to ride the wave 🏄</i>",
-  ].join("\n");
+function buyInvoiceHeader({ token, cfg, label }) {
+  const repl = {
+    symbolLink: symbolLink(token),
+    symbol: esc(token.symbol),
+    chain: esc(token.chain),
+    nativeLabel: esc(label),
+    threshold: fmt(cfg.trendingThreshold),
+    durationHours: String(cfg.trendingDurationHours || 24),
+  };
+  return (
+    tpl.apply(cfg, "buyVotesInvoice", repl) ||
+    [
+      `${emoji(cfg, "vote")} <b>Buy Votes for ${sym(token)}</b>`,
+      "",
+      `Chain: <code>${repl.chain}</code>`,
+      `Pay with: <b>${repl.nativeLabel}</b>`,
+      "",
+      `<i>Pick a package — votes are credited immediately after on-chain confirmation. Crossing ${repl.threshold} votes auto-promotes the token to DexTrending for ${repl.durationHours}h.</i>`,
+    ].join("\n")
+  );
+}
+
+function publicCalloutText({ cfg, buyer, token }) {
+  const repl = { buyerHandle: buyer, botHandle: `@${esc(config.botUsername)}`, symbol: esc(token.symbol) };
+  return (
+    tpl.apply(cfg, "publicCallout", repl) ||
+    `${emoji(cfg, "vote")} ${buyer}, please open your private chat with ${repl.botHandle} to choose your vote package.`
+  );
+}
+
+function ownerBypassText({ cfg, token, packageSize }) {
+  const repl = { symbol: esc(token.symbol), packageSize: fmt(packageSize), totalVotes: fmt(token.totalVotes) };
+  return (
+    tpl.apply(cfg, "ownerBypass", repl) ||
+    `🛡 <b>Owner bypass</b>: +${repl.packageSize} votes credited to <b>$${repl.symbol}</b> for free.\n\n${emoji(cfg, "total")} Total Dexvotes: ${repl.totalVotes}`
+  );
+}
+
+function votesLandedText({ token, packageSize, cfg = {}, by }) {
+  const repl = {
+    symbolLink: symbolLink(token),
+    symbol: esc(token.symbol),
+    packageSize: fmt(packageSize),
+    totalVotes: fmt(token.totalVotes),
+    buyerHandle: by && by.username ? `@${esc(by.username)}` : `<i>${esc((by && by.firstName) || "an admin")}</i>`,
+  };
+  return (
+    tpl.apply(cfg, "votesLanded", repl) ||
+    [
+      `✨ <b>+${repl.packageSize} votes</b> just landed for <b>${sym(token)}</b>!`,
+      "",
+      `<b>Total Dexvotes:</b> ${repl.totalVotes}`,
+      "<i>An admin boosted the count — keep voting to ride the wave 🏄</i>",
+    ].join("\n")
+  );
 }
 
 function roundResultText({ round, cfg }) {
   const brand = esc(cfg.brandName || "DexVote");
   if (!round.top.length) return `🏁 <b>${brand} Round ${round.number} has ended.</b>\n\nNo votes this round. Round ${round.number + 1} has started!`;
-  const lines = round.top.map((t, i) => `${medal(i + 1)} $${esc(t.symbol)} <code>[${esc(t.chain)}]</code> — ${fmt(t.votes)} ⚡`);
+  const lines = round.top.map(
+    (t, i) => `${medal(i + 1, cfg)} $${esc(t.symbol)} ${chainLabel(cfg, t.chain)} — ${fmt(t.votes)} ${emoji(cfg, "vote")}`
+  );
   return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Every count is back to zero. Round ${round.number + 1} is live — start dexvoting!`;
 }
 
-/** Reports channel: one line per vote. */
+/** Reports channel: one block per vote. */
 function reportVoteText({ token, voter, source, standing }) {
   const who = voter.username ? `@${esc(voter.username)}` : esc(voter.first_name || voter.firstName || "user");
   return [
@@ -232,6 +412,17 @@ function reportVoteText({ token, voter, source, standing }) {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+/** Reports channel: a new activation. */
+function reportActivationText({ token, activator }) {
+  const who = activator.username ? `@${esc(activator.username)}` : esc(activator.first_name || "admin");
+  return [
+    `🟢 <b>DexVote activated</b> — ${sym(token)} <code>[${esc(token.chain)}]</code>`,
+    `👥 ${esc(token.groupTitle || token.groupId)}${token.groupUsername ? ` (@${esc(token.groupUsername)})` : ""}`,
+    `👤 ${who} <code>${esc(activator.id)}</code>`,
+    `📜 <code>${esc(token.tokenAddress)}</code>`,
+  ].join("\n");
 }
 
 function reportsSummaryText({ windows, sources, generatedAt }) {
@@ -255,6 +446,10 @@ module.exports = {
   fmt,
   medal,
   sym,
+  emoji,
+  chainLabel,
+  DEFAULT_EMOJI,
+  EMOJI_SLOTS,
   safeUrl,
   symbolLink,
   duration,
@@ -262,20 +457,30 @@ module.exports = {
   leaderboardUrl,
   trendingUrl,
   top3Block,
+  tokenRepl,
   activationCaption,
   voteCaption,
   reminderCaption,
   voteSuccessCaption,
+  cooldownToast,
   voteKeyboard,
   voteSuccessKeyboard,
   leaderboardText,
   trendingText,
   launcherText,
+  wizardText,
+  pasteCaText,
+  activateConfirmText,
+  setupActiveListText,
   trendingChannelCaption,
   trendingGroupCaption,
+  buyInvoiceHeader,
+  publicCalloutText,
+  ownerBypassText,
   votesLandedText,
   roundResultText,
   reportVoteText,
+  reportActivationText,
   reportsSummaryText,
   buyerHandle,
 };

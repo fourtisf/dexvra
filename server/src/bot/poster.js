@@ -105,7 +105,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
   async function sendBanner(chatId, token, kind, caption, replyMarkup, cfg) {
     const extra = { caption, parse_mode: "HTML" };
     if (replyMarkup) extra.reply_markup = replyMarkup;
-    const file = await buildBanner(token, kind, { brand: cfg.brandName, log });
+    const file = await buildBanner(token, kind, { brand: cfg.brandName, layout: cfg.bannerLayout, log });
     if (file) {
       try {
         return await telegram.sendPhoto(chatId, { source: fs.readFileSync(file) }, extra);
@@ -125,11 +125,14 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
   async function postActivation(token, { pin = true } = {}) {
     const { cfg, standing: st, top } = await context(token);
     const caption = render.activationCaption({ token, standing: st, cfg, top });
-    const msg = await sendBanner(token.groupId, token, "activation", caption, render.voteKeyboard(token), cfg);
+    const msg = await sendBanner(token.groupId, token, "activation", caption, render.voteKeyboard(token, cfg), cfg);
     if (pin) {
       try {
         await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true });
+        msg.pinned = true;
       } catch (e) {
+        msg.pinned = false;
+        msg.pinError = errText(e);
         log.warn(`[poster] could not pin in ${token.groupId}: ${errText(e)}`);
       }
       if (token.cardMessageId && token.cardMessageId !== msg.message_id) {
@@ -150,7 +153,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     const startedAt = new Date();
     const { cfg, standing: st, top } = await context(token);
     const text = render.activationCaption({ token, standing: st, cfg, top });
-    const markup = render.voteKeyboard(token);
+    const markup = render.voteKeyboard(token, cfg);
     try {
       await telegram.editMessageCaption(token.groupId, token.cardMessageId, undefined, text, {
         parse_mode: "HTML",
@@ -199,7 +202,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
       if (!token || !token.active || !isTelegramGroup(token.groupId)) return null;
       const { cfg, standing: st, top } = await context(token);
       const caption = render.voteCaption({ token, standing: st, cfg, top });
-      const msg = await sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token), cfg);
+      const msg = await sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
       if (config.announceChannel) mirrorToChannel(token, caption, cfg);
       return msg;
     });
@@ -225,6 +228,17 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     listeners.summary();
   }
 
+  function reportActivation(token, activator) {
+    if (!config.reportsChannel) return;
+    channelQ.enqueue(config.reportsChannel, null, () =>
+      telegram.sendMessage(config.reportsChannel, render.reportActivationText({ token, activator }), {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+      })
+    );
+    listeners.summary();
+  }
+
   async function dmVoter(token, voter, st, cfg) {
     let returnUrl = null;
     if (token.groupUsername) returnUrl = `https://t.me/${token.groupUsername}`;
@@ -232,7 +246,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
       .sendMessage(voter.id, render.voteSuccessCaption({ token, standing: st, cfg }), {
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
-        reply_markup: render.voteSuccessKeyboard(token, returnUrl),
+        reply_markup: render.voteSuccessKeyboard(token, returnUrl, cfg),
       })
       .catch(() => {}); // the voter never started the bot: nothing to do
   }
@@ -249,7 +263,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     }
     if (!isTelegramGroup(token.groupId)) return;
     groupQ.enqueue(token.groupId, null, async () => {
-      const msg = await sendBanner(token.groupId, token, "trending", render.trendingGroupCaption({ token, cfg, by }), render.voteKeyboard(token), cfg);
+      const msg = await sendBanner(token.groupId, token, "trending", render.trendingGroupCaption({ token, cfg, by }), render.voteKeyboard(token, cfg), cfg);
       await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true }).catch(() => {});
       return msg;
     });
@@ -289,6 +303,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     announceTrending,
     afterVote,
     dmVoter,
+    reportActivation,
     groupQ,
     channelQ,
     listeners,

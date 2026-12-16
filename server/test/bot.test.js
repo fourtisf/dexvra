@@ -79,8 +79,14 @@ async function flush() {
     if (tg.poster.groupQ.idle() && tg.poster.channelQ.idle()) return;
   }
 }
+/** /dvsetup <CA> asks first (FourVote's "❓ activation" prompt); tap ✅ DexVote. */
+async function confirmButton() {
+  const ask = sent("sendMessage").filter((c) => /DexVote activation/.test(c.payload.text)).pop();
+  return ask.payload.reply_markup.inline_keyboard[0][0];
+}
 async function activated() {
   await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup ${CA}`));
+  await tg.bot.handleUpdate(cb(ADMIN, (await confirmButton()).callback_data));
   await flush();
   return Token.findOne().lean();
 }
@@ -111,12 +117,21 @@ beforeEach(async () => {
 
 test("a non-admin cannot activate DexVote", async () => {
   await tg.bot.handleUpdate(msg(MEMBER, `/dvsetup ${CA}`));
-  expect(sent("sendMessage")[0].payload.text).toMatch(/Only group admins/);
+  expect(sent("sendMessage")[0].payload.text).toMatch(/Only group admins can activate DexVote here/);
   expect(await Token.countDocuments()).toBe(0);
 });
 
-test("/dvsetup <CA> posts the activation banner with FourVote's buttons and pins it", async () => {
-  const t = await activated();
+test("/dvsetup <CA> asks, then posts the activation banner with FourVote's buttons and pins it", async () => {
+  await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup ${CA}`));
+  const btn = await confirmButton();
+  expect(btn.text).toBe("✅ DexVote");
+  expect(await Token.countDocuments()).toBe(0); // nothing until confirmed
+  // Only the admin who asked may confirm.
+  await tg.bot.handleUpdate(cb(MEMBER, btn.callback_data));
+  expect(toasts().pop()).toBe("Only the admin who pasted the address can confirm.");
+  await tg.bot.handleUpdate(cb(ADMIN, btn.callback_data));
+  await flush();
+  const t = await Token.findOne().lean();
   expect(t).toMatchObject({ symbol: "ONE", groupId: String(GROUP.id), groupUsername: "onearmy", activatedBy: "11" });
   const banner = sent("sendPhoto").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
   expect(banner.payload.photo.source).toBeInstanceOf(Buffer);
@@ -125,30 +140,63 @@ test("/dvsetup <CA> posts the activation banner with FourVote's buttons and pins
   expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${t._id}` });
   expect(sent("pinChatMessage")[0].payload).toMatchObject({ chat_id: String(GROUP.id), disable_notification: true });
   expect(t.cardMessageId).toBeGreaterThan(0);
+  // The prompt became the ack, edited step by step.
+  const steps = sent("editMessageText").map((c) => c.payload.text);
+  expect(steps[0]).toMatch(/looking up/);
+  expect(steps[1]).toMatch(/found <b>\$ONE<\/b> on <code>bsc<\/code>\. Building banner/);
+  expect(steps.pop()).toMatch(/✅ <b>DexVote<\/b> activated for <b>\$ONE<\/b>! Members can tap <b>Dexvote It!<\/b> every 60s\.$/);
 });
 
-test("/dvsetup then pasting the CA activates; a random member's paste does not", async () => {
+test("a pin that fails says so in the ack", async () => {
+  api = (m, p) => {
+    if (m === "pinChatMessage") throw Object.assign(new Error("400"), { description: "Bad Request: not enough rights to pin a message" });
+    return fakeApi(m, p);
+  };
+  await activated();
+  expect(sent("editMessageText").pop().payload.text).toMatch(/couldn't pin the DexVote banner[\s\S]*not enough rights/);
+});
+
+test("/dvsetup alone shows the wizard; Setup New → paste prompt → the admin's CA activates, a member's does not", async () => {
   await tg.bot.handleUpdate(msg(ADMIN, "/dvsetup"));
+  const wiz = sent("sendMessage").pop();
+  expect(wiz.payload.text).toMatch(/Welcome to DexVote Setup/);
+  expect(wiz.payload.reply_markup.inline_keyboard.map((r) => r[0].text)).toEqual(["🗳 Setup New DexVote", "📊 View DexRank", "❌ Cancel"]);
+  await tg.bot.handleUpdate(cb(ADMIN, "dv_setup_new"));
+  expect(sent("sendMessage").pop().payload.text).toMatch(/Paste your token address below/);
   await tg.bot.handleUpdate(msg(MEMBER, CA));
   expect(await Token.countDocuments()).toBe(0);
   await tg.bot.handleUpdate(msg(ADMIN, CA));
+  await flush();
   expect(await Token.countDocuments()).toBe(1);
 });
 
-test("an admin pasting a bare CA is asked first", async () => {
+test("Setup New in a group that already runs DexVote lists it with Delete buttons", async () => {
+  const t = await activated();
+  await tg.bot.handleUpdate(cb(ADMIN, "dv_setup_new"));
+  const m = sent("sendMessage").pop();
+  expect(m.payload.text).toMatch(/DexVote is active in this group for 1 token:/);
+  expect(m.payload.reply_markup.inline_keyboard.map((r) => r[0].callback_data)).toEqual([`dv_delact_${t._id}`, "dv_paste_anyway", "dv_cancel"]);
+});
+
+test("an admin pasting a bare CA is asked first; an active one is reported", async () => {
+  await tg.bot.handleUpdate(msg(MEMBER, CA));
+  expect(sent("sendMessage")).toHaveLength(0);
   await tg.bot.handleUpdate(msg(ADMIN, CA));
-  const ask = sent("sendMessage").find((c) => /Activate DexVote for this token/.test(c.payload.text));
-  const yes = ask.payload.reply_markup.inline_keyboard[0][0].callback_data;
-  expect(yes).toMatch(/^dv_actcfm_[a-f0-9]{8}$/);
-  await tg.bot.handleUpdate(cb(MEMBER, yes));
-  expect(await Token.countDocuments()).toBe(0);
-  await tg.bot.handleUpdate(cb(ADMIN, yes));
+  const ask = sent("sendMessage").pop();
+  expect(ask.payload.text).toMatch(/❓ <b>DexVote activation<\/b>/);
+  const [[yes], [no]] = ask.payload.reply_markup.inline_keyboard;
+  expect(no.callback_data).toMatch(/^dv_actcncl_/);
+  await tg.bot.handleUpdate(cb(ADMIN, yes.callback_data));
+  await flush();
   expect(await Token.countDocuments()).toBe(1);
+  await tg.bot.handleUpdate(msg(ADMIN, CA));
+  expect(sent("sendMessage").pop().payload.text).toMatch(/\$ONE<\/code> is already active in this group/);
 });
 
 test("unknown token: clear error, nothing stored", async () => {
   await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup 0x${"9".repeat(40)}`));
-  expect(sent("editMessageText").map((c) => c.payload.text).join()).toMatch(/No DexScreener pair/);
+  await tg.bot.handleUpdate(cb(ADMIN, (await confirmButton()).callback_data));
+  expect(sent("editMessageText").map((c) => c.payload.text).join()).toMatch(/❌ <b>DexVote<\/b>: No DexScreener pair/);
   expect(await Token.countDocuments()).toBe(0);
 });
 
@@ -181,6 +229,7 @@ test("⚡ Dexvote It!: toast, a NEW vote banner in the group, a DM to the voter,
 
 test("cooldown / paused / gone toasts follow FourVote", async () => {
   const t = await activated();
+  calls = [];
   await Token.updateOne({ _id: t._id }, { $set: { paused: true } });
   await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
   await Token.updateOne({ _id: t._id }, { $set: { paused: false, active: false } });
@@ -259,16 +308,21 @@ test("a group that removed the bot is muted, not retried every minute", async ()
   expect(tg.jobs.muted.has(String(GROUP.id))).toBe(true);
 });
 
-test("/delact asks first, then deactivates and unpins; members cannot", async () => {
+test("/delact: one token → confirm right away; votes are preserved and restored on re-activation", async () => {
   const t = await activated();
+  await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 42 } });
   await tg.bot.handleUpdate(cb(MEMBER, `dv_delcfm_${t._id}`));
   expect((await Token.findById(t._id)).active).toBe(true);
   await tg.bot.handleUpdate(msg(ADMIN, "/delact"));
-  await tg.bot.handleUpdate(cb(ADMIN, `dv_delact_${t._id}`));
-  expect(sent("editMessageText").pop().payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_delcfm_${t._id}`);
+  const ask = sent("sendMessage").pop();
+  expect(ask.payload.text).toMatch(/Confirm: deactivate DexVote for \$ONE\?[\s\S]*<b>42<\/b> accumulated vote/);
+  expect(ask.payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_delcfm_${t._id}`);
   await tg.bot.handleUpdate(cb(ADMIN, `dv_delcfm_${t._id}`));
   expect((await Token.findById(t._id)).active).toBe(false);
   expect(sent("unpinChatMessage").length).toBeGreaterThan(0);
+  expect(sent("editMessageText").pop().payload.text).toMatch(/DexVote removed/);
+  await activated();
+  expect(await Token.findById(t._id).lean()).toMatchObject({ active: true, totalVotes: 42 });
 });
 
 test("Buy Votes: admins only, picker in DM, invoice, payment → +N votes landed in the group", async () => {

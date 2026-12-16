@@ -14,7 +14,7 @@
  * Operators (ADMIN_IDS) get packages free, like FourVote's isAdminUser.
  */
 const config = require("../config");
-const { Token, Invoice } = require("../models");
+const { Token, Invoice, Config } = require("../models");
 const buy = require("../services/buyService");
 const defaultWallets = require("../lib/wallets");
 const render = require("./render");
@@ -32,9 +32,11 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
     const { invoice, token, trending } = result || {};
     if (!token) return;
     const { isTelegramGroup } = require("../models/Token");
+    const cfg = await Config.get();
+    const by = { username: invoice.buyerUsername, firstName: invoice.buyerFirstName, userId: invoice.buyerId };
     if (isTelegramGroup(token.groupId)) {
       poster.groupQ.enqueue(token.groupId, null, () =>
-        bot.telegram.sendMessage(token.groupId, render.votesLandedText({ token, packageSize: invoice.packageSize }), {
+        bot.telegram.sendMessage(token.groupId, render.votesLandedText({ token, packageSize: invoice.packageSize, cfg, by }), {
           parse_mode: "HTML",
           link_preview_options: { is_disabled: true },
         })
@@ -43,7 +45,6 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
     }
     poster.listeners.board();
     if (trending) {
-      const by = { username: invoice.buyerUsername, firstName: invoice.buyerFirstName, userId: invoice.buyerId };
       poster.announceTrending(trending.token, by).catch(() => {});
     }
     if (!invoice.free) {
@@ -78,7 +79,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
 
     const why = isOperator(ctx) ? "" : wallets.unavailableReason(token.chain);
     const label = wallets.nativeLabel(token.chain);
-    const cfg = await require("../models").Config.get();
+    const cfg = await Config.get();
     const rows = why
       ? []
       : buy.PACKAGE_SIZES.map((size) => {
@@ -100,20 +101,13 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
           "",
           "<i>Vote organically with the community in the group meanwhile — every vote still counts toward the trending threshold.</i>",
         ]
-      : [
-          `⚡ <b>Buy Votes for $${render.esc(token.symbol)}</b>`,
-          "",
-          `Chain: <code>${render.esc(token.chain)}</code>`,
-          `Pay with: <b>${render.esc(label)}</b>`,
-          "",
-          `<i>Pick a package — votes are credited right after on-chain confirmation. Every ${render.fmt(cfg.trendingThreshold)} votes puts the token on DexTrending for ${cfg.trendingDurationHours}h.</i>`,
-        ];
+      : [render.buyInvoiceHeader({ token, cfg, label })];
     const mention = ctx.from.username
       ? `@${render.esc(ctx.from.username)}`
       : `<a href="tg://user?id=${ctx.from.id}">${render.esc(ctx.from.first_name || "Admin")}</a>`;
     try {
       await bot.telegram.sendMessage(ctx.from.id, head.join("\n"), { parse_mode: "HTML", reply_markup: { inline_keyboard: rows } });
-      await ctx.reply(`⚡ ${mention}, please open your private chat with @${render.esc(config.botUsername)} to choose your vote package.`, {
+      await ctx.reply(render.publicCalloutText({ cfg, buyer: mention, token }), {
         parse_mode: "HTML",
         reply_to_message_id: ctx.callbackQuery.message && ctx.callbackQuery.message.message_id,
       }).catch(() => {});
@@ -145,7 +139,10 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
     if (isOperator(ctx)) {
       const r = await buy.grantFree({ token, buyer: ctx.from, size });
       await announce(r);
-      return ctx.editMessageText(`✅ +${size} votes credited to <b>$${render.esc(token.symbol)}</b> (operator, free).`, { parse_mode: "HTML" }).catch(() => {});
+      const cfg = await Config.get();
+      return ctx
+        .editMessageText(render.ownerBypassText({ cfg, token: r.token || token, packageSize: size }), { parse_mode: "HTML" })
+        .catch(() => {});
     }
     if (wallets.unavailableReason(token.chain)) return ctx.reply("❌ Paid vote packages aren't enabled for this chain yet.");
 

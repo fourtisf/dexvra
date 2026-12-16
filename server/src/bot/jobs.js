@@ -50,11 +50,12 @@ function createJobs(telegram, poster, { log = console } = {}) {
 
   async function postIdle(kind) {
     const cfg = await Config.get();
+    const enabled = kind === "heartbeat" ? cfg.heartbeatEnabled !== false : cfg.reminderEnabled !== false;
     const minutes = kind === "heartbeat" ? cfg.heartbeatMinutes : cfg.reminderMinutes;
-    if (!(minutes > 0)) return 0;
+    if (!enabled || !(minutes > 0)) return 0;
     const field = kind === "heartbeat" ? "lastHeartbeatAt" : "lastReminderAt";
     const q = idleQuery(field, minutes);
-    if (kind === "reminder" && cfg.heartbeatMinutes > 0) {
+    if (kind === "reminder" && cfg.heartbeatEnabled !== false && cfg.heartbeatMinutes > 0) {
       // A heartbeat just went out: a reminder on top of it is noise.
       const recent = new Date(Date.now() - Math.min(minutes, 10) * 60000);
       q.$and.push({ $or: [{ lastHeartbeatAt: null }, { lastHeartbeatAt: { $lt: recent } }] });
@@ -74,7 +75,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
             token,
             "reminder",
             render.reminderCaption({ token, ...ctx }),
-            render.voteKeyboard(token),
+            render.voteKeyboard(token, cfg),
             ctx.cfg
           );
         } catch (e) {
