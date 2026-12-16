@@ -40,6 +40,10 @@ function fakeApi(method, payload) {
   calls.push({ method, payload });
   if (method === "sendMessage" || method === "sendPhoto") return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0, text: payload.text };
   if (method === "getChatMember") return { status: "member" };
+  if (method === "getStickerSet")
+    return payload.name === "DexvraEmoji"
+      ? { name: "DexvraEmoji", stickers: [{ emoji: "⚡", custom_emoji_id: "901" }, { emoji: "✅", custom_emoji_id: "902" }, { emoji: "🥇", custom_emoji_id: "903" }] }
+      : Promise.reject(Object.assign(new Error("400"), { description: "Bad Request: STICKERSET_INVALID" }));
   return true;
 }
 let upd = 1;
@@ -235,4 +239,30 @@ test("logo overlay buttons move the layout", async () => {
   expect(l.logoX).toBe(120);
   await tg.bot.handleUpdate(cb(OP, "dv_logo_reset"));
   expect((await Config.get()).bannerLayout).toEqual({});
+});
+
+test("📦 import the Dexvra emoji pack: slots filled by character, then every message uses them", async () => {
+  await tg.bot.handleUpdate(msg(OP, "/dvsettings"));
+  await tg.bot.handleUpdate(cb(OP, "dv_emo_pack"));
+  await tg.bot.handleUpdate(msg(OP, "https://t.me/addemoji/Nope"));
+  expect(lastText()).toMatch(/could not open the pack <code>Nope<\/code>[\s\S]*STICKERSET_INVALID/);
+  await tg.bot.handleUpdate(cb(OP, "dv_emo_pack"));
+  await tg.bot.handleUpdate(msg(OP, "https://t.me/addemoji/DexvraEmoji"));
+  const cfg = await Config.get();
+  expect(cfg.emojiPack).toBe("DexvraEmoji");
+  expect(cfg.emojis.vote).toEqual({ char: "⚡", id: "901" });
+  expect(cfg.emojis.success).toEqual({ char: "✅", id: "902" });
+  expect(cfg.rankEmojis["1"]).toEqual({ char: "🥇", id: "903" });
+  // The report itself went out with the premium emoji.
+  const report = sent("sendMessage").map((c) => c.payload.text).find((t) => /slots now use/.test(t));
+  expect(report).toContain('<tg-emoji emoji-id="902">✅</tg-emoji> <b>2/');
+  // Any later HTML message: plain ✅ / ⚡ become the pack's emoji.
+  calls = [];
+  await tg.bot.handleUpdate(cb(OP, "dv_grp_behaviour"));
+  const menu = calls.filter((c) => c.method === "editMessageText" || c.method === "sendMessage").pop().payload.text;
+  expect(menu).toContain("Behaviour");
+  await tg.bot.handleUpdate(cb(OP, "dv_emo"));
+  const emo = calls.filter((c) => c.method === "editMessageText" || c.method === "sendMessage").pop().payload.text;
+  expect(emo).toMatch(/pack <code>DexvraEmoji<\/code>/);
+  expect(emo).toContain('<tg-emoji emoji-id="901">⚡</tg-emoji> <code>vote</code> ⭐');
 });

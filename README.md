@@ -174,7 +174,7 @@ For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's pane
 |---|---|
 | 🪙 **Tokens** | add a token manually (votable on the website), edit a token's votes, list all, reset votes, pause/resume, delete, reset the period for all tokens, unpause all |
 | 🎬 **Banners & Media** | upload the activation / vote / reminder / trending base image, 🔬 test each one, reset to built-in, 🧹 regenerate all, 🎨 logo overlay (logo size/position, ticker size/position) |
-| ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), premium emoji per slot (⚡ 📊 🚀 ⏱ 🔥 💎 ⏳), rank emojis 1–20, chain emojis, DexTrending link, brand name and handle |
+| ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), 📦 **import the Dexvra emoji pack** + premium emoji per slot (31 slots, every emoji the bot writes), rank emojis 1–20, chain emojis, DexTrending link, brand name and handle |
 | ⏱ **Behaviour & Timing** | cooldown, activation video on/off, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
 | 💰 **Buy Votes Pricing** | price of every package on every chain |
 | 🛡 **Moderation & Stats** | stats dashboard, ban / unban |
@@ -187,6 +187,16 @@ For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's pane
 - 18 templates: activation, vote, vote-success DM, cooldown, launcher, `/dexrank`, `/dextrending`, setup wizard, paste-CA prompt, activation confirm, active-token list, reminder, trending channel, trending group, Buy Votes invoice, owner bypass, group callout, "+N votes landed".
 
 Inputs are only read from the operator who tapped the button, in that DM, for 10 minutes. `/cancel` stops.
+
+#### Dexvra premium emoji everywhere
+Every emoji the bot writes has a slot: ⚡ 📊 🚀 ⏱ 🔥 💎 ⏳ 🗳 ✅ ❌ ⚠️ ℹ️ 🔎 ❓ 👉 👇 📜 👤 👥 🏁 ✨ 🛡 🗑 🟢 📈 ⏸ ▶️ 🏄 ⌛ 💳 💰, plus 🥇 🥈 🥉.
+- **Import the pack:** `/dvsettings` → ✨ Look & Wording → ✨ Premium Emojis → 📦 Import Dexvra Emoji Pack, then send
+  `https://t.me/addemoji/<pack>`. The bot reads the pack (`getStickerSet`) and gives each slot the pack's emoji with
+  the same character (⚡ → vote, ✅ → success…). Slots with no match are listed; set those by hand (tap a slot, send the emoji).
+- **Where they show:** once a slot has a premium emoji, the plain character becomes the premium one in every HTML
+  text and caption the bot sends or edits. That covers banners, DMs, acks, errors, wizards, Buy Votes, round results,
+  channel posts, reports, the admin panel and your saved templates (`premiumEmoji.js`, on the Telegram client).
+- **Where they don't:** button labels and pop-up toasts. Telegram only shows plain emoji there.
 
 Premium emoji render for everyone only if the bot is allowed to send that emoji. Otherwise Telegram shows the emoji's normal character, with no error.
 

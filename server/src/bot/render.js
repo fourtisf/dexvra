@@ -22,7 +22,14 @@ const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const sym = (t) => `$${esc(String(t.symbol || "TOKEN").replace(/^\$+/, ""))}`;
 
 // ── emoji slots (FourVote's premiumEmojiIds) ─────────────────────────────
-const DEFAULT_EMOJI = { vote: "⚡", rank: "📊", total: "🚀", cooldown: "⏱", trending: "🔥", gem: "💎", timer: "⏳" };
+// Every emoji the bot writes has a slot: give a slot a premium emoji (or
+// import the Dexvra emoji pack) and every HTML message uses it (premiumEmoji.js).
+const DEFAULT_EMOJI = {
+  vote: "⚡", rank: "📊", total: "🚀", cooldown: "⏱", trending: "🔥", gem: "💎", timer: "⏳",
+  brand: "🗳", success: "✅", error: "❌", warning: "⚠️", info: "ℹ️", search: "🔎", question: "❓",
+  point: "👉", down: "👇", ca: "📜", user: "👤", group: "👥", round: "🏁", sparkle: "✨", shield: "🛡",
+  trash: "🗑", live: "🟢", stats: "📈", pause: "⏸", resume: "▶️", wave: "🏄", expired: "⌛", card: "💳", money: "💰",
+};
 const EMOJI_SLOTS = Object.keys(DEFAULT_EMOJI);
 
 function premium(entry, fallbackChar) {

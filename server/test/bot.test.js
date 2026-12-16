@@ -239,6 +239,27 @@ test("Activation Video OFF (/dvsettings) posts the banner photo", async () => {
   expect(sent("sendPhoto").some((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption))).toBe(true);
 });
 
+test("Dexvra premium emoji reach every HTML message: caption, ack, DM", async () => {
+  await Config.get();
+  await Config.updateOne(
+    { _id: "dexvote" },
+    { $set: { "emojis.vote": { char: "⚡", id: "7001" }, "emojis.success": { char: "✅", id: "7002" }, "emojis.search": { char: "🔎", id: "7003" } } }
+  );
+  const t = await activated();
+  const P = (id, ch) => `<tg-emoji emoji-id="${id}">${ch}</tg-emoji>`;
+  const banner = sent("sendPhoto").find((c) => /ACTIVATED for/.test(c.payload.caption));
+  expect(banner.payload.caption.startsWith(`${P(7001, "⚡")} <b>DexVote is now ACTIVATED`)).toBe(true);
+  const steps = sent("editMessageText").map((c) => c.payload.text);
+  expect(steps[0].startsWith(`${P(7003, "🔎")} <b>DexVote</b>: looking up`)).toBe(true);
+  expect(steps.pop().startsWith(`${P(7002, "✅")} <b>DexVote</b> activated`)).toBe(true);
+  // Buttons and toasts stay plain: Telegram shows no premium emoji there.
+  expect(banner.payload.reply_markup.inline_keyboard[0][0].text).toBe("⚡ Dexvote It!");
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await flush();
+  expect(toasts()[0]).toBe("✅ You Dexvoted!");
+});
+
 test("a pin that fails says so in the ack", async () => {
   api = (m, p) => {
     if (m === "pinChatMessage") throw Object.assign(new Error("400"), { description: "Bad Request: not enough rights to pin a message" });

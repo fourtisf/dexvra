@@ -21,7 +21,7 @@
  *   /dvnewround · /dvinvoices
  */
 const crypto = require("crypto");
-const { Telegraf } = require("telegraf");
+const { Telegraf, Telegram } = require("telegraf");
 const config = require("../config");
 const { Token, Voter, Vote, Config, Invoice } = require("../models");
 const { rankRows, trending24h, standing } = require("../services/leaderboard");
@@ -30,6 +30,7 @@ const { activate, deactivate, activeInGroup, ActivationError } = require("../ser
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
+const { installPremiumEmoji } = require("./premiumEmoji");
 const { createJobs } = require("./jobs");
 const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
@@ -51,6 +52,8 @@ const COMMANDS = [
 function createBot(token = config.botToken, { log = console, telegramOptions, posterOptions = {}, wallets, pollMs } = {}) {
   if (!token) throw new Error("BOT_TOKEN is not set");
   const bot = new Telegraf(token, telegramOptions ? { telegram: telegramOptions } : undefined);
+  // Dexvra premium emoji in every HTML text/caption this process sends.
+  installPremiumEmoji(Telegram, () => Config.get(), { log });
   const poster = createPoster(bot.telegram, { log, ...posterOptions });
   const jobs = createJobs(bot.telegram, poster, { log });
 
