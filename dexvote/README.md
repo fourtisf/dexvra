@@ -176,10 +176,17 @@ It is sent with `sendAnimation` without an audio track, so Telegram shows it as 
 Per-token rendering needs Playwright/Chromium and ffmpeg on the server:
 
 ```bash
-npm --prefix video ci
-npx --prefix video playwright install --with-deps chromium
+cd /opt/dexvra/dexvote/video && npm ci && npx playwright install --with-deps chromium
+```
+```bash
 apt-get install -y ffmpeg
 ```
+```bash
+cd /opt/dexvra/dexvote/video && npm run check
+```
+
+`npm run check` says whether this server can render, and prints the fix for the first thing missing (Node version,
+Playwright, Chromium, ffmpeg). Then `pm2 restart dexvote` once: after a failed render the bot stops trying until restart.
 
 Without them the bot logs it once and keeps posting the generic video. `DEXVOTE_VIDEO_RENDER=0` turns rendering off.
 

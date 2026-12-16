@@ -1,11 +1,15 @@
 {
   "name": "dexvote-video",
   "private": true,
-  "description": "Renders the DexVote intro and ACTIVATED videos (Playwright/Chromium + ffmpeg)",
+  "description": "Renders the DexVote intro, ACTIVATED and vote videos (Playwright/Chromium + ffmpeg)",
   "scripts": {
-    "activated": "node render.js --scene activated"
+    "activated": "node render.js --scene activated",
+    "check": "node check.js"
   },
   "dependencies": {
-    "playwright": "1.63.0"
+    "playwright": "1.61.1"
+  },
+  "engines": {
+    "node": ">=18"
   }
 }
