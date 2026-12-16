@@ -213,7 +213,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     if (isGroup(ctx)) return html(ctx, helpText(cfg));
     const kb = [
       [{ text: "➕ Add DexVote to your group", url: addToGroupUrl() }],
-      [{ text: "🗳 Open DexVote", web_app: { url: `${config.publicUrl}/?view=rank` } }],
+      [{ text: "🗳 Open DexVote", web_app: { url: render.siteUrl("rank") } }],
     ];
     return html(ctx, helpText(cfg), { reply_markup: { inline_keyboard: kb } });
   });
@@ -224,7 +224,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   const miniAppBtn = (ctx, text, view) =>
     isGroup(ctx) || process.env.MINIAPP_SHORT_NAME
       ? { text, url: render.leaderboardUrl(view) }
-      : { text, web_app: { url: `${config.publicUrl}/${view ? `?view=${view}` : ""}` } };
+      : { text, web_app: { url: render.siteUrl(view) } };
 
   bot.command(["dexvote", "dv"], async (ctx) => {
     await rolloverIfExpired();

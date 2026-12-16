@@ -241,8 +241,8 @@ Errors carry a `code`:
 ### 1. BotFather (for @dexvrabot)
 - `/setjoingroups` → Enable.
 - `/setprivacy` → **Disable**. The bot must read a pasted CA. Commands work either way.
-- `/setdomain` → your website domain. This is required for the **Telegram Login** button on the website.
-- `/newapp` (recommended) → a Mini App with URL `https://<your domain>/` and a short name, e.g. `rank`.
+- `/setdomain` → `dexvra.io`. This is required for the **Telegram Login** button on the website.
+- `/newapp` (recommended) → a Mini App with URL `https://dexvra.io/dexvote` and a short name, e.g. `rank`.
   Then set `MINIAPP_SHORT_NAME=rank`, so DexRank opens inside Telegram, including from groups.
 
 ### 2. Server
@@ -279,7 +279,21 @@ What `server/.env` needs:
 - **Buy Votes:** `WALLET_ENC_KEY`, `TREASURY_EVM` (ethereum, bsc, base, monad, robinhood), `TREASURY_SOLANA`, `TREASURY_TRON`, and private RPCs (`RPC_*`) for production.
   **Back up `WALLET_ENC_KEY`**: without it, an unswept invoice wallet cannot be opened.
 
-Put nginx and TLS in front (`deploy/nginx.conf`). The Mini App and Telegram Login both need **https**.
+#### Where the website lives: https://dexvra.io/dexvote
+DexVote has no domain of its own. `PUBLIC_URL=https://dexvra.io/dexvote` (the default):
+
+- dexvra.io (the Next.js app in the repo root) forwards `/dexvote` and `/dexvote/*` to this server
+  (`next.config.mjs` `rewrites`, `DEXVOTE_ORIGIN`, default `http://127.0.0.1:8080`), path intact. The
+  existing nginx + TLS of dexvra.io carry it, so there is no new DNS record, nginx block or certificate.
+- this server mounts every public route under the path of `PUBLIC_URL` as well as at the root, and the
+  website build (`web/vite.config.js`) reads the same `PUBLIC_URL` from `server/.env` for its asset and API paths.
+  **Change `PUBLIC_URL` → rebuild the web (`npm run build`)**.
+- the site's own `X-Frame-Options` / `frame-ancestors 'self'` skip `/dexvote`: Telegram's web client frames the Mini App.
+- `/internal/telegram` is only at the root (the local relay); it is not reachable through dexvra.io.
+- links: `https://dexvra.io/dexvote?view=rank`, no trailing slash (dexvra.io redirects `/dexvote/` to `/dexvote`).
+
+A domain of its own still works: set `PUBLIC_URL` to a bare origin and use `deploy/nginx.conf`.
+The Mini App and Telegram Login both need **https**.
 
 For local development, run `npm --prefix server run dev` and `npm --prefix web run dev`. Vite proxies `/api` to `:8080`.
 

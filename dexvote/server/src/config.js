@@ -21,11 +21,24 @@ function chatRef(v) {
   if (m) return "@" + m[1];
   return s.startsWith("@") ? s : "@" + s;
 }
+/** The path part of PUBLIC_URL, e.g. "https://dexvra.io/dexvote" → "/dexvote"; "" at a bare origin. */
+function basePathOf(url) {
+  let p = "";
+  try {
+    p = new URL(url).pathname;
+  } catch {
+    return "";
+  }
+  p = p.replace(/\/+$/, "");
+  return /^(\/[A-Za-z0-9._~-]+)*$/.test(p) ? p : "";
+}
 function int(v, def, min, max) {
   const n = parseInt(v, 10);
   if (!Number.isFinite(n)) return def;
   return Math.min(max, Math.max(min, n));
 }
+
+const publicUrl = (process.env.PUBLIC_URL || "https://dexvra.io/dexvote").replace(/\/+$/, "");
 
 const config = Object.freeze({
   env: process.env.NODE_ENV || "development",
@@ -50,7 +63,12 @@ const config = Object.freeze({
   relaySecret: String(process.env.DEXVOTE_RELAY_SECRET || "").trim(),
 
   // Public URL of the website, used for the Mini App button and links.
-  publicUrl: (process.env.PUBLIC_URL || "https://dexvote.xyz").replace(/\/+$/, ""),
+  // DexVote is served at https://dexvra.io/dexvote: dexvra.io (Next.js)
+  // forwards /dexvote to this server (next.config.mjs). The path part is the
+  // base path every route of this server is also mounted under.
+  publicUrl: publicUrl,
+  basePath: basePathOf(publicUrl),
+  basePathOf,
   // Telegram user ids allowed to run owner commands in @dexvrabot.
   adminIds: list(process.env.ADMIN_IDS),
   // DexVote's channel (FourVote's @fourvoted): every vote banner is mirrored

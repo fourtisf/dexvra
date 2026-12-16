@@ -88,11 +88,21 @@ function duration(sec) {
   return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
+/**
+ * The website at a view. At a base path (https://dexvra.io/dexvote) there is
+ * no trailing slash: dexvra.io redirects "/dexvote/" to "/dexvote", and a Mini
+ * App should open without a redirect. At a bare origin it stays "https://x/".
+ */
+function siteUrl(view) {
+  const root = config.basePath ? config.publicUrl : `${config.publicUrl}/`;
+  return `${root}${view ? `?view=${encodeURIComponent(view)}` : ""}`;
+}
+
 /** DexRank / Mini App link: t.me/<bot>/<short> when registered, else the website. */
 function leaderboardUrl(view = "rank") {
   const short = process.env.MINIAPP_SHORT_NAME;
   if (short) return `https://t.me/${config.botUsername}/${short}${view ? `?startapp=${encodeURIComponent(view)}` : ""}`;
-  return `${config.publicUrl}/${view ? `?view=${encodeURIComponent(view)}` : ""}`;
+  return siteUrl(view);
 }
 
 /** 🔥 DexTrending target: operator link → trending channel → website. */
@@ -462,6 +472,7 @@ module.exports = {
   duration,
   fmtDateUtc,
   leaderboardUrl,
+  siteUrl,
   trendingUrl,
   top3Block,
   tokenRepl,
