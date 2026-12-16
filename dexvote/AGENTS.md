@@ -99,6 +99,9 @@ Read `README.md` first; it documents every behaviour.
   - Per-token renders are made by `server/src/bot/activationVideo.js` → `video/render.js`.
   - When the scene changes, bump `SCENE_VERSION` and re-render the generic file:
     `node video/render.js --scene activated --out server/assets/activated.mp4`.
+- **The renderer runs on the server's Node (18.19.1 today).** Playwright 1.62+ needs Node 20, so `video/package.json`
+  pins **1.61.1**, the last release that accepts Node 18. Do not bump it without upgrading Node on the server for every
+  process. `npm --prefix video run check` tells an operator whether the box can render and what to fix.
 - **Intro video:** `video/scene.html`. Scenes are pure functions of time (`window.render(t)`), so every frame is deterministic.
 - **Telegram encoding:** H.264 Main profile, `yuv420p`. GIF-like loops have **no audio track**, so Telegram's
   `sendAnimation` loops them.
