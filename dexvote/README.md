@@ -201,7 +201,8 @@ Every emoji the bot writes has a slot: ⚡ 📊 🚀 ⏱ 🔥 💎 ⏳ 🗳 ✅ 
   channel posts, reports, the admin panel and your saved templates (`premiumEmoji.js`, on the Telegram client).
 - **Where they don't (yet):** button labels and pop-up toasts still use plain emoji.
 
-Premium emoji render for everyone only if the bot is allowed to send that emoji. Otherwise Telegram shows the emoji's normal character, with no error.
+**Verified live (2026-12-16):** the Dexvra bot's posts show the pack's premium emoji in a real group ([screenshot](docs/premium-emoji-live.png)).
+If a future bot account is not allowed to send them, Telegram shows the emoji's normal character, with no error.
 
 Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`, `/dvranks`, `/dvchains`, `/dvstats`.
 

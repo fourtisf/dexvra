@@ -26,6 +26,9 @@ Read `README.md` first; it documents every behaviour.
     and caption the bot sends or edits.
   - **A new emoji in a message** needs a slot in `DEFAULT_EMOJI` (and an alias in `ALIASES` if the pack might
     use another character), or it stays plain.
+- **Verified live (2026-12-16):** premium emoji from this pack render in a real Telegram group for the
+  Dexvra bot (a "NEW BUY ALERT" post with 💎 ⚡ 📈 💰 $ and more, all premium). So Telegram lets the bot send them;
+  do not treat premium emoji as unsupported or "might fall back". Screenshot: `docs/premium-emoji-live.png`.
 - **Send HTML:** messages go out with `parse_mode: "HTML"`, or they cannot carry premium emoji.
 - **Not covered yet:** button labels and `answerCbQuery` toasts. The bot sends plain emoji there today;
   premium emoji in them is not built, so check what the current Bot API allows before adding it.
