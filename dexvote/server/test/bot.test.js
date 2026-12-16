@@ -357,6 +357,26 @@ test("⚡ Dexvote It!: toast, a NEW vote banner in the group, a DM to the voter,
   expect(edit.payload.caption).toContain("Total Dexvotes:</b></u> 1 💎");
 });
 
+test("with the ACTIVATED video on, the vote post uses it, not the drawn banner; DexRank → website, DexVote → channel", async () => {
+  vid.file = "generic.mp4";
+  const t = await activated();
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await flush();
+  const inGroup = (m) => sent(m).filter((c) => c.payload.chat_id === String(GROUP.id));
+  expect(inGroup("sendPhoto")).toHaveLength(0);
+  const vote = inGroup("sendAnimation").find((c) => /has received a new Dexvote!/.test(c.payload.caption));
+  expect(vote).toBeTruthy();
+  // 📊 DexRank opens the DexVote website; ⚡ DexVote opens the DexVote channel.
+  const row = vote.payload.reply_markup.inline_keyboard[2];
+  expect(row.map((b) => b.url)).toEqual(["https://dexvra.io/dexvote?view=rank", "https://t.me/dexvravote"]);
+  expect(row.map((b) => b.text)).toEqual(["📊 DexRank", "⚡ DexVote"]); // no pack ids in this fixture: plain labels
+  const dm = sent("sendMessage").find((c) => c.payload.chat_id === "22");
+  expect(dm.payload.reply_markup.inline_keyboard[2].map((b) => b.url)).toEqual(["https://dexvra.io/dexvote?view=rank", "https://t.me/dexvravote"]);
+  const mirror = sent("sendAnimation").find((c) => c.payload.chat_id === "@dexvravote");
+  if (mirror) expect(mirror.payload.reply_markup.inline_keyboard[0][0].url).toBe("https://dexvra.io/dexvote?view=rank");
+});
+
 test("cooldown / paused / gone toasts follow FourVote", async () => {
   const t = await activated();
   calls = [];

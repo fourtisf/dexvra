@@ -53,8 +53,11 @@ dexvote/
 🥇 $AAA [solana] — 5,210 ⚡ …
 [⚡ Dexvote It!]
 [⚡ Buy Votes]
-[📊 DexRank] [🔥 DexTrending]
+[📊 DexRank] [⚡ DexVote]
 ```
+
+📊 **DexRank** opens the website (https://dexvra.io/dexvote?view=rank). ⚡ **DexVote** opens the DexVote channel
+(@dexvravote, or the link set in `/dvsettings` → ✨ Look & Wording → ⚡ DexVote Button Link).
 
 `/delact` deactivates (with a confirmation) and unpins. The votes are **preserved**: activating the same
 contract again restores them.
@@ -65,7 +68,7 @@ Tap **⚡ Dexvote It!**. Like FourVote:
 - a **new vote banner** is posted in the group ("$SYM has received a new Dexvote!");
 - the pinned activation banner is re-captioned with the new numbers;
 - the voter gets a DM: "💎 You Have Successfully Dexvoted $SYM" with
-  `↗ Return to Group`, `⚡ Dexvote Again`, DexRank, DexTrending;
+  `↗ Return to Group`, `⚡ Dexvote Again`, DexRank (website), DexVote (channel);
 - the banner is mirrored to `DEXVOTE_CHANNEL`, an audit line goes to `DEXVOTE_REPORTS_CHANNEL`.
 
 Votes from the website / Mini App also post the group's vote banner (no DM).
@@ -136,7 +139,7 @@ Rules:
 | env | like FourVote's | gets |
 |---|---|---|
 | `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
-| `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts; the 🔥 DexTrending button opens it |
+| `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
 
 ### Banners
@@ -146,7 +149,9 @@ There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
 - The activation banner is a video (below); the other three are still images.
 
 ### ACTIVATED video
-The activation post (and its heartbeat reposts) is the looping ACTIVATED video from [`video/`](video/README.md):
+Every DexVote post uses the looping ACTIVATED video from [`video/`](video/README.md): the activation post, heartbeat
+reposts, every vote banner, the "waiting for your dexvote" reminder, trending alerts and the channel mirror.
+The drawn banner photo is only the fallback (video off, or Telegram refuses it).
 a transparent 3D Dexvra diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
 It is sent with `sendAnimation` without an audio track, so Telegram shows it as a GIF.
 1. **At once:** the generic video in `server/assets/activated.mp4` (no token on it), so activation never waits.
@@ -174,7 +179,7 @@ For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's pane
 |---|---|
 | 🪙 **Tokens** | add a token manually (votable on the website), edit a token's votes, list all, reset votes, pause/resume, delete, reset the period for all tokens, unpause all |
 | 🎬 **Banners & Media** | upload the activation / vote / reminder / trending base image, 🔬 test each one, reset to built-in, 🧹 regenerate all, 🎨 logo overlay (logo size/position, ticker size/position) |
-| ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), 📦 **import the Dexvra emoji pack** + premium emoji per slot (31 slots, every emoji the bot writes), rank emojis 1–20, chain emojis, DexTrending link, brand name and handle |
+| ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), 📦 **import the Dexvra emoji pack** + premium emoji per slot (31 slots, every emoji the bot writes), rank emojis 1–20, chain emojis, ⚡ DexVote button link, brand name and handle |
 | ⏱ **Behaviour & Timing** | cooldown, activation video on/off, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
 | 💰 **Buy Votes Pricing** | price of every package on every chain |
 | 🛡 **Moderation & Stats** | stats dashboard, ban / unban |

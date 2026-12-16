@@ -106,11 +106,34 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
   }
 
   /**
+   * Every DexVote post (vote, reminder, trending, channel mirror) uses the
+   * ACTIVATED video while it is on; the drawn banner photo is only the
+   * fallback when the video is off or Telegram refuses it.
+   */
+  async function sendBanner(chatId, token, kind, caption, replyMarkup, cfg) {
+    const file = video && cfg.activationVideoEnabled !== false ? video.pick(token) : null;
+    if (file) {
+      try {
+        const extra = { caption, parse_mode: "HTML" };
+        if (replyMarkup) extra.reply_markup = replyMarkup;
+        const msg = await telegram.sendAnimation(chatId, video.media(file), extra);
+        video.remember(file, msg);
+        if (msg && typeof msg === "object") msg.videoFile = file;
+        return msg;
+      } catch (e) {
+        if (!isMediaRefused(e)) throw e;
+        log.warn(`[poster] animation refused in ${chatId}, sending the banner: ${errText(e)}`);
+      }
+    }
+    return sendPhotoBanner(chatId, token, kind, caption, replyMarkup, cfg);
+  }
+
+  /**
    * Send the banner photo with a caption + keyboard; text when no banner can
    * be drawn or Telegram refuses the image. Throws Telegram errors (the
    * queue handles 429).
    */
-  async function sendBanner(chatId, token, kind, caption, replyMarkup, cfg) {
+  async function sendPhotoBanner(chatId, token, kind, caption, replyMarkup, cfg) {
     const extra = { caption, parse_mode: "HTML" };
     if (replyMarkup) extra.reply_markup = replyMarkup;
     const file = await buildBanner(token, kind, { brand: cfg.brandName, layout: cfg.bannerLayout, log });
@@ -129,25 +152,8 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
     });
   }
 
-  /**
-   * The activation post: the ACTIVATED video when it is on and Telegram takes
-   * it, else the banner photo (else text).
-   */
-  async function sendActivationMedia(chatId, token, caption, replyMarkup, cfg) {
-    const file = video && cfg.activationVideoEnabled !== false ? video.pick(token) : null;
-    if (file) {
-      try {
-        const extra = { caption, parse_mode: "HTML" };
-        if (replyMarkup) extra.reply_markup = replyMarkup;
-        const msg = await telegram.sendAnimation(chatId, video.media(file), extra);
-        video.remember(file, msg);
-        if (msg && typeof msg === "object") msg.videoFile = file;
-        return msg;
-      } catch (e) {
-        if (!isMediaRefused(e)) throw e;
-        log.warn(`[poster] animation refused in ${chatId}, sending the banner: ${errText(e)}`);
-      }
-    }
+  /** The activation post: the ACTIVATED video, else the banner photo (else text). */
+  function sendActivationMedia(chatId, token, caption, replyMarkup, cfg) {
     return sendBanner(chatId, token, "activation", caption, replyMarkup, cfg);
   }
 
@@ -284,7 +290,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
   function mirrorToChannel(token, caption, cfg) {
     channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, () =>
       sendBanner(config.announceChannel, token, "vote", caption, {
-        inline_keyboard: [[{ text: "📊 DexRank", url: render.leaderboardUrl("rank") }]],
+        inline_keyboard: [[{ text: "📊 DexRank", url: render.rankUrl() }]],
       }, cfg)
     );
   }
@@ -329,7 +335,7 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
     if (config.trendingChannel) {
       channelQ.enqueue(config.trendingChannel, null, () =>
         sendBanner(config.trendingChannel, token, "trending", render.trendingChannelCaption({ token, cfg, by }), {
-          inline_keyboard: [[{ text: "📊 DexRank", url: render.leaderboardUrl("rank") }]],
+          inline_keyboard: [[{ text: "📊 DexRank", url: render.rankUrl() }]],
         }, cfg)
       );
     }

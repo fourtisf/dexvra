@@ -65,7 +65,12 @@ Read `README.md` first; it documents every behaviour.
   - The import never runs again once a pack is stored, so operator choices are kept.
 
 ## Media
-- **ACTIVATED video** (the activation banner):
+- **ACTIVATED video** is the media of EVERY DexVote post (activation, heartbeat, vote banners, reminders, trending,
+  channel mirror): `poster.sendBanner` sends it first and falls back to the drawn banner photo only when the video
+  is off (`activationVideoEnabled`) or Telegram refuses it.
+- **Banner buttons:** 📊 DexRank → the website (`render.rankUrl()`), ⚡ DexVote → the DexVote channel
+  (`render.channelUrl(cfg)`).
+- **The ACTIVATED video files:**
   - The scene is `video/scene-activated.html`; the generic render is `server/assets/activated.mp4`.
   - Per-token renders are made by `server/src/bot/activationVideo.js` → `video/render.js`.
   - When the scene changes, bump `SCENE_VERSION` and re-render the generic file:

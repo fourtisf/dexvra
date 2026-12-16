@@ -38,7 +38,7 @@ test("captions follow FourVote's format and escape attacker-controlled fields", 
   const kb = render.voteKeyboard(token).inline_keyboard;
   expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${"a".repeat(24)}` });
   expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${"a".repeat(24)}` });
-  expect(kb[2].map((b) => b.text)).toEqual(["📊 DexRank", "🔥 DexTrending"]);
+  expect(kb[2].map((b) => b.text)).toEqual(["📊 DexRank", "⚡ DexVote"]);
   const dm = render.voteSuccessKeyboard(token, "https://t.me/grp").inline_keyboard;
   expect(dm.map((r) => r[0].text)).toEqual(["↗ Return to Group", "⚡ Dexvote Again", "📊 DexRank"]);
 });
