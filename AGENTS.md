@@ -1,0 +1,32 @@
+# Dexvra — notes for AI agents and contributors
+
+Dexvra is a multi-chain token listing & discovery platform:
+- **The web app** in this repo root is Next.js 14 + TypeScript. Read `README.md` and `docs/HANDOFF.md`.
+- **DexVote** lives in [`dexvote/`](dexvote/): community token voting with the Telegram bot **@dexvrabot**.
+  Read [`dexvote/AGENTS.md`](dexvote/AGENTS.md) and [`dexvote/README.md`](dexvote/README.md) before changing it.
+
+## Brand (applies to everything: site, bot, banners, videos)
+- **Name:** `Dexvra`. In the web app, brand strings come from `src/config/brand.ts`; never hard-code them in components.
+- **Logo:** the Dexvra **diamond in blue**, used **transparent** (no black tile or background behind it).
+  Gradient `#9FF8FF → #22D3EE → #12B9E0`, deep blue `#2563EB`.
+  Files are in `public/brand/` (`logomark.png`, `logo-horizontal-*.png`) and the vector is `public/icons/icon.svg`.
+- **Palette:** deep navy background (`#03040A`–`#0B0D26`), cyan `#22D3EE`, blue `#2563EB`, light `#7DF9FF`.
+- **Font:** Inter / Inter Display.
+- **Originality:** artwork, animation and layouts are Dexvra's own. Do not copy other products' designs
+  (MoonVote, FourVote, Fourtis…), even when asked to make something "like" them. Take the idea, not the look.
+
+## Premium emoji (Telegram)
+- **The official pack:** **https://t.me/addemoji/dexvra_by_dexvrabot** (set name `dexvra_by_dexvrabot`,
+  "Dexvra Emoji by @dexvralisting").
+- **Always use this pack** in anything Dexvra sends on Telegram.
+- **In DexVote:** the bot imports the pack into its emoji slots on its first start, and swaps every plain slot emoji
+  for the pack's premium one in every HTML message (`dexvote/server/src/bot/premiumEmoji.js`).
+  - Add new emoji as slots (`DEFAULT_EMOJI` in `dexvote/server/src/bot/render.js`).
+  - Never hard-code `custom_emoji_id`s.
+- **Verified live (2026-12-16):** the Dexvra bot already posts this pack's premium emoji in real Telegram groups
+  (screenshot: `dexvote/docs/premium-emoji-live.png`). Keep using the pack in every bot message.
+- **Not covered yet:** button labels and pop-up toasts still use plain emoji (not built yet; check the current Bot API before adding it).
+
+## Rules
+- **Secrets:** never commit them (`.env`, bot tokens, wallet keys).
+- **Pull requests:** keep DexVote's tests green: `npm --prefix dexvote/server test`.

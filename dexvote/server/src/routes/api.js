@@ -1,0 +1,176 @@
+"use strict";
+const express = require("express");
+const rateLimit = require("express-rate-limit");
+const config = require("../config");
+const { Config, Round, Token } = require("../models");
+const { rankRows, standing, trending24h } = require("../services/leaderboard");
+const { castVote, cooldownLeft, VoteError, STATUS } = require("../services/voteService");
+const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
+const tgAuth = require("../lib/telegramAuth");
+
+const router = express.Router();
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/**
+ * Who is calling? Mini App initData (header) wins; else the website session
+ * token from the Login Widget. Never both: one human = one Telegram id.
+ */
+function resolveVoter(req) {
+  const initData = req.get("X-Telegram-Init-Data");
+  if (initData) {
+    return {
+      user: tgAuth.verifyInitData(initData, { botToken: config.botToken, maxAgeSec: config.authMaxAgeSec }),
+      source: "miniapp",
+    };
+  }
+  const auth = req.get("Authorization") || "";
+  const m = auth.match(/^Bearer\s+(.+)$/i);
+  if (m) return { user: tgAuth.verifySession(m[1], { secret: config.sessionSecret }), source: "web" };
+  return null;
+}
+
+async function periodPayload() {
+  await rolloverIfExpired();
+  const cfg = await Config.get();
+  const endsAt = roundEndsAt(cfg);
+  return {
+    brand: cfg.brandName,
+    round: cfg.roundNumber,
+    periodDays: cfg.periodDays,
+    periodStartedAt: cfg.periodStartedAt,
+    periodEndsAt: endsAt,
+    secondsLeft: endsAt ? Math.max(0, Math.floor((endsAt - Date.now()) / 1000)) : null,
+    cooldownSeconds: cfg.cooldownSeconds,
+    trendingThreshold: cfg.trendingThreshold,
+    trendingDurationHours: cfg.trendingDurationHours,
+    serverTime: new Date(),
+  };
+}
+
+router.get("/meta", (req, res) => {
+  res.json({
+    ok: true,
+    botUsername: config.botUsername,
+    miniAppShortName: process.env.MINIAPP_SHORT_NAME || "",
+    channel: config.announceChannel,
+    trendingChannel: config.trendingChannel,
+    webLogin: Boolean(config.sessionSecret && config.botToken),
+  });
+});
+
+router.get("/period", wrap(async (req, res) => res.json({ ok: true, ...(await periodPayload()) })));
+
+router.get(
+  "/leaderboard",
+  wrap(async (req, res) => {
+    await rolloverIfExpired();
+    const { field, rows } = await rankRows({ limit: parseInt(req.query.limit, 10) || 50 });
+    res.json({ ok: true, sort: field, rows });
+  })
+);
+
+router.get(
+  "/trending",
+  wrap(async (req, res) => res.json({ ok: true, rows: await trending24h({ limit: parseInt(req.query.limit, 10) || 50 }) }))
+);
+
+router.get(
+  "/rounds",
+  wrap(async (req, res) => {
+    const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 5));
+    const rounds = await Round.find().sort({ number: -1 }).limit(limit).lean();
+    res.json({ ok: true, rounds: rounds.map(({ _id, __v, ...r }) => r) });
+  })
+);
+
+router.get(
+  "/token/:key",
+  wrap(async (req, res) => {
+    const key = String(req.params.key);
+    const doc = await Token.findOne({ tokenKey: key, active: true }).sort({ totalVotes: -1 }).lean();
+    if (!doc) return res.status(404).json({ ok: false, error: "Not found", code: "NOT_FOUND" });
+    const st = await standing(key);
+    res.json({
+      ok: true,
+      token: {
+        tokenKey: key,
+        chain: doc.chain,
+        address: doc.tokenAddress,
+        name: doc.name,
+        symbol: doc.symbol,
+        logoUrl: doc.logoUrl,
+        pairUrl: doc.pairUrl,
+        ...st,
+      },
+    });
+  })
+);
+
+// Website login (Telegram Login Widget) → short session token.
+router.post(
+  "/auth/telegram",
+  rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false }),
+  wrap(async (req, res) => {
+    const user = tgAuth.verifyLoginWidget(req.body || {}, { botToken: config.botToken, maxAgeSec: config.authMaxAgeSec });
+    const token = tgAuth.signSession(user, { secret: config.sessionSecret });
+    res.json({ ok: true, token, user });
+  })
+);
+
+router.get(
+  "/me/cooldowns",
+  wrap(async (req, res) => {
+    const who = resolveVoter(req);
+    if (!who) return res.json({ ok: true, user: null, cooldowns: {} });
+    const keys = String(req.query.keys || "").split(",").filter(Boolean).slice(0, 200);
+    const out = {};
+    await Promise.all(
+      keys.map(async (k) => {
+        const s = await cooldownLeft(who.user.id, k);
+        if (s > 0) out[k] = s;
+      })
+    );
+    res.json({ ok: true, user: who.user, cooldowns: out });
+  })
+);
+
+const voteLimiter = rateLimit({ windowMs: 10000, limit: 30, standardHeaders: true, legacyHeaders: false });
+
+router.post(
+  "/vote",
+  voteLimiter,
+  wrap(async (req, res) => {
+    const who = resolveVoter(req);
+    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Sign in with Telegram to vote" });
+    const tokenKey = String((req.body && req.body.tokenKey) || "");
+    if (!tokenKey || tokenKey.length > 200) return res.status(400).json({ ok: false, code: "BAD_REQUEST", error: "tokenKey required" });
+    const r = await castVote({ tokenKey, voter: who.user, source: who.source });
+    req.app.emit("dexvote:vote", r, who.user, who.source);
+    res.json({
+      ok: true,
+      token: {
+        tokenKey: r.token.tokenKey,
+        symbol: r.token.symbol,
+        totalVotes: r.standing.totalVotes,
+        periodVotes: r.standing.periodVotes,
+        rank: r.standing.rank,
+      },
+      cooldownSeconds: r.cooldownSeconds,
+    });
+  })
+);
+
+// Error mapping: VoteError / AuthError → their status; anything else 500.
+// eslint-disable-next-line no-unused-vars
+router.use((err, req, res, next) => {
+  if (err instanceof VoteError) {
+    return res.status(STATUS[err.code] || 400).json({ ok: false, code: err.code, error: err.message, secondsLeft: err.secondsLeft });
+  }
+  if (err instanceof tgAuth.AuthError) {
+    return res.status(err.status || 401).json({ ok: false, code: "AUTH", error: err.message });
+  }
+  console.error("[api]", err);
+  res.status(500).json({ ok: false, error: "Internal error" });
+});
+
+module.exports = router;

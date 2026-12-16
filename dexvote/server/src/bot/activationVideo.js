@@ -1,0 +1,137 @@
+"use strict";
+/**
+ * The ACTIVATED video (video/scene-activated.html) as the activation banner.
+ *
+ *   pick(token)   → the token's own render when it exists, else the generic
+ *                   one shipped in server/assets (no token on it), else null
+ *   render(token) → makes the token's own render in the background (logo +
+ *                   $TICKER), one at a time, cached under DATA_DIR/videos
+ *   media(path)   → what to hand Telegram: the file_id once Telegram has the
+ *                   file, the bytes before that
+ *
+ * Rendering needs Chromium (Playwright) and ffmpeg on the server. Without
+ * them the first attempt fails, is logged once, and the bot keeps posting the
+ * generic video: a missing renderer never costs a post.
+ */
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+const config = require("../config");
+
+const GENERIC = path.join(__dirname, "..", "..", "assets", "activated.mp4");
+const RENDER_SCRIPT = path.join(__dirname, "..", "..", "..", "video", "render.js");
+// Bump when video/scene-activated.html changes, so cached renders are redone.
+const SCENE_VERSION = 2;
+
+function spawnRender({ logo, ticker, out, timeoutMs }) {
+  return new Promise((resolve, reject) => {
+    const args = [RENDER_SCRIPT, "--scene", "activated", "--ticker", ticker, "--out", out];
+    if (logo) args.push("--logo", logo);
+    const child = spawn(process.execPath, args, { stdio: ["ignore", "ignore", "pipe"] });
+    let err = "";
+    child.stderr.on("data", (d) => {
+      err = (err + d).slice(-2000);
+    });
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve();
+      else reject(new Error(err.trim() || `render exited ${code}`));
+    });
+  });
+}
+
+function createActivationVideo({
+  dir = path.join(config.dataDir, "videos"),
+  generic = GENERIC,
+  renderEnabled = config.videoRender,
+  renderImpl = spawnRender,
+  timeoutMs = 10 * 60 * 1000,
+  log = console,
+} = {}) {
+  const fileIds = new Map(); // local path → Telegram file_id
+  const inflight = new Map(); // cache path → Promise<path|null>
+  let chain = Promise.resolve();
+  let enabled = !!renderEnabled;
+
+  const symbolOf = (token) => String(token.symbol || "").replace(/^\$+/, "").trim();
+  function pathFor(token) {
+    const key = crypto
+      .createHash("sha1")
+      .update([SCENE_VERSION, token.tokenKey, symbolOf(token), token.logoUrl || ""].join("|"))
+      .digest("hex")
+      .slice(0, 20);
+    return path.join(dir, `activated-${key}.mp4`);
+  }
+  const exists = (p) => {
+    try {
+      return fs.statSync(p).size > 0;
+    } catch {
+      return false;
+    }
+  };
+  const ready = (token) => (exists(pathFor(token)) ? pathFor(token) : null);
+  const pick = (token) => ready(token) || (generic && exists(generic) ? generic : null);
+
+  async function doRender(token, out) {
+    if (!enabled) return null;
+    if (exists(out)) return out;
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = `${out}.${process.pid}.tmp.mp4`;
+    try {
+      await renderImpl({ logo: token.logoUrl || "", ticker: symbolOf(token), out: tmp, timeoutMs });
+      if (!exists(tmp)) throw new Error("render wrote nothing");
+      fs.renameSync(tmp, out);
+      return out;
+    } catch (e) {
+      fs.rmSync(tmp, { force: true });
+      const msg = String((e && e.message) || e);
+      if (/ENOENT|Cannot find module|Executable doesn't exist|ffmpeg/i.test(msg)) {
+        // No renderer on this server: stop trying, the generic video stays.
+        enabled = false;
+        log.warn(`[video] per-token ACTIVATED videos are off (renderer unavailable): ${msg.split("\n")[0]}`);
+      } else {
+        log.warn(`[video] render failed for ${token.tokenKey}: ${msg.split("\n")[0]}`);
+      }
+      return null;
+    }
+  }
+
+  /** The token's own video, rendering it (queued, one at a time) when needed. */
+  function render(token) {
+    if (!enabled || !symbolOf(token)) return Promise.resolve(null);
+    const out = pathFor(token);
+    if (exists(out)) return Promise.resolve(out);
+    if (inflight.has(out)) return inflight.get(out);
+    const p = (chain = chain.then(() => doRender(token, out)));
+    inflight.set(out, p);
+    p.finally(() => inflight.delete(out));
+    return p;
+  }
+
+  const media = (p) => fileIds.get(p) || { source: fs.readFileSync(p), filename: "dexvote-activated.mp4" };
+  function remember(p, msg) {
+    const m = msg && typeof msg === "object" ? msg : {};
+    const id = (m.animation && m.animation.file_id) || (m.video && m.video.file_id) || (m.document && m.document.file_id);
+    if (p && id) fileIds.set(p, id);
+  }
+
+  return {
+    pick,
+    ready,
+    render,
+    media,
+    remember,
+    pathFor,
+    get renderEnabled() {
+      return enabled;
+    },
+  };
+}
+
+module.exports = { createActivationVideo, GENERIC, SCENE_VERSION };

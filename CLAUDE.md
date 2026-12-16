@@ -1,5 +1,9 @@
 # Dexvra — working notes
 
+Also read and follow AGENTS.md (Dexvra brand, blue transparent logo, the premium emoji pack):
+
+@AGENTS.md
+
 ## Repo layout
 
 | Path | What it is | Runs as |
@@ -7,6 +11,7 @@
 | `src/`, root `package.json` | Next.js 14 web app (dexvra.io) | PM2 `dexvra`, port 3005 |
 | `bot/` | Telegram bot — listings, trending, banners, group buy bot, raids | PM2 `dexvra-bot` **and** `dexvra-adminbot` |
 | `tradebot/` | The trade bot, a separate process in the same repo | its own PM2 process |
+| `dexvote/` | DexVote: voting website + Mini App + bot @dexvrabot, channel @dexvravote (see `dexvote/AGENTS.md`) | its own Node app |
 
 Production server: the repo is checked out at **`/opt/dexvra`**. Never write
 `/path/to/dexvra` in an instruction — it has been pasted literally into a live
