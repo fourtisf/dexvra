@@ -565,14 +565,15 @@ const DEFAULTS = {
     "🟢 **Dexvra — free tools for your group**\n\n" +
     "**🤖 Buy Bot** — every on-chain buy called in here the second it lands: size, price, mcap, the wallet, and the txn to prove it. Tap below and paste your contract; that is the whole setup.\n\n" +
     "**🐋 Whale wallets** — when a wallet already deep in your bags adds more, that one gets **pinned**. On by default, tune it in ⚙️ Settings.\n\n" +
-    "**🚀 Raid** — point the chat at one post and keep the board pinned until the numbers hit. No X key needed — 🤝 Crew counts whoever shows up.",
+    "**🚀 Raid** — point the chat at one post and keep the board pinned until the numbers hit. No X key needed — 🤝 Crew counts whoever shows up.\n\n" +
+    "**⚡ DexVote** — your holders vote your token up DexRank. Every vote posts a banner here and on @dexvravote; the board resets every 48h. Tap below to activate it.",
   // Button labels for the card above, pipe separated:
-  //   buy bot | raid | settings | listing/trending | channel
+  //   buy bot | raid | settings | listing/trending | channel | dexvote
   // Field-by-field fallback, so a half-typed override still renders a keyboard
   // instead of a row of blanks. The last two are LINK buttons and are dropped
   // when SITE_URL / the announce channel are not set to something Telegram will
   // accept — it rejects the whole message over one malformed URL.
-  group_start_buttons: "🤖 Buy Bot|🚀 Raid|⚙️ Settings|🔥 Listing / Trending|📢 Channel",
+  group_start_buttons: "🤖 Buy Bot|🚀 Raid|⚙️ Settings|🔥 Listing / Trending|📢 Channel|⚡ DexVote",
   buybot_help:
     `${em("🟢", E.green, "dot-on")} **Group tools — free for your project**\n\n` +
     "Add @dexvrabot to your Telegram group and you get both of these, no charge:\n\n" +
