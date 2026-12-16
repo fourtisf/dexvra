@@ -18,7 +18,7 @@
     background: linear-gradient(90deg, rgba(14,40,80,.95), rgba(10,60,110,.95));
     box-shadow: inset 0 0 40px rgba(34,211,238,.28); }
   #trackFill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: inherit;
-    background: linear-gradient(90deg, rgba(34,211,238,0), rgba(34,211,238,.35) 60%, rgba(125,249,255,.6)); }
+    background: linear-gradient(90deg, rgba(37,99,235,0), rgba(37,140,245,.4) 60%, rgba(125,220,255,.6)); }
   #trackBorder { position: absolute; inset: 0; border-radius: inherit; padding: 6px; opacity: 0;
     -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
   #trackGlow { position: absolute; inset: -60px; border-radius: 140px; opacity: 0;
@@ -31,12 +31,10 @@
   #stOff { right: 64px; color: rgba(140,160,200,.35); }
   #stOn { left: 70px; color: #e6f7ff; opacity: 0; text-shadow: 0 0 24px rgba(56,189,248,.8); }
   #knob { position: absolute; top: 26px; left: 26px; width: 184px; height: 184px; border-radius: 52px; }
-  #knobGlow { position: absolute; inset: -50px; border-radius: 90px; background: radial-gradient(closest-side, rgba(56,220,255,.85), rgba(37,99,235,.35) 55%, transparent); filter: blur(18px); opacity: 0; }
-  #knobBody { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(160deg, #141b2c, #0a0e16 55%, #070a12);
-    box-shadow: inset 0 0 0 2px rgba(125,249,255,.18), inset 0 2px 0 rgba(255,255,255,.12), 0 18px 40px rgba(0,0,0,.55); overflow: hidden; }
-  #knobBody svg { position: absolute; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; }
-  #knobSheen { position: absolute; top: -30%; bottom: -30%; width: 70px; left: -120px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-20deg); }
+  #knobGlow { position: absolute; inset: -70px; border-radius: 50%; background: radial-gradient(closest-side, rgba(56,220,255,.6), rgba(37,99,235,.25) 55%, transparent); filter: blur(22px); opacity: 0; }
+  #dia { position: absolute; left: -88px; top: -88px; width: 360px; height: 360px; }
+  #pool { position: absolute; left: -40px; right: -40px; bottom: -34px; height: 60px; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(56,200,255,.55), transparent); filter: blur(10px); opacity: 0; }
 
   /* ---------- labels ---------- */
   #brand { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-weight: 700; font-size: 30px; letter-spacing: 14px;
@@ -44,7 +42,7 @@
   #word { position: absolute; left: 0; right: 0; top: 640px; display: flex; justify-content: center; font-weight: 800; font-size: 128px;
     letter-spacing: -2px; line-height: 1.1; }
   #word .m { display: inline-block; overflow: hidden; padding: 0 2px 12px; margin: 0 -2px -12px; }
-  #word .m > span { display: inline-block; background: linear-gradient(180deg, #ffffff 25%, #9fdcff 100%);
+  #word .m > span { display: inline-block; background: linear-gradient(180deg, #ffffff 0%, #e8f7ff 38%, #7cc4ff 52%, #ffffff 70%, #bfe8ff 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent; }
   #token { position: absolute; left: 0; right: 0; top: 820px; display: flex; justify-content: center; align-items: center; gap: 20px;
     font-weight: 700; font-size: 52px; color: #dbe8ff; }
@@ -69,18 +67,8 @@
     <div class="st" id="stOn">ON</div>
     <div id="knob">
       <div id="knobGlow"></div>
-      <div id="knobBody">
-        <svg viewBox="0 0 48 48"><defs>
-          <linearGradient id="dm" x1="8" y1="10" x2="40" y2="38" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#9ff8ff"/><stop offset=".5" stop-color="#22d3ee"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
-          <filter id="dg" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-          <g id="gem" filter="url(#dg)">
-            <path d="M15 12 H33 L39 19 L24 37 L9 19 Z" fill="url(#dm)"/>
-            <g stroke="#06142a" stroke-width="1.2" stroke-opacity=".45" fill="none"><path d="M9 19 H39"/><path d="M15 12 L20 19"/><path d="M33 12 L28 19"/><path d="M20 19 L24 37"/><path d="M28 19 L24 37"/></g>
-            <path d="M15.6 12.5 H22 L19 18.5 H10.5 Z" fill="#fff" fill-opacity=".25"/>
-          </g>
-        </svg>
-        <div id="knobSheen"></div>
-      </div>
+      <div id="pool"></div>
+      <canvas id="dia" width="360" height="360"></canvas>
     </div>
   </div>
   <div id="word"></div>
@@ -106,7 +94,90 @@ const $ = id => document.getElementById(id);
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 let BURST, DUST;
 
+/* 3D Dexvra diamond (same 8-sided brilliant as the intro), drawn with a transparent background */
+const MESH = (() => {
+  const V = [], F = [];
+  for (let i = 0; i < 8; i++) { const a = (i + .5) * Math.PI / 4; V.push([.56 * Math.cos(a), .42, .56 * Math.sin(a)]); }
+  for (let j = 0; j < 16; j++) { const a = j * Math.PI / 8; V.push([Math.cos(a), .12, Math.sin(a)]); }
+  V.push([0, -1.05, 0]);
+  F.push([0, 1, 2, 3, 4, 5, 6, 7]);
+  for (let i = 0; i < 8; i++) {
+    const Ti = i, Tn = (i + 1) % 8, Ga = 8 + (2 * i + 1) % 16, Gb = 8 + (2 * i + 2) % 16, Gc = 8 + (2 * i + 3) % 16;
+    F.push([Ti, Tn, Gb], [Ti, Gb, Ga], [Tn, Gc, Gb]);
+  }
+  for (let j = 0; j < 16; j++) F.push([8 + j, 8 + (j + 1) % 16, 24]);
+  return { V, F };
+})();
+const PAL = [[125, 249, 255], [34, 211, 238], [18, 185, 224], [14, 165, 233], [37, 99, 235], [34, 211, 238]];
+function pal(u) {
+  u = ((u % 1) + 1) % 1; const x = u * (PAL.length - 1), i = Math.floor(x), f = x - i;
+  const a = PAL[i], b = PAL[Math.min(i + 1, PAL.length - 1)];
+  return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+}
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const LIGHT = norm([-.55, .75, .65]), HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
+let DC, dctx;
+function drawDiamond(ctx, cx, cy, R, ry, rx, t, on, glow) {
+  const S = DC.width, D = 6, oc = S / 2;
+  dctx.clearRect(0, 0, S, S);
+  const P = MESH.V.map(([x, y, z]) => {
+    const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry);
+    const y2 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx);
+    const p = D / (D - z2);
+    return { w: [x1, y2, z2], s: [oc + x1 * p * R, oc - (y2 + .25) * p * R] };
+  });
+  const oy = -.2 * Math.cos(rx), oz = -.2 * Math.sin(rx), faces = [];
+  MESH.F.forEach((f, idx) => {
+    const a = P[f[0]].w, b = P[f[1]].w, c = P[f[2]].w;
+    let n = norm([(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                  (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])]);
+    const cen = [0, 0, 0]; f.forEach(i => { for (let q = 0; q < 3; q++) cen[q] += P[i].w[q] / f.length; });
+    if (n[0] * cen[0] + n[1] * (cen[1] - oy) + n[2] * (cen[2] - oz) < 0) n = [-n[0], -n[1], -n[2]];
+    if (-n[0] * cen[0] - n[1] * cen[1] + n[2] * (D - cen[2]) <= 0) return;
+    faces.push({ f, n, z: cen[2], idx });
+  });
+  faces.sort((p, q) => p.z - q.z);
+  for (const { f, n, idx } of faces) {
+    const pts = f.map(i => P[i].s);
+    const dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const spec = Math.pow(Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]), 28) * (.35 + .65 * on);
+    const c0 = pal(.5 + Math.atan2(n[0], n[2]) / (2 * Math.PI) * .9 + idx * .045 + t * .05);
+    const grey = (c0[0] * .3 + c0[1] * .55 + c0[2] * .15) * .55;          // unlit: cool grey glass
+    const base = [lerp(grey * .85, c0[0], on), lerp(grey * .95, c0[1], on), lerp(grey * 1.25, c0[2], on)];
+    const lvl = (.22 + .95 * dif) * (.6 + .4 * on);
+    const col = (m, a) => `rgba(${Math.min(255, base[0] * lvl * m + 255 * spec) | 0},${Math.min(255, base[1] * lvl * m + 255 * spec) | 0},${Math.min(255, base[2] * lvl * m + 255 * spec) | 0},${a})`;
+    const g = dctx.createLinearGradient(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    g.addColorStop(0, col(1.25, .97)); g.addColorStop(1, col(.7, .93));
+    dctx.beginPath(); pts.forEach(([x, y], i) => i ? dctx.lineTo(x, y) : dctx.moveTo(x, y)); dctx.closePath();
+    dctx.fillStyle = g; dctx.fill();
+    dctx.strokeStyle = `rgba(225,255,255,${.18 + .2 * on})`; dctx.lineWidth = 1.2; dctx.lineJoin = "round"; dctx.stroke();
+  }
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const x0 = cx - oc, y0 = cy - oc;
+  if (glow > 0) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1, glow);
+    ctx.filter = "blur(16px)"; ctx.drawImage(DC, x0, y0); ctx.restore();
+  }
+  ctx.drawImage(DC, x0, y0);
+  return P[0].s.map((v, i) => v + (i ? y0 : x0));
+}
+function star(ctx, x, y, size, a) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, size * .9);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.25, `rgba(150,235,255,${a * .5})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, size * .9, 0, 6.283); ctx.fill();
+  for (const [w, h] of [[size * 2.4, size * .07], [size * .07, size * 2.4]]) {
+    const lg = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) / 2);
+    lg.addColorStop(0, `rgba(255,255,255,${a})`); lg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = lg; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  }
+  ctx.restore();
+}
+
 window.setup = async function ({ logo, ticker }) {
+  DC = document.createElement("canvas"); DC.width = DC.height = 300; dctx = DC.getContext("2d");
   const r = rng(9);
   BURST = Array.from({ length: 56 }, () => ({ a: r() * 6.283, v: 220 + r() * 420, s: 4 + r() * 9, spin: (r() - .5) * 12, hue: [185, 195, 205, 215][Math.floor(r() * 4)], life: .8 + r() * .8 }));
   DUST = Array.from({ length: 70 }, () => ({ x: r() * W, y: r() * H, s: .5 + r() * 1.6, p: r() * 6.28 }));
@@ -174,9 +245,12 @@ window.render = function (t) {
   ks.left = `${26 + travel * kx}px`;
   ks.transform = `scale(${1 + stretch - squash}, ${1 - stretch * .6 + squash})`;
   $("knobGlow").style.opacity = on * (.75 + .25 * Math.sin(t * 5));
-  $("gem").style.opacity = .35 + .65 * on;
-  $("knobBody").style.filter = `saturate(${.25 + .75 * on}) brightness(${.8 + .35 * on + Math.max(0, 1 - Math.abs(t - 1.3) / .2) * .6})`;
-  $("knobSheen").style.left = `${lerp(-120, 260, eInOut3(prog(t, 2.9, 3.35)))}px`;
+  // the diamond rolls one full turn while it travels, then keeps a slow spin; it lights up as it lands
+  const ry = t * .9 + eInOut3(slide) * Math.PI * 2;
+  const land = Math.max(0, 1 - Math.abs(t - 1.3) / .2);
+  const dctxMain = $("dia").getContext("2d");
+  const tip = drawDiamond(dctxMain, 180, 180 + Math.sin(t * 2.4) * 3 * on, 74, ry, .38, t, on, on * (.6 + .15 * Math.sin(t * 4)) + land * .8);
+  $("pool").style.opacity = on * (.75 + .25 * Math.sin(t * 2.4));
 
   $("trackOn").style.opacity = on;
   $("stOff").style.opacity = 1 - prog(t, .9, 1.15);
@@ -211,7 +285,7 @@ window.render = function (t) {
     if (k <= 0 || k >= 1) continue;
     const rr = 90 + eOutExpo(k) * maxR;
     fx.strokeStyle = `rgba(125,230,255,${(1 - k) * .85})`; fx.lineWidth = w * (1 - k) + .5;
-    fx.beginPath(); fx.roundRect(cx - rr, cy - rr * .62, rr * 2, rr * 1.24, rr * .4); fx.stroke();
+    fx.beginPath(); fx.ellipse(cx, cy, rr, rr * .62, 0, 0, 6.283); fx.stroke();
   }
   for (const b of BURST) {
     const k = (t - 1.3) / b.life; if (k <= 0 || k >= 1) continue;
@@ -222,6 +296,10 @@ window.render = function (t) {
     fx.fillStyle = g; fx.beginPath(); fx.moveTo(0, -b.s); fx.lineTo(b.s * .7, 0); fx.lineTo(0, b.s); fx.lineTo(-b.s * .7, 0); fx.closePath(); fx.fill();
     fx.restore();
   }
+  // sparkles on the diamond's table
+  const kxPx = 540 - 300 + 26 - 88 + travel * kx, kyPx = 420 - 118 + 26 - 88;
+  star(fx, kxPx + tip[0], kyPx + tip[1], 80, Math.max(0, 1 - Math.abs(t - 1.42) / .2) * fade);
+  star(fx, kxPx + tip[0] + 40, kyPx + tip[1] + 20, 60, Math.max(0, 1 - Math.abs(t - 3.6) / .22) * fade);
   const fl = Math.max(0, 1 - Math.abs(t - 1.3) / .18);
   if (fl > 0) {
     const g = fx.createRadialGradient(cx, cy, 0, cx, cy, 360);
