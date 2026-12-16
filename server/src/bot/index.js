@@ -30,7 +30,7 @@ const { activate, deactivate, activeInGroup, ActivationError } = require("../ser
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
-const { installPremiumEmoji } = require("./premiumEmoji");
+const { installPremiumEmoji, importPack } = require("./premiumEmoji");
 const { createJobs } = require("./jobs");
 const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
@@ -611,8 +611,30 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     poster.afterVote(r, voter, source, { dm: false });
   }
 
+  /**
+   * First start: put the Dexvra emoji pack into the slots. Only while no
+   * pack was imported yet, so an operator's own choices are never overwritten.
+   */
+  async function syncEmojiPack() {
+    if (!config.emojiPack) return null;
+    const cfg = await Config.get();
+    if (cfg.emojiPack) return null;
+    try {
+      const r = await importPack(bot.telegram, config.emojiPack, Config);
+      log.log(
+        `[bot] emoji pack ${r.name}: ${Object.keys(r.emojis).length} slot(s) premium` +
+          (r.missing.length ? `; no match for ${r.missing.join(", ")} (pack has ${r.packChars.join(" ")})` : "")
+      );
+      return r;
+    } catch (e) {
+      log.warn(`[bot] emoji pack ${config.emojiPack} not imported: ${e.description || e.message}`);
+      return null;
+    }
+  }
+
   async function launch() {
     await bot.telegram.setMyCommands(COMMANDS).catch((e) => log.warn("[bot] setMyCommands:", e.message));
+    await syncEmojiPack();
     jobs.start();
     buyVotes.start();
     // Long polling; the promise only settles when the bot stops.
@@ -632,7 +654,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     } catch (_) {}
   }
 
-  return { bot, poster, jobs, buyVotes, panel, launch, stop, onExternalVote, standing };
+  return { bot, poster, jobs, buyVotes, panel, launch, stop, onExternalVote, standing, syncEmojiPack };
 }
 
 module.exports = { createBot, COMMANDS };
