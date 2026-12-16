@@ -152,7 +152,7 @@ const MESH = (() => {
   const fly = F.map(() => { const a = r() * Math.PI * 2; return { dx: Math.cos(a), dy: Math.sin(a), d: 260 + r() * 420, rot: (r() - .5) * 5, delay: r() * .38 }; });
   return { V, F, fly };
 })();
-const PAL = [[75, 252, 166], [34, 211, 238], [99, 140, 250], [168, 85, 247], [34, 211, 238]];
+const PAL = [[125, 249, 255], [34, 211, 238], [18, 185, 224], [14, 165, 233], [37, 99, 235], [34, 211, 238]]; // Dexvra blue
 function pal(u) {
   u = ((u % 1) + 1) % 1; const x = u * (PAL.length - 1), i = Math.floor(x), f = x - i;
   const a = PAL[i], b = PAL[Math.min(i + 1, PAL.length - 1)];
@@ -234,7 +234,7 @@ window.setup = async function ({ logo, ticker, name, chain }) {
   const r = rng(5);
   PARTS = Array.from({ length: 170 }, () => ({ a: r() * 6.283, r0: 500 + r() * 700, delay: r() * .55, dur: .55 + r() * .4, hue: [160, 190, 265][Math.floor(r() * 3)], w: .6 + r() * 1.8 }));
   DUST = Array.from({ length: 90 }, () => ({ x: r() * W, y: r() * H, s: .5 + r() * 1.5, v: 4 + r() * 14, p: r() * 6.28 }));
-  BURST = Array.from({ length: 46 }, () => ({ a: -Math.PI / 2 + (r() - .5) * 2.6, v: 280 + r() * 520, s: 5 + r() * 9, spin: (r() - .5) * 14, hue: [160, 190, 265, 300][Math.floor(r() * 4)], life: .9 + r() * .7 }));
+  BURST = Array.from({ length: 46 }, () => ({ a: -Math.PI / 2 + (r() - .5) * 2.6, v: 280 + r() * 520, s: 5 + r() * 9, spin: (r() - .5) * 14, hue: [185, 195, 205, 215][Math.floor(r() * 4)], life: .9 + r() * .7 }));
 
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   $("word").innerHTML = [..."DexVote"].map((c, i) => `<span class="m ${i < 3 ? "dex" : "vote"}"><span>${c}</span></span>`).join("");
