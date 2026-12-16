@@ -24,6 +24,7 @@ async function main() {
       tg = createBot(config.botToken);
       // Website / Mini App votes post the group's vote banner too (FourVote's watchVotes).
       app.on("dexvote:vote", (r, voter, source) => tg.onExternalVote(r, voter, source));
+      if (tg.mode === "relay") app.set("tgRelay", (u) => tg.handleRelayed(u));
       await tg.launch();
     }
   }

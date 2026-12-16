@@ -49,7 +49,7 @@ const COMMANDS = [
   { command: "help", description: "How DexVote works" },
 ];
 
-function createBot(token = config.botToken, { log = console, telegramOptions, posterOptions = {}, wallets, pollMs } = {}) {
+function createBot(token = config.botToken, { log = console, telegramOptions, posterOptions = {}, wallets, pollMs, mode = config.botMode } = {}) {
   if (!token) throw new Error("BOT_TOKEN is not set");
   const bot = new Telegraf(token, telegramOptions ? { telegram: telegramOptions } : undefined);
   // Dexvra premium emoji in every HTML text/caption this process sends.
@@ -196,7 +196,8 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       "",
       "<b>For projects</b>",
       "1. Add me to your group as an <b>admin</b> (I pin the DexVote banner).",
-      "2. In the group, send <code>/dvsetup &lt;contract address&gt;</code> — or just paste the CA.",
+      // In relay mode a bare CA in a group is the main bot's (its buy bot asks about it).
+      `2. In the group, send <code>/dvsetup &lt;contract address&gt;</code>${mode === "relay" ? "." : " — or just paste the CA."}`,
       "",
       "<b>For voters</b>",
       `Tap <b>⚡ Dexvote It!</b> on the banner. Each user gets to dexvote every ${cfg.cooldownSeconds} seconds.`,
@@ -382,7 +383,9 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       const ack = await html(ctx, "🔎 <b>DexVote</b>: looking up token…", { reply_to_message_id: ctx.message.message_id, disable_notification: true });
       return doActivate(ctx, address, null, ack.message_id);
     }
-    // A bare CA (one word) from an admin.
+    // A bare CA (one word) from an admin. In relay mode the main bot owns bare
+    // CAs in groups (its buy-bot asks about them), and it never forwards them.
+    if (mode === "relay") return next();
     const raw = text.trim();
     if (/\s/.test(raw) || !addressFamily(raw)) return next();
     if (!(await isGroupAdmin(ctx))) return next();
@@ -606,6 +609,35 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
 
   bot.catch((err, ctx) => log.error(`[bot] update ${ctx && ctx.update && ctx.update.update_id}:`, err));
 
+  // ── relay (the main Dexvra bot forwards DexVote's updates) ─────────────
+  // Registered LAST: an update that reaches it was handled by nobody above.
+  const unhandled = new WeakSet();
+  bot.use((ctx) => {
+    unhandled.add(ctx.update);
+  });
+
+  /** Chats/users DexVote is waiting on: their next plain message belongs here. */
+  function awaiting() {
+    const now = Date.now();
+    const out = [];
+    for (const [k, until] of awaitingCa) {
+      if (until <= now) continue;
+      const [chat, user] = k.split(":");
+      out.push({ chat, user, until });
+    }
+    for (const [user, st] of panel.steps) {
+      if (st.expiresAt > now) out.push({ chat: String(st.chatId), user, until: st.expiresAt });
+    }
+    return out;
+  }
+
+  /** One update from the relay. Resolves when DexVote has finished with it. */
+  async function handleRelayed(update) {
+    if (!bot.botInfo) bot.botInfo = await bot.telegram.getMe();
+    await bot.handleUpdate(update);
+    return { handled: !unhandled.has(update), awaiting: awaiting() };
+  }
+
   /** A vote cast on the website / Mini App: same group effects as a button vote. */
   function onExternalVote(r, voter, source) {
     poster.afterVote(r, voter, source, { dm: false });
@@ -633,6 +665,19 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   }
 
   async function launch() {
+    if (mode === "relay") {
+      // The main bot owns getUpdates, the webhook and the "/" menu of @dexvrabot.
+      bot.botInfo = await bot.telegram.getMe().catch((e) => {
+        log.warn("[bot] getMe:", e.message);
+        return undefined;
+      });
+      await syncEmojiPack();
+      jobs.start();
+      buyVotes.start();
+      log.log(`[bot] @${config.botUsername} relay mode: updates arrive from the main Dexvra bot (POST /internal/telegram)`);
+      if (!config.relaySecret) log.error("[bot] DEXVOTE_RELAY_SECRET is not set: the main bot's updates will be refused, nothing will answer");
+      return;
+    }
     await bot.telegram.setMyCommands(COMMANDS).catch((e) => log.warn("[bot] setMyCommands:", e.message));
     await syncEmojiPack();
     jobs.start();
@@ -649,12 +694,14 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     buyVotes.stop();
     poster.stop();
     clearInterval(gcTimer);
-    try {
-      bot.stop(reason);
-    } catch (_) {}
+    if (mode !== "relay") {
+      try {
+        bot.stop(reason);
+      } catch (_) {}
+    }
   }
 
-  return { bot, poster, jobs, buyVotes, panel, launch, stop, onExternalVote, standing, syncEmojiPack };
+  return { bot, poster, jobs, buyVotes, panel, launch, stop, onExternalVote, standing, syncEmojiPack, handleRelayed, awaiting, mode };
 }
 
 module.exports = { createBot, COMMANDS };

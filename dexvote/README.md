@@ -246,19 +246,35 @@ Errors carry a `code`:
   Then set `MINIAPP_SHORT_NAME=rank`, so DexRank opens inside Telegram, including from groups.
 
 ### 2. Server
-Requires Node 20+ and MongoDB 6+. The banner text needs a system font (DejaVu is on most Linux servers).
+Requires Node 18+ and MongoDB 6+ (tested on Node 18 and 22). The banner text needs a system font (DejaVu is on most Linux servers).
+
+On the Dexvra server the repo is at `/opt/dexvra`, and DexVote is the `dexvote/` folder. First start:
 
 ```bash
-cd dexvote
-npm run install:all
-cp server/.env.example server/.env    # fill it in (see below)
-npm run build                         # builds web/dist, served by the server
-npm test                              # needs MongoDB on 127.0.0.1:27017 (or TEST_MONGO_URI)
-pm2 start ecosystem.config.js         # ONE instance only (long polling)
+cd /opt/dexvra/dexvote && npm run install:all && npm run build && pm2 start ecosystem.config.js && pm2 save
 ```
 
+Fill in `server/.env` before that (copy `server/.env.example`; see below). After the first start,
+`npm run deploy` in `/opt/dexvra` installs, builds and restarts DexVote whenever `dexvote/` changes.
+
+#### One bot, two apps: relay mode
+@dexvrabot is also the main Dexvra bot (`bot/`), which long-polls its updates. Telegram lets one process
+poll a token; a second poller gets 409 Conflict and one of the two goes deaf. So DexVote never polls:
+
+- the main bot forwards DexVote's updates to `POST /internal/telegram` on this server
+  (`bot/src/dexvoteRelay.js`): `dv_` buttons, `/dexvote` `/dvsetup` `/dexrank` `/dextrending` `/delact`
+  and every `/dv…` command, `?start=vote` / `?startgroup=dexvote`, and the next message of a user DexVote
+  asked to paste a CA;
+- a bare CA pasted in a group stays with the main bot's buy bot; `/start` with no payload is the main menu;
+- the secret: `DEXVOTE_RELAY_SECRET` in `server/.env` = `INTERNAL_API_TOKEN` in `bot/.env`
+  (or set `DEXVOTE_RELAY_SECRET` in both). The URL defaults to `http://127.0.0.1:8080/internal/telegram`;
+  set `DEXVOTE_RELAY_URL` in `bot/.env` if DexVote's `PORT` is not 8080;
+- the main bot owns the "/" command menu and the webhook; DexVote does not touch them.
+
+`DEXVOTE_BOT_MODE=polling` is only for a bot token of DexVote's own.
+
 What `server/.env` needs:
-- **always:** `BOT_TOKEN`, `MONGO_URI`, `PUBLIC_URL`, `SESSION_SECRET`, `ADMIN_IDS`;
+- **always:** `BOT_TOKEN` (the same @dexvrabot token as `bot/.env`), `MONGO_URI`, `PUBLIC_URL`, `SESSION_SECRET`, `ADMIN_IDS`, `DEXVOTE_RELAY_SECRET`;
 - **channels:** `DEXVOTE_CHANNEL`, `DEXVOTE_TRENDING_CHANNEL`, `DEXVOTE_REPORTS_CHANNEL`;
 - **Buy Votes:** `WALLET_ENC_KEY`, `TREASURY_EVM` (ethereum, bsc, base, monad, robinhood), `TREASURY_SOLANA`, `TREASURY_TRON`, and private RPCs (`RPC_*`) for production.
   **Back up `WALLET_ENC_KEY`**: without it, an unswept invoice wallet cannot be opened.

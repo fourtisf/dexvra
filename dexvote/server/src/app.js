@@ -5,8 +5,18 @@ const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
 const config = require("./config");
+const crypto = require("crypto");
 
-function createApp() {
+/** Constant-time compare of the relay secret. */
+function secretOk(got, want) {
+  if (!want || want.length < 24 || typeof got !== "string") return false;
+  const a = crypto.createHash("sha256").update(got).digest();
+  const b = crypto.createHash("sha256").update(want).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function createApp({ relaySecret } = {}) {
+  const secret = () => (relaySecret !== undefined ? relaySecret : config.relaySecret);
   const app = express();
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
@@ -30,9 +40,28 @@ function createApp() {
     })
   );
   if (config.corsOrigins.length) app.use("/api", cors({ origin: config.corsOrigins }));
+  // The main Dexvra bot (bot/) owns getUpdates for @dexvrabot and forwards
+  // DexVote's updates here. Answers once DexVote has handled the update, with
+  // the chats/users it now waits on, so the relay can route their next message.
+  app.post("/internal/telegram", express.json({ limit: "256kb" }), async (req, res) => {
+    if (!secretOk(req.get("x-dexvote-relay-secret"), secret())) return res.status(401).json({ ok: false, error: "bad relay secret" });
+    const handle = app.get("tgRelay");
+    if (!handle) return res.status(503).json({ ok: false, error: "the DexVote bot is not running here" });
+    const update = req.body;
+    if (!update || typeof update !== "object" || !Number.isFinite(update.update_id)) {
+      return res.status(400).json({ ok: false, error: "not a Telegram update" });
+    }
+    try {
+      const r = await handle(update);
+      return res.json({ ok: true, ...r });
+    } catch (e) {
+      return res.status(500).json({ ok: false, error: e.message });
+    }
+  });
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/health", (req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()) }));
+
   app.use("/api", require("./routes/api"));
 
   // The website (also the Mini App). SPA fallback for client routes.
@@ -46,4 +75,4 @@ function createApp() {
   return app;
 }
 
-module.exports = { createApp };
+module.exports = { createApp, secretOk };

@@ -117,7 +117,7 @@ fi
 # commits the script verifies and restarts nothing, which is what makes a second
 # run a report rather than another rebuild — but a stale process is then found
 # by the verify and named, and --all is what fixes it.
-DO_WEB=0; DO_BOTS=0; DO_TRADE=0
+DO_WEB=0; DO_BOTS=0; DO_TRADE=0; DO_DEXVOTE=0
 if [ "$BEFORE" = "$AFTER" ]; then
   CHANGED=""
 else
@@ -133,13 +133,16 @@ fi
 # the red that teaches its reader to ignore red. Next reads no root markdown.
 BOT_PATHS='^(bot|shared)/'
 TRADE_PATHS='^(tradebot|shared)/'
-WEB_PATHS_E='^(bot|tradebot)/|^[^/]+\.md$'   # the web test is an INVERTED match
+WEB_PATHS_E='^(bot|tradebot|dexvote)/|^[^/]+\.md$'   # the web test is an INVERTED match
 
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
     bot/*)      DO_BOTS=1 ;;
     tradebot/*) DO_TRADE=1 ;;
+    # DexVote is its own Node app (dexvote/server, pm2 "dexvote"): no Next
+    # build for it, and the web app is not behind over it.
+    dexvote/*)  DO_DEXVOTE=1 ;;
     shared/*)   DO_WEB=1; DO_BOTS=1; DO_TRADE=1 ;;
     */*)        DO_WEB=1 ;;
     *.md)       ;;
@@ -242,7 +245,13 @@ if command -v pm2 >/dev/null 2>&1; then
 fi
 
 [ "$FORCE_BOTS" = "1" ] && DO_BOTS=1
-if [ "$FORCE_ALL" = "1" ]; then DO_WEB=1; DO_BOTS=1; DO_TRADE=1; fi
+if [ "$FORCE_ALL" = "1" ]; then DO_WEB=1; DO_BOTS=1; DO_TRADE=1; DO_DEXVOTE=1; fi
+
+# DexVote is deployed only on a box that runs it. Before its first start
+# (server/.env filled in, `pm2 start` once) a dexvote/ change installs and
+# restarts nothing, and the scope says how to start it.
+DEXVOTE_RUNS=0
+command -v pm2 >/dev/null 2>&1 && pm2 describe dexvote >/dev/null 2>&1 && DEXVOTE_RUNS=1
 
 step "Scope"
 if [ -n "$HEALED" ]; then
@@ -259,7 +268,15 @@ else
     "$([ "$DO_WEB" = 1 ] && echo 'rebuild + restart' || echo 'untouched')" \
     "$([ "$DO_BOTS" = 1 ] && echo 'restart (dexvra-bot + dexvra-adminbot)' || echo 'untouched')" \
     "$([ "$DO_TRADE" = 1 ] && echo 'restart' || echo 'untouched')"
+  if [ "$DO_DEXVOTE" = 1 ] && [ "$DEXVOTE_RUNS" = 1 ]; then
+    echo "dexvote   install + build + restart"
+  elif [ "$DO_DEXVOTE" = 1 ]; then
+    echo "dexvote   not running under pm2 on this box — nothing to restart."
+    echo "          First start: fill in dexvote/server/.env (see dexvote/README.md), then"
+    echo "          cd /opt/dexvra/dexvote && npm run install:all && npm run build && pm2 start ecosystem.config.js && pm2 save"
+  fi
 fi
+[ "$DEXVOTE_RUNS" = 1 ] || DO_DEXVOTE=0
 
 # ── 3. Dependencies ───────────────────────────────────────────────────────
 # `npm ci` from the lockfile, never `npm install`: a deploy must install the
@@ -280,7 +297,12 @@ if [ "$DO_WEB" = "1" ]; then
 fi
 [ "$DO_BOTS" = "1" ]  && { echo "· bot";      (cd bot && npm ci --no-audit --no-fund); }
 [ "$DO_TRADE" = "1" ] && { echo "· tradebot"; (cd tradebot && npm ci --no-audit --no-fund); }
-[ "$DO_WEB$DO_BOTS$DO_TRADE" = "000" ] && echo "nothing to install"
+if [ "$DO_DEXVOTE" = "1" ]; then
+  echo "· dexvote (server + website)"
+  (cd dexvote/server && npm ci --omit=dev --no-audit --no-fund)
+  (cd dexvote/web && npm ci --no-audit --no-fund && npm run build)
+fi
+[ "$DO_WEB$DO_BOTS$DO_TRADE$DO_DEXVOTE" = "0000" ] && echo "nothing to install"
 true
 
 # ── 4. Tests before build ─────────────────────────────────────────────────
@@ -370,7 +392,11 @@ if [ "$DO_TRADE" = "1" ]; then
     fi
   done
 fi
-[ "$DO_WEB$DO_BOTS$DO_TRADE" = "000" ] && echo "nothing restarted"
+if [ "$DO_DEXVOTE" = "1" ]; then
+  echo "· dexvote"
+  pm2 restart dexvote --update-env
+fi
+[ "$DO_WEB$DO_BOTS$DO_TRADE$DO_DEXVOTE" = "0000" ] && echo "nothing restarted"
 true
 
 # ── 7. Verify EVERY process is on the commit it should be ─────────────────

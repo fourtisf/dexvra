@@ -1,5 +1,7 @@
-// pm2 start ecosystem.config.js   — ONE instance: the bot uses long polling,
-// and two pollers on the same token fight over updates (409 Conflict).
+// pm2 start ecosystem.config.js && pm2 save   — ONE instance.
+// In relay mode (the default) DexVote does not poll: the main Dexvra bot
+// (bot/, same @dexvrabot token) forwards its updates. npm run deploy restarts
+// this process when dexvote/ changes.
 module.exports = {
   apps: [
     {
