@@ -43,6 +43,9 @@ const config = Object.freeze({
   reportsChannel: (process.env.DEXVOTE_REPORTS_CHANNEL || "").trim(),
   // Banner bases uploaded by an operator + rendered banner cache.
   dataDir: process.env.DATA_DIR || require("path").join(__dirname, "..", "data"),
+  // Render each token's own ACTIVATED video (needs Playwright/Chromium + ffmpeg,
+  // see video/README.md). Off with DEXVOTE_VIDEO_RENDER=0; the generic video is used then.
+  videoRender: process.env.DEXVOTE_VIDEO_RENDER !== "0" && process.env.NODE_ENV !== "test",
 
   // ── Buy Votes ──
   // 32-byte hex key encrypting each invoice wallet's private key at rest.

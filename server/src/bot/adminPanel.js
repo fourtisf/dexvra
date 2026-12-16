@@ -356,6 +356,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
     const n = (k) => btn(`${NUMBERS[k].label} (${render.fmt(cfg[k])}${NUMBERS[k].unit})`, `dv_num_${k}`);
     return show(ctx, "⏱ <b>Behaviour & Timing</b>", [
       [n("cooldownSeconds")],
+      [btn(`🎬 Activation Video ${onOff(cfg.activationVideoEnabled)}`, "dv_toggle_activationVideo")],
       [btn(`🔄 Auto-Heartbeat ${onOff(cfg.heartbeatEnabled)}`, "dv_toggle_heartbeat")],
       [n("heartbeatMinutes")],
       [btn(`🕐 Reminder ${onOff(cfg.reminderEnabled)}`, "dv_toggle_reminder")],
@@ -565,7 +566,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
   act("dv_set_handle", (ctx) => ask(ctx, "handle", "📣 Send the brand handle shown under activation/reminder banners (e.g. @dexvote). <code>/clear</code> = none."));
 
   // behaviour
-  act(/^dv_toggle_(heartbeat|reminder)$/, async (ctx) => {
+  act(/^dv_toggle_(heartbeat|reminder|activationVideo)$/, async (ctx) => {
     const field = `${ctx.match[1]}Enabled`;
     const cfg = await Config.get();
     await setCfg({ $set: { [field]: cfg[field] === false } });

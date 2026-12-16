@@ -1,0 +1,92 @@
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const { createActivationVideo } = require("../src/bot/activationVideo");
+
+const quiet = { log() {}, warn() {}, error() {} };
+const token = { tokenKey: "bsc:0xabc", symbol: "$ONE", logoUrl: "https://img/x.png" };
+let tmp, generic;
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dexvote-video-"));
+  generic = path.join(tmp, "generic.mp4");
+  fs.writeFileSync(generic, "generic");
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+test("generic video until the token's own render exists; one render for concurrent asks", async () => {
+  const asked = [];
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    log: quiet,
+    renderImpl: async (o) => {
+      asked.push(o);
+      await new Promise((r) => setTimeout(r, 20));
+      fs.writeFileSync(o.out, "own");
+    },
+  });
+  expect(v.pick(token)).toBe(generic);
+  const [a, b] = await Promise.all([v.render(token), v.render(token)]);
+  expect(a).toBe(v.pathFor(token));
+  expect(b).toBe(a);
+  expect(asked).toHaveLength(1);
+  expect(asked[0]).toMatchObject({ ticker: "ONE", logo: "https://img/x.png" });
+  expect(v.pick(token)).toBe(a);
+  expect(fs.readdirSync(path.join(tmp, "videos"))).toEqual([path.basename(a)]); // no temp file left
+  // A different logo is a different video.
+  expect(v.pathFor({ ...token, logoUrl: "https://img/y.png" })).not.toBe(a);
+});
+
+test("bytes first, the Telegram file_id once Telegram has the file", () => {
+  const v = createActivationVideo({ generic, renderEnabled: false, log: quiet });
+  expect(v.media(generic).source.toString()).toBe("generic");
+  v.remember(generic, { animation: { file_id: "AAA" } });
+  expect(v.media(generic)).toBe("AAA");
+});
+
+test("no renderer on the server: logged once, then the generic video for good", async () => {
+  const warns = [];
+  let calls = 0;
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    log: { ...quiet, warn: (m) => warns.push(m) },
+    renderImpl: async () => {
+      calls += 1;
+      throw new Error("Cannot find module 'playwright'");
+    },
+  });
+  expect(await v.render(token)).toBeNull();
+  expect(await v.render({ ...token, tokenKey: "bsc:0xdef" })).toBeNull();
+  expect(calls).toBe(1);
+  expect(v.renderEnabled).toBe(false);
+  expect(warns).toHaveLength(1);
+  expect(v.pick(token)).toBe(generic);
+});
+
+test("a failed render leaves no file and is tried again next time", async () => {
+  let fail = true;
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    log: quiet,
+    renderImpl: async (o) => {
+      fs.writeFileSync(o.out, "half");
+      if (fail) throw new Error("timeout");
+      fs.writeFileSync(o.out, "own");
+    },
+  });
+  expect(await v.render(token)).toBeNull();
+  expect(fs.readdirSync(path.join(tmp, "videos"))).toEqual([]);
+  fail = false;
+  expect(await v.render(token)).toBe(v.pathFor(token));
+});
+
+test("the shipped generic video is there", () => {
+  const { GENERIC } = require("../src/bot/activationVideo");
+  expect(fs.statSync(GENERIC).size).toBeGreaterThan(100000);
+});

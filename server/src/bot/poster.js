@@ -4,7 +4,9 @@
  * voteHandler + activationPin + globalBroadcast + reportsChannel +
  * trendingTrigger, in one place:
  *
- *   activate → activation banner, pinned
+ *   activate → the ACTIVATED video (generic at once, swapped for the
+ *              token's own render when it is ready), pinned; the banner
+ *              photo when video is off or refused
  *   vote     → a NEW vote banner in the group, mirror to DEXVOTE_CHANNEL,
  *              audit to DEXVOTE_REPORTS_CHANNEL, re-caption the pinned
  *              activation banner, trending post when a threshold is crossed
@@ -22,6 +24,7 @@ const { Token, Config } = require("../models");
 const { isTelegramGroup } = require("../models/Token");
 const { rankRows, standing } = require("../services/leaderboard");
 const { buildBanner } = require("./banner");
+const { createActivationVideo } = require("./activationVideo");
 const render = require("./render");
 
 const CAPTION_DEBOUNCE_MS = 3000;
@@ -33,7 +36,10 @@ const isGone = (e) =>
   /message to edit not found|MESSAGE_ID_INVALID|chat not found|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|bot is not a member/i.test(
     errText(e)
   );
-const isMediaRefused = (e) => /PHOTO|IMAGE|wrong file|failed to get HTTP URL|file is too big|wrong type/i.test(errText(e));
+const isMediaRefused = (e) =>
+  /PHOTO|IMAGE|ANIMATION|VIDEO|DOCUMENT|wrong file|failed to get HTTP URL|file is too big|wrong type|not enough rights to send (animations|videos|media)|CHAT_SEND_(GIFS|MEDIA|VIDEOS)_FORBIDDEN/i.test(
+    errText(e)
+  );
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Per-chat FIFO with spacing, 429 handling and keyed coalescing. */
@@ -85,7 +91,9 @@ function createChatQueue({ gapMs = 3000, log = console } = {}) {
   return { enqueue, idle };
 }
 
-function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
+function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = {}) {
+  // null turns the video off entirely (tests); undefined = the real one.
+  if (video === undefined) video = createActivationVideo({ log });
   const groupQ = createChatQueue({ gapMs: gapMs == null ? 3000 : gapMs, log });
   const channelQ = createChatQueue({ gapMs: channelGapMs == null ? 3100 : channelGapMs, log });
   const captionTimers = new Map();
@@ -121,11 +129,68 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     });
   }
 
+  /**
+   * The activation post: the ACTIVATED video when it is on and Telegram takes
+   * it, else the banner photo (else text).
+   */
+  async function sendActivationMedia(chatId, token, caption, replyMarkup, cfg) {
+    const file = video && cfg.activationVideoEnabled !== false ? video.pick(token) : null;
+    if (file) {
+      try {
+        const extra = { caption, parse_mode: "HTML" };
+        if (replyMarkup) extra.reply_markup = replyMarkup;
+        const msg = await telegram.sendAnimation(chatId, video.media(file), extra);
+        video.remember(file, msg);
+        if (msg && typeof msg === "object") msg.videoFile = file;
+        return msg;
+      } catch (e) {
+        if (!isMediaRefused(e)) throw e;
+        log.warn(`[poster] animation refused in ${chatId}, sending the banner: ${errText(e)}`);
+      }
+    }
+    return sendBanner(chatId, token, "activation", caption, replyMarkup, cfg);
+  }
+
+  /**
+   * Swap the pinned activation post's generic video for the token's own
+   * render once it exists. Only while that post is still the pinned card.
+   */
+  function upgradeActivationVideo(token, messageId) {
+    if (!video || !video.renderEnabled) return Promise.resolve(false);
+    return video.render(token).then((file) => {
+      if (!file) return false;
+      return groupQ.enqueue(token.groupId, `media:${token._id}`, async () => {
+        const fresh = await Token.findById(token._id).lean();
+        if (!fresh || !fresh.active || fresh.cardMessageId !== messageId) return false;
+        const { cfg, standing: st, top } = await context(fresh);
+        if (cfg.activationVideoEnabled === false) return false;
+        const caption = render.activationCaption({ token: fresh, standing: st, cfg, top });
+        try {
+          const edited = await telegram.editMessageMedia(
+            fresh.groupId,
+            messageId,
+            undefined,
+            { type: "animation", media: video.media(file), caption, parse_mode: "HTML" },
+            { reply_markup: render.voteKeyboard(fresh, cfg) }
+          );
+          video.remember(file, edited);
+          return true;
+        } catch (e) {
+          if (isGone(e) || isNotModified(e) || isMediaRefused(e) || /can't be edited|there is no media/i.test(errText(e))) {
+            log.warn(`[poster] could not swap in the ${fresh.symbol} video in ${fresh.groupId}: ${errText(e)}`);
+            return false;
+          }
+          throw e;
+        }
+      });
+    });
+  }
+
   /** Post the activation banner, pin it quietly, remember it. */
   async function postActivation(token, { pin = true } = {}) {
     const { cfg, standing: st, top } = await context(token);
     const caption = render.activationCaption({ token, standing: st, cfg, top });
-    const msg = await sendBanner(token.groupId, token, "activation", caption, render.voteKeyboard(token, cfg), cfg);
+    const msg = await sendActivationMedia(token.groupId, token, caption, render.voteKeyboard(token, cfg), cfg);
     if (pin) {
       try {
         await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true });
@@ -142,6 +207,13 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
         { _id: token._id },
         { $set: { cardMessageId: msg.message_id, cardRefreshedAt: new Date(), lastHeartbeatAt: new Date() } }
       );
+      // Posted the generic video: put the token's own one in when it is rendered.
+      if (msg.videoFile && video && msg.videoFile !== video.ready(token)) {
+        msg.videoUpgrade = upgradeActivationVideo(token, msg.message_id).catch((e) => {
+          log.warn(`[poster] video swap for ${token.tokenKey}: ${errText(e)}`);
+          return false;
+        });
+      }
     }
     return msg;
   }
@@ -298,6 +370,8 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
     sendBanner,
     postActivation,
     refreshActivation,
+    upgradeActivationVideo,
+    video,
     scheduleActivationRefresh,
     postVoteBanner,
     announceTrending,

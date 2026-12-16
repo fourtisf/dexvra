@@ -143,17 +143,39 @@ Rules:
 Drawn with sharp: the token logo (a monogram when it has none) and `$TICKER` on a base image.
 There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
 - Upload, test and position them in `/dvsettings` → 🎬 Banners & Media.
-- Static images for now; GIF/MP4 banners come later.
+- The activation banner is a video (below); the other three are still images.
+
+### ACTIVATED video
+The activation post (and its heartbeat reposts) is the looping ACTIVATED video from [`video/`](video/README.md):
+a transparent 3D Dexvra diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
+It is sent with `sendAnimation` without an audio track, so Telegram shows it as a GIF.
+1. **At once:** the generic video in `server/assets/activated.mp4` (no token on it), so activation never waits.
+2. **In the background:** the server renders the token's own video, about 40 s, one at a time, cached in `DATA_DIR/videos`.
+   When it is ready, it replaces the media of the pinned post (`editMessageMedia`, same caption and buttons).
+   Heartbeats after that post the token's own video straight away.
+3. **Fallback:** if a group refuses animations, the banner photo is posted instead.
+   - `/dvsettings` → ⏱ Behaviour → 🎬 Activation Video turns the video off for all groups.
+   - Telegram's `file_id` is reused, so each file is uploaded once.
+
+Per-token rendering needs Playwright/Chromium and ffmpeg on the server:
+
+```bash
+npm --prefix video ci
+npx --prefix video playwright install --with-deps chromium
+apt-get install -y ffmpeg
+```
+
+Without them the bot logs it once and keeps posting the generic video. `DEXVOTE_VIDEO_RENDER=0` turns rendering off.
 
 ### Admin panel — `/dvsettings` (FourVote's `/fvsettings`)
-For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's panel edits, except GIF/MP4 banners (coming later):
+For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's panel edits, except uploading your own GIF/MP4 banners:
 
 | Section | What it does |
 |---|---|
 | 🪙 **Tokens** | add a token manually (votable on the website), edit a token's votes, list all, reset votes, pause/resume, delete, reset the period for all tokens, unpause all |
 | 🎬 **Banners & Media** | upload the activation / vote / reminder / trending base image, 🔬 test each one, reset to built-in, 🧹 regenerate all, 🎨 logo overlay (logo size/position, ticker size/position) |
 | ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), premium emoji per slot (⚡ 📊 🚀 ⏱ 🔥 💎 ⏳), rank emojis 1–20, chain emojis, DexTrending link, brand name and handle |
-| ⏱ **Behaviour & Timing** | cooldown, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
+| ⏱ **Behaviour & Timing** | cooldown, activation video on/off, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
 | 💰 **Buy Votes Pricing** | price of every package on every chain |
 | 🛡 **Moderation & Stats** | stats dashboard, ban / unban |
 
@@ -243,6 +265,7 @@ For local development, run `npm --prefix server run dev` and `npm --prefix web r
 **Not included:**
 - **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
   public ranking that projects pay to climb. DexVote does not fake votes.
-- **GIF/MP4 banners**: later.
+- **Uploading your own GIF/MP4 banners.** The activation post uses DexVote's own ACTIVATED video; the vote,
+  reminder and trending banners are still images.
 - FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
   DexVote has no listing site; a token only needs a DexScreener pair.

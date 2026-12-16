@@ -38,6 +38,8 @@ const configSchema = new mongoose.Schema(
     heartbeatMinutes: { type: Number, default: 5, min: 1, max: 1440 },
     reminderEnabled: { type: Boolean, default: true },
     reminderMinutes: { type: Number, default: 60, min: 1, max: 10080 },
+    // Post the ACTIVATED video as the activation banner (off = the banner photo).
+    activationVideoEnabled: { type: Boolean, default: true },
     // Admin-edited message templates: key → { text, entities } exactly as the
     // operator sent them (premium emoji and formatting kept).
     textTemplates: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },

@@ -179,7 +179,11 @@ test("behaviour: numbers are validated; heartbeat toggles", async () => {
   expect((await Config.get()).cooldownSeconds).toBe(30);
   await tg.bot.handleUpdate(cb(OP, "dv_toggle_heartbeat"));
   expect((await Config.get()).heartbeatEnabled).toBe(false);
-  expect(sent("editMessageText").pop().payload.reply_markup.inline_keyboard[1][0].text).toBe("🔄 Auto-Heartbeat 🔴 OFF");
+  const labels = () => sent("editMessageText").pop().payload.reply_markup.inline_keyboard.map((r) => r[0].text);
+  expect(labels()).toContain("🔄 Auto-Heartbeat 🔴 OFF");
+  await tg.bot.handleUpdate(cb(OP, "dv_toggle_activationVideo"));
+  expect((await Config.get()).activationVideoEnabled).toBe(false);
+  expect(labels()).toContain("🎬 Activation Video 🔴 OFF");
 });
 
 test("pricing, premium emoji slot, rank emoji, chain emoji", async () => {

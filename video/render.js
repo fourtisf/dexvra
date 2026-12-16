@@ -76,7 +76,8 @@ async function main() {
     const gifLike = await page.evaluate(() => !!window.GIFLIKE);
     await page.setViewportSize({ width: W, height: H });
     await page.evaluate((p) => window.setup(p), {
-      logo: o.logo ? await logoDataUrl(o.logo) : "",
+      // A logo that will not download costs the logo, not the video.
+      logo: o.logo ? await logoDataUrl(o.logo).catch((e) => (console.error(`logo skipped: ${e.message}`), "")) : "",
       ticker,
       name: typeof o.name === "string" ? o.name : "",
       chain: typeof o.chain === "string" ? o.chain : "",
