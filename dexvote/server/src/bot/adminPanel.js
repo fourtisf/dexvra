@@ -235,7 +235,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       [btn("🏆 Rank Emojis (1..20)", "dv_remo")],
       [btn("⛓ Chain Emojis", "dv_cemo")],
       [btn("✏️ Edit Templates", "dv_tmpl")],
-      [btn(`🔥 DexTrending Link${cfg.trendingUrl ? " ✅" : ""}`, "dv_set_trendurl")],
+      [btn(`⚡ DexVote Button Link${cfg.trendingUrl ? " ✅" : ""}`, "dv_set_trendurl")],
       [btn(`🏷 Brand: ${cfg.brandName}`, "dv_set_brand")],
       [btn(`📣 Brand handle: ${cfg.brandHandle || "—"}`, "dv_set_handle")],
       back(),
@@ -580,7 +580,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
     await setCfg({ $unset: { [`textTemplates.${ctx.match[1]}`]: 1 } });
     return templateCard(ctx, ctx.match[1]);
   });
-  act("dv_set_trendurl", (ctx) => ask(ctx, "trend_url", "🔥 Send the DexTrending button link (https://…). <code>/clear</code> = trending channel / website."));
+  act("dv_set_trendurl", (ctx) => ask(ctx, "trend_url", "⚡ Send the link for the ⚡ DexVote button (https://…). <code>/clear</code> = the DexVote channel."));
   act("dv_set_brand", (ctx) => ask(ctx, "brand", "🏷 Send the brand name (max 40 characters)."));
   act("dv_set_handle", (ctx) => ask(ctx, "handle", "📣 Send the brand handle shown under activation/reminder banners (e.g. @dexvote). <code>/clear</code> = none."));
 
@@ -715,11 +715,11 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       case "trend_url": {
         if (isClear) {
           await setCfg({ $set: { trendingUrl: "" } });
-          return done("✅ DexTrending link cleared.");
+          return done("✅ DexVote button link cleared (back to the DexVote channel).");
         }
         if (!render.safeUrl(text)) return done("❌ Send an https:// link.");
         await setCfg({ $set: { trendingUrl: render.safeUrl(text) } });
-        return done(`✅ DexTrending → ${render.esc(render.safeUrl(text))}`);
+        return done(`✅ ⚡ DexVote button → ${render.esc(render.safeUrl(text))}`);
       }
       case "brand": {
         if (!text) return done("❌ Send a name.");

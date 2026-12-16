@@ -11,7 +11,7 @@
  *   /dextrending            most voted in the last 24h
  *   A bare contract address pasted by a group admin → "Activate DexVote?"
  *
- * Banner buttons: ⚡ Dexvote It! · ⚡ Buy Votes · 📊 DexRank · 🔥 DexTrending
+ * Banner buttons: ⚡ Dexvote It! · ⚡ Buy Votes · 📊 DexRank (website) · ⚡ DexVote (@dexvravote)
  *
  * Operator (ADMIN_IDS), in DM:
  *   /dvstats · /dvban <userId> [reason] · /dvunban <userId>

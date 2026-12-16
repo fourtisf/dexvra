@@ -105,6 +105,20 @@ function leaderboardUrl(view = "rank") {
   return siteUrl(view);
 }
 
+/** 📊 DexRank button: the DexVote website's DexRank (never the Mini App link). */
+function rankUrl() {
+  return siteUrl("rank");
+}
+
+/** ⚡ DexVote button: operator link (/dvsettings) → DEXVOTE_CHANNEL → the official @dexvravote. */
+function channelUrl(cfg) {
+  const custom = safeUrl(cfg && cfg.trendingUrl);
+  if (custom) return custom;
+  const ch = String(config.announceChannel || "");
+  if (/^@[A-Za-z0-9_]{4,}$/.test(ch)) return `https://t.me/${ch.slice(1)}`;
+  return "https://t.me/dexvravote";
+}
+
 /** 🔥 DexTrending target: operator link → trending channel → website. */
 function trendingUrl(cfg) {
   const custom = safeUrl(cfg && cfg.trendingUrl);
@@ -196,7 +210,7 @@ function cooldownToast(cfg, token, secondsLeft) {
 /**
  *   [⚡ Dexvote It!]
  *   [⚡ Buy Votes]
- *   [📊 DexRank] [🔥 DexTrending]
+ *   [📊 DexRank → website] [⚡ DexVote → @dexvravote]
  */
 function voteKeyboard(token, cfg) {
   return {
@@ -204,8 +218,8 @@ function voteKeyboard(token, cfg) {
       [{ text: "⚡ Dexvote It!", callback_data: `dv_vote_${token._id}` }],
       [{ text: "⚡ Buy Votes", callback_data: `dv_buy_${token._id}` }],
       [
-        { text: "📊 DexRank", url: leaderboardUrl("rank") },
-        { text: "🔥 DexTrending", url: trendingUrl(cfg) },
+        { text: "📊 DexRank", url: rankUrl() },
+        { text: "⚡ DexVote", url: channelUrl(cfg) },
       ],
     ],
   };
@@ -216,8 +230,8 @@ function voteSuccessKeyboard(token, returnGroupUrl, cfg) {
   if (returnGroupUrl) rows.push([{ text: "↗ Return to Group", url: returnGroupUrl }]);
   rows.push([{ text: "⚡ Dexvote Again", callback_data: `dv_vote_${token._id}` }]);
   rows.push([
-    { text: "📊 DexRank", url: leaderboardUrl("rank") },
-    { text: "🔥 DexTrending", url: trendingUrl(cfg) },
+    { text: "📊 DexRank", url: rankUrl() },
+    { text: "⚡ DexVote", url: channelUrl(cfg) },
   ]);
   return { inline_keyboard: rows };
 }
@@ -474,6 +488,8 @@ module.exports = {
   leaderboardUrl,
   siteUrl,
   trendingUrl,
+  rankUrl,
+  channelUrl,
   top3Block,
   tokenRepl,
   activationCaption,
