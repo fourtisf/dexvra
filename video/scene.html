@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-SemiBold.otf"); font-weight: 600; }
+  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-ExtraBold.otf"); font-weight: 800; }
+  :root { --w: 1800px; --h: 782px; }
+  html, body { margin: 0; width: var(--w); height: var(--h); overflow: hidden; background: #04050b; }
+  body { font-family: "DV Display", "Inter", sans-serif; }
+  #stage { position: absolute; inset: 0; overflow: hidden; perspective: 1400px; }
+
+  /* ---------- background ---------- */
+  .bg { position: absolute; inset: 0;
+    background:
+      radial-gradient(1100px 620px at 50% 55%, #0d1030 0%, #070818 55%, #04050b 100%); }
+  .vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(130% 120% at 50% 50%, transparent 55%, rgba(0,0,0,.75) 100%); }
+  .grain { position: absolute; inset: -50%; opacity: .07; mix-blend-mode: overlay; }
+  #streaks { position: absolute; inset: 0; }
+  #bloom { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px 0 0 -450px;
+    border-radius: 50%; filter: blur(60px); opacity: 0; }
+  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #fff 0%, rgba(160,240,255,.6) 18%, rgba(124,58,237,0) 55%); opacity: 0; mix-blend-mode: screen; }
+
+  /* ---------- brand corner ---------- */
+  #brand { position: absolute; right: 56px; top: 40px; display: flex; align-items: center; gap: 12px;
+    color: #fff; font-weight: 700; font-size: 26px; letter-spacing: 1.5px; }
+  #brand svg { width: 34px; height: 34px; filter: drop-shadow(0 0 10px rgba(34,211,238,.55)); }
+
+  /* ---------- title / pill ---------- */
+  #titleWrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
+  #pill { position: absolute; left: 50%; top: 50%; width: 560px; height: 150px; margin: -75px 0 0 -280px; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(28,24,62,.92), rgba(12,12,32,.92));
+    box-shadow: 0 0 0 2px rgba(168,85,247,.55) inset, 0 0 40px rgba(124,58,237,.55), 0 0 120px rgba(34,211,238,.18);
+    opacity: 0; }
+  #pill::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
+    background: linear-gradient(90deg, #4bfca6, #22d3ee 40%, #a855f7 75%, #ec4899);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor; mask-composite: exclude; opacity: .9; }
+  #pillSheen { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; }
+  #pillSheen i { position: absolute; top: -20%; bottom: -20%; width: 120px; left: -200px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-22deg); }
+  #title { position: relative; display: flex; white-space: nowrap; font-weight: 800; font-size: 168px; letter-spacing: -4px; line-height: 1; }
+  #title span { display: inline-block; color: #f4f6ff; will-change: transform, filter, opacity; }
+  #title .grad { background: linear-gradient(90deg, #4bfca6 0%, #22d3ee 35%, #a78bfa 70%, #e879f9 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+  /* ---------- coin ---------- */
+  #coinScene { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -260px 0 0 -260px;
+    transform-style: preserve-3d; opacity: 0; }
+  #coinGlow { position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(139,72,255,1) 0%, rgba(110,56,240,.75) 32%, rgba(60,80,240,.25) 52%, transparent 68%);
+    filter: blur(34px); opacity: 0; mix-blend-mode: screen; }
+  #coin { position: absolute; inset: 0; transform-style: preserve-3d; }
+  .edge { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(160deg, #2a2560, #120f33 60%, #0a0920); }
+  .face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+    background:
+      radial-gradient(circle at 34% 28%, rgba(120,110,255,.35), transparent 45%),
+      radial-gradient(circle at 50% 60%, #1a1745 0%, #12102f 60%, #0c0b22 100%);
+    box-shadow: inset 0 0 0 3px rgba(167,139,250,.35), inset 0 0 60px rgba(0,0,0,.6); }
+  .face .ring { position: absolute; inset: 34px; border-radius: 50%; border: 2px solid rgba(167,139,250,.45);
+    box-shadow: 0 0 18px rgba(124,58,237,.45), inset 0 0 18px rgba(124,58,237,.25); }
+  .face .gem { position: absolute; left: 50%; top: 50%; width: 270px; height: 270px; margin: -135px 0 0 -135px; }
+  .face .label { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
+    font-weight: 800; font-size: 96px; letter-spacing: -2px; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+  .face .glint { position: absolute; top: -30%; bottom: -30%; width: 160px; left: -260px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: skewX(-20deg); mix-blend-mode: screen; }
+  #coinLabelBack { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); white-space: nowrap;
+    font-weight: 800; font-size: 118px; letter-spacing: -3px; color: #eef0ff; opacity: 0; }
+
+  /* ---------- token reveal ---------- */
+  #token { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+  #tokenAura { position: absolute; width: 640px; height: 640px; left: -320px; top: -380px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(34,211,238,.38) 0%, rgba(124,58,237,.32) 35%, transparent 66%); filter: blur(26px); }
+  #tokenRing { position: absolute; width: 352px; height: 352px; left: -176px; top: -236px; border-radius: 50%;
+    background: conic-gradient(from 0deg, #4bfca6, #22d3ee, #a855f7, #ec4899, #4bfca6); filter: blur(1px); }
+  #tokenRingBlur { position: absolute; width: 352px; height: 352px; left: -176px; top: -236px; border-radius: 50%;
+    background: conic-gradient(from 0deg, #4bfca6, #22d3ee, #a855f7, #ec4899, #4bfca6); filter: blur(28px); opacity: .85; }
+  #tokenDisc { position: absolute; width: 332px; height: 332px; left: -166px; top: -226px; border-radius: 50%; overflow: hidden;
+    background: #0b0b1e; box-shadow: 0 0 0 6px #070818; }
+  #tokenDisc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #tokenDisc .glint { position: absolute; top: -30%; bottom: -30%; width: 120px; left: -200px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-20deg); mix-blend-mode: soft-light; }
+  #ticker { position: absolute; left: 0; top: 140px; transform: translateX(-50%); white-space: nowrap;
+    font-weight: 800; font-size: 86px; letter-spacing: -1px; color: #fff; }
+  #ticker .tickGrad { filter: drop-shadow(0 0 22px rgba(34,211,238,.45)) drop-shadow(0 8px 24px rgba(0,0,0,.7)); }
+  #ticker .tickGrad { background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #7df9ff 48%, #c4b5fd 52%, #ffffff 58%, #ffffff 100%);
+    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #tag { position: absolute; left: 0; top: 246px; transform: translateX(-50%); white-space: nowrap; font-weight: 600; font-size: 24px;
+    letter-spacing: 7px; color: rgba(200,210,255,.7); text-transform: uppercase; }
+  #particles { position: absolute; inset: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg"></div>
+  <svg id="streaks" viewBox="0 0 1800 782" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="sg1" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#7c3aed" stop-opacity="0"/>
+        <stop offset=".45" stop-color="#7c3aed" stop-opacity=".9"/>
+        <stop offset=".8" stop-color="#8b5cf6"/>
+        <stop offset="1" stop-color="#22d3ee"/>
+      </linearGradient>
+      <linearGradient id="sg2" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#22d3ee" stop-opacity="0"/>
+        <stop offset=".6" stop-color="#22d3ee" stop-opacity=".7"/>
+        <stop offset="1" stop-color="#4bfca6"/>
+      </linearGradient>
+      <filter id="sblur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
+      <filter id="sblur2" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
+    </defs>
+    <g id="streakA">
+      <path id="pA" d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="url(#sg1)" stroke-width="70" filter="url(#sblur)" opacity=".55"/>
+      <path d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="url(#sg1)" stroke-width="10" filter="url(#sblur2)" opacity=".9"/>
+      <path d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="#c4b5fd" stroke-width="2.2" opacity=".9"/>
+    </g>
+    <g id="streakB">
+      <path d="M -40 120 C 260 60, 520 140, 860 -40" fill="none" stroke="url(#sg1)" stroke-width="80" filter="url(#sblur)" opacity=".35"/>
+      <path d="M -40 120 C 260 60, 520 140, 860 -40" fill="none" stroke="url(#sg1)" stroke-width="6" filter="url(#sblur2)" opacity=".55"/>
+    </g>
+    <g id="streakC">
+      <path d="M 1000 860 C 1300 760, 1500 700, 1840 640" fill="none" stroke="url(#sg2)" stroke-width="40" filter="url(#sblur)" opacity=".35"/>
+      <path d="M 1000 860 C 1300 760, 1500 700, 1840 640" fill="none" stroke="url(#sg2)" stroke-width="1.6" opacity=".8"/>
+    </g>
+  </svg>
+  <div id="bloom"></div>
+
+  <div id="brand">
+    <svg viewBox="0 0 48 48"><defs><linearGradient id="bm" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4BFCA6"/><stop offset=".55" stop-color="#22D3EE"/><stop offset="1" stop-color="#12B9E0"/></linearGradient></defs>
+      <path d="M15 12 H33 L39 19 L24 37 L9 19 Z" fill="url(#bm)"/>
+      <g stroke="#0A0E16" stroke-width="1.3" stroke-opacity=".5" fill="none"><path d="M9 19 H39"/><path d="M15 12 L20 19"/><path d="M33 12 L28 19"/><path d="M20 19 L24 37"/><path d="M28 19 L24 37"/></g>
+    </svg>
+    <span>DEXVRA</span>
+  </div>
+
+  <!-- coin label that sits behind the coin while it flips in -->
+  <div id="coinLabelBack">Dexvra</div>
+  <div id="coinGlow"></div>
+  <div id="coinScene"><div id="coin"></div></div>
+
+  <div id="pill"><div id="pillSheen"><i></i></div></div>
+  <div id="titleWrap"><div id="title"></div></div>
+
+  <div id="token">
+    <div id="tokenAura"></div>
+    <div id="tokenRingBlur"></div>
+    <div id="tokenRing"></div>
+    <div id="tokenDisc"><img id="tokenImg" alt=""><div class="glint"></div></div>
+    <div id="ticker"><span class="tickGrad" id="tickerText">$TOKEN</span></div>
+    <div id="tag">is live on DexVote</div>
+  </div>
+
+  <canvas id="particles" width="1800" height="782"></canvas>
+  <div id="flash"></div>
+  <div class="vignette"></div>
+</div>
+
+<script>
+/* ===== deterministic scene: render(t) draws the frame at t seconds ===== */
+const DUR = 6.0;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
+const easeInCubic = k => k * k * k;
+const easeInOutCubic = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const easeOutExpo = k => k === 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const easeOutBack = (k, s = 1.6) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const $ = id => document.getElementById(id);
+
+const GEM = `
+<svg viewBox="0 0 270 270" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dffc4"/><stop offset=".5" stop-color="#2ee6f0"/><stop offset="1" stop-color="#1196d6"/></linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4bfca6"/><stop offset="1" stop-color="#12b9e0"/></linearGradient>
+    <linearGradient id="g3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset=".6" stop-color="#22d3ee"/><stop offset="1" stop-color="#0e7490"/></linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0fff4"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
+    <filter id="gg" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <g filter="url(#gg)">
+    <polygon points="78,62 192,62 236,108 34,108" fill="url(#g1)"/>
+    <polygon points="78,62 112,108 34,108" fill="url(#g4)" opacity=".85"/>
+    <polygon points="112,108 135,62 158,108" fill="#ffffff" opacity=".55"/>
+    <polygon points="192,62 236,108 158,108" fill="url(#g3)" opacity=".9"/>
+    <polygon points="34,108 112,108 135,226" fill="url(#g2)"/>
+    <polygon points="112,108 158,108 135,226" fill="#9ff8ff"/>
+    <polygon points="158,108 236,108 135,226" fill="url(#g3)"/>
+    <g stroke="#06202a" stroke-opacity=".35" stroke-width="2" fill="none">
+      <path d="M34 108 H236"/><path d="M78 62 L112 108 L135 62 L158 108 L192 62"/><path d="M112 108 L135 226 L158 108"/>
+    </g>
+  </g>
+</svg>`;
+
+let PARTS = [];
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+window.setup = async function ({ logo, ticker, tagline }) {
+  // title letters
+  const word = "DexVote";
+  $("title").innerHTML = [...word].map(c => `<span>${c}</span>`).join("");
+  $("tickerText").textContent = ticker;
+  if (tagline !== undefined) $("tag").textContent = tagline;
+  if (!tagline) $("tag").style.display = tagline === "" ? "none" : "";
+
+  // coin: stacked edge discs + front face (+back face for completeness)
+  const coin = $("coin");
+  const THICK = 40, N = 28;
+  let html = "";
+  for (let i = 0; i < N; i++) {
+    const z = -THICK / 2 + (i / (N - 1)) * THICK;
+    const shade = 18 + Math.round(10 * Math.sin((i / N) * Math.PI));
+    html += `<div class="edge" style="transform: translateZ(${z.toFixed(2)}px); background: linear-gradient(160deg, hsl(250 45% ${shade + 8}%), hsl(248 50% ${shade - 6}%) 60%, hsl(245 55% 7%));"></div>`;
+  }
+  html += `<div class="face" id="coinFront" style="transform: translateZ(${THICK / 2 + 0.5}px)">
+      <div class="ring"></div><div class="gem">${GEM}</div><div class="label" id="coinLabel">Dexvra</div><div class="glint" id="coinGlint"></div></div>`;
+  html += `<div class="face" style="transform: rotateY(180deg) translateZ(${THICK / 2 + 0.5}px)"><div class="ring"></div><div class="gem">${GEM}</div></div>`;
+  coin.innerHTML = html;
+
+  // particles (seeded)
+  const r = rng(7);
+  PARTS = Array.from({ length: 90 }, () => ({
+    a: r() * Math.PI * 2, sp: 160 + r() * 520, size: 1 + r() * 3.2, t0: 3.38 + r() * 0.25,
+    life: 0.9 + r() * 1.1, hue: r() < .5 ? 190 : (r() < .5 ? 160 : 275),
+  }));
+  // ambient dust
+  window.DUST = Array.from({ length: 70 }, () => ({ x: r() * 1800, y: r() * 782, s: .6 + r() * 1.6, v: 6 + r() * 18, p: r() * 6.28 }));
+
+  const img = $("tokenImg");
+  img.src = logo;
+  await img.decode().catch(() => {});
+  await document.fonts.ready;
+};
+
+function drawParticles(t) {
+  const c = $("particles"), x = c.getContext("2d");
+  x.clearRect(0, 0, c.width, c.height);
+  x.globalCompositeOperation = "lighter";
+  // slow ambient dust
+  for (const d of window.DUST) {
+    const yy = (d.y - d.v * t + 782) % 782;
+    const tw = .25 + .25 * Math.sin(d.p + t * 2.2);
+    x.fillStyle = `rgba(170,190,255,${tw})`;
+    x.beginPath(); x.arc(d.x + Math.sin(d.p + t) * 6, yy, d.s, 0, 6.283); x.fill();
+  }
+  // burst at the coin → token transition
+  const cx = 900, cy = 391 - 60;
+  for (const p of PARTS) {
+    const k = (t - p.t0) / p.life;
+    if (k <= 0 || k >= 1) continue;
+    const d = easeOutExpo(k) * p.sp;
+    const px = cx + Math.cos(p.a) * d, py = cy + Math.sin(p.a) * d * .8;
+    const al = (1 - k) * (1 - k);
+    const g = x.createRadialGradient(px, py, 0, px, py, p.size * 6);
+    g.addColorStop(0, `hsla(${p.hue},100%,85%,${al})`);
+    g.addColorStop(1, `hsla(${p.hue},100%,60%,0)`);
+    x.fillStyle = g;
+    x.beginPath(); x.arc(px, py, p.size * 6, 0, 6.283); x.fill();
+  }
+  x.globalCompositeOperation = "source-over";
+}
+
+window.render = function (t) {
+  /* --- background motion --- */
+  const drift = Math.sin(t * .7) * 14;
+  $("streakA").setAttribute("transform", `translate(${drift - t * 6}, ${-drift * .5}) `);
+  $("streakA").style.opacity = .75 + .25 * Math.sin(t * 1.9);
+  $("streakB").setAttribute("transform", `translate(${t * 8}, ${Math.sin(t) * 6})`);
+  $("streakC").setAttribute("transform", `translate(${-t * 10}, ${Math.cos(t * .8) * 8})`);
+  $("brand").style.opacity = easeOutCubic(prog(t, .1, .7));
+
+  /* --- 1. "DexVote" type-on (0 → 0.95) and shrink into pill (0.95 → 1.55) --- */
+  const letters = $("title").children;
+  const shrink = easeInOutCubic(prog(t, .95, 1.5));
+  const gone = easeInCubic(prog(t, 1.85, 2.15));
+  for (let i = 0; i < letters.length; i++) {
+    const k = easeOutCubic(prog(t, .08 + i * .07, .62 + i * .07));
+    const s = letters[i].style;
+    s.opacity = k;
+    s.filter = `blur(${(1 - k) * 18}px)`;
+    s.transform = `translateY(${(1 - k) * 42}px) rotateX(${(1 - k) * 70}deg)`;
+    letters[i].className = shrink > .35 ? "grad" : "";
+  }
+  const titleScale = lerp(1, .4, shrink) * lerp(1, .6, gone);
+  const tw = $("titleWrap").style;
+  tw.transform = `translate(-50%,-50%) scale(${titleScale}) scaleX(${1 - gone * .6})`;
+  tw.opacity = 1 - gone;
+  tw.filter = gone > 0 ? `blur(${gone * 14}px)` : "none";
+  // light sweep on the big word
+  const sweepK = lerp(-.3, 1.3, easeInOutCubic(prog(t, .6, 1.15)));
+  for (let i = 0; i < letters.length; i++) {
+    const d = i / (letters.length - 1) - sweepK;
+    const g = Math.exp(-(d * d) / .02);
+    letters[i].style.textShadow = shrink > .35
+      ? "none"
+      : `0 0 ${10 + g * 40}px rgba(160,230,255,${.15 + g * .75}), 0 0 ${g * 90}px rgba(168,85,247,${g * .6})`;
+  }
+
+  // pill
+  const pillIn = easeOutBack(prog(t, 1.05, 1.5), 1.2);
+  const pillPulse = .85 + .15 * Math.sin((t - 1.05) * 9);
+  const ps = $("pill").style;
+  ps.opacity = clamp(prog(t, 1.02, 1.25)) * (1 - gone);
+  ps.transform = `scale(${lerp(.55, 1, clamp(pillIn, 0, 1.2))}) scaleX(${1 - gone * .8})`;
+  ps.filter = `brightness(${pillPulse + .2})`;
+  $("pillSheen").firstElementChild.style.left = `${lerp(-200, 720, easeInOutCubic(prog(t, 1.35, 1.85)))}px`;
+
+  /* --- 2. coin: label behind it, coin flips up from edge-on (2.0 → 2.65), tilts (2.65 → 3.3), whips away (3.3 → 3.55) --- */
+  const lb = $("coinLabelBack").style;
+  const lbIn = easeOutCubic(prog(t, 1.9, 2.15)), lbOut = prog(t, 2.25, 2.4);
+  lb.opacity = lbIn * (1 - lbOut);
+  lb.transform = `translate(-50%,-50%) scale(${lerp(.92, 1.02, lbIn)})`;
+  lb.filter = `blur(${(1 - lbIn) * 10 + lbOut * 8}px)`;
+
+  const cs = $("coinScene").style;
+  const flipIn = easeOutCubic(prog(t, 2.08, 2.7));
+  const tilt = easeInOutCubic(prog(t, 2.72, 3.2));
+  const whip = easeInCubic(prog(t, 3.22, 3.5));
+  cs.opacity = clamp(prog(t, 2.06, 2.16)) * (1 - prog(t, 3.42, 3.52));
+  const rx = lerp(86, 0, flipIn) + tilt * 46 - whip * 20;
+  const rz = -tilt * 12;
+  const ry = Math.sin(prog(t, 2.62, 3.2) * Math.PI) * 10 + whip * 300;
+  const sc = lerp(.82, 1, flipIn) * lerp(1, .86, tilt) * lerp(1, 1.5, whip);
+  $("coin").style.transform = `translateY(${-20 + tilt * 6}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${sc})`;
+  // "Dexvra" printed on the coin fades out as the gem shows
+  const coinLabel = $("coinLabel");
+  if (coinLabel) {
+    const lblOut = easeInOutCubic(prog(t, 2.32, 2.5));
+    coinLabel.style.opacity = 1 - lblOut;
+    coinLabel.style.filter = `blur(${lblOut * 8}px)`;
+    coinLabel.style.transform = `translateY(-50%) scale(${1 + lblOut * .25})`;
+    const gem = coinLabel.parentElement.querySelector(".gem");
+    gem.style.opacity = easeOutCubic(prog(t, 2.45, 2.75));
+    gem.style.transform = `scale(${lerp(.55, 1, easeOutBack(prog(t, 2.45, 2.9)))})`;
+    $("coinGlint").style.left = `${lerp(-260, 640, easeInOutCubic(prog(t, 2.55, 3.05)))}px`;
+  }
+  const gl = $("coinGlow").style;
+  gl.opacity = easeOutCubic(prog(t, 2.1, 2.6)) * (1 - prog(t, 3.35, 3.6)) * (.85 + .15 * Math.sin(t * 6));
+  gl.transform = `translateY(${tilt * 40}px) scale(${lerp(.7, 1, flipIn) * lerp(1, 1.1, tilt)}, ${lerp(1, .62, tilt)})`;
+
+  /* --- 3. flash + bloom --- */
+  const fl = Math.max(0, 1 - Math.abs(t - 3.47) / .16);
+  $("flash").style.opacity = easeOutCubic(fl) * .9;
+  const bl = $("bloom").style;
+  bl.background = `radial-gradient(circle, rgba(124,58,237,.55), rgba(34,211,238,.25) 45%, transparent 70%)`;
+  bl.opacity = easeOutCubic(prog(t, 3.4, 3.8)) * (.6 + .1 * Math.sin(t * 3));
+
+  /* --- 4. token reveal (3.45 → 6.0) --- */
+  const ti = prog(t, 3.42, 4.05);
+  const tk = $("token").style;
+  tk.opacity = clamp(prog(t, 3.42, 3.62));
+  tk.transform = `scale(${lerp(.55, 1, easeOutBack(ti, 1.35))})`;
+  tk.filter = ti < 1 ? `blur(${(1 - easeOutCubic(prog(t, 3.42, 3.8))) * 14}px)` : "none";
+  const spin = t * 70;
+  $("tokenRing").style.transform = `rotate(${spin}deg)`;
+  $("tokenRingBlur").style.transform = `rotate(${spin}deg)`;
+  $("tokenRingBlur").style.opacity = .55 + .3 * Math.sin(t * 4);
+  $("tokenAura").style.opacity = .7 + .3 * Math.sin(t * 2.5);
+  $("tokenDisc").querySelector(".glint").style.left = `${lerp(-200, 520, easeInOutCubic(prog(t, 4.35, 4.95)))}px`;
+
+  const tick = easeOutCubic(prog(t, 3.85, 4.4));
+  const tks = $("ticker").style;
+  tks.opacity = tick;
+  tks.transform = `translateX(-50%) translateY(${(1 - tick) * 50}px)`;
+  tks.filter = `blur(${(1 - tick) * 10}px)`;
+  $("tickerText").style.backgroundPosition = `${lerp(100, -50, easeInOutCubic(prog(t, 4.5, 5.3)))}% 0`;
+  const tg = easeOutCubic(prog(t, 4.25, 4.8));
+  const tgs = $("tag").style;
+  tgs.opacity = tg * .9;
+  tgs.letterSpacing = `${lerp(16, 7, tg)}px`;
+
+  drawParticles(t);
+};
+</script>
+</body>
+</html>

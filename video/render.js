@@ -1,0 +1,98 @@
+#!/usr/bin/env node
+// Renders the DexVote intro video (DexVote → Dexvra coin → token logo + $TICKER).
+//
+//   node video/render.js --logo ./logo.png --ticker PTY --out dexvote-PTY.mp4
+//
+// Options:
+//   --logo     path or http(s) URL of the token logo (square works best)
+//   --ticker   token symbol, with or without the leading $
+//   --tagline  small line under the ticker (default "is live on DexVote", "" hides it)
+//   --out      output .mp4 (default dexvote-<TICKER>.mp4)
+//   --fps      frames per second (default 60)
+//   --scale    render scale; 1 = 1800x782 (default 1)
+//   --still    also write a PNG of the last frame next to the video
+//
+// Needs Playwright with Chromium and ffmpeg (libx264) on PATH.
+"use strict";
+const path = require("path");
+const fs = require("fs");
+const { spawn } = require("child_process");
+
+function args() {
+  const a = process.argv.slice(2), o = {};
+  for (let i = 0; i < a.length; i++) {
+    if (!a[i].startsWith("--")) continue;
+    const k = a[i].slice(2), v = a[i + 1];
+    if (v === undefined || v.startsWith("--")) o[k] = true; else { o[k] = v; i++; }
+  }
+  return o;
+}
+
+async function logoDataUrl(src) {
+  let buf, type;
+  if (/^https?:\/\//i.test(src)) {
+    const r = await fetch(src);
+    if (!r.ok) throw new Error(`logo download failed: HTTP ${r.status}`);
+    buf = Buffer.from(await r.arrayBuffer());
+    type = (r.headers.get("content-type") || "").split(";")[0];
+  } else {
+    buf = fs.readFileSync(src);
+  }
+  if (!type || !type.startsWith("image/")) {
+    const ext = path.extname(src).toLowerCase();
+    type = { ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif", ".svg": "image/svg+xml" }[ext] || "image/png";
+  }
+  return `data:${type};base64,${buf.toString("base64")}`;
+}
+
+async function main() {
+  const o = args();
+  if (!o.logo || !o.ticker) {
+    console.error("usage: node video/render.js --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 60]");
+    process.exit(2);
+  }
+  const ticker = "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase();
+  const fps = Number(o.fps) || 60;
+  const scale = Number(o.scale) || 1;
+  const out = path.resolve(o.out || `dexvote-${ticker.slice(1)}.mp4`);
+  const W = 1800, H = 782, DUR = 6.0, frames = Math.round(DUR * fps);
+
+  const { chromium } = require("playwright");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: scale });
+    await page.goto("file://" + path.join(__dirname, "scene.html"));
+    await page.evaluate((p) => window.setup(p), {
+      logo: await logoDataUrl(o.logo),
+      ticker,
+      tagline: typeof o.tagline === "string" ? o.tagline : undefined,
+    });
+
+    const ff = spawn("ffmpeg", [
+      "-y", "-loglevel", "error",
+      "-f", "image2pipe", "-framerate", String(fps), "-c:v", "png", "-i", "-",
+      "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
+      "-vf", `scale=${W * scale}:${H * scale}:flags=lanczos`,
+      "-movflags", "+faststart", out,
+    ], { stdio: ["pipe", "inherit", "inherit"] });
+    const done = new Promise((res, rej) => ff.on("close", (c) => (c === 0 ? res() : rej(new Error("ffmpeg exited " + c)))));
+
+    for (let i = 0; i < frames; i++) {
+      await page.evaluate((t) => window.render(t), i / fps);
+      const png = await page.screenshot({ type: "png" });
+      if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
+      if (i % fps === 0) process.stdout.write(`\rframe ${i}/${frames}`);
+    }
+    ff.stdin.end();
+    await done;
+    if (o.still) {
+      await page.evaluate((t) => window.render(t), DUR - 0.01);
+      await page.screenshot({ path: out.replace(/\.mp4$/i, "") + ".png" });
+    }
+    console.log(`\rwrote ${out} (${frames} frames @ ${fps}fps)`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });
