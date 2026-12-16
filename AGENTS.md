@@ -35,4 +35,7 @@ Dexvra is a multi-chain token listing & discovery platform:
 ## Rules
 - **Secrets:** never commit them (`.env`, bot tokens, wallet keys).
 - **Pull requests:** keep DexVote's tests green: `npm --prefix dexvote/server test`.
+- **Backups:** `npm run backup` (daily with `npm run backup:install`) puts every database and every file git
+  does not hold into one encrypted file and sends it to a private Telegram channel; `npm run backup:restore`
+  puts it back on a new server. See "Backups" in `CLAUDE.md`.
 - **Deploy:** `npm run deploy` restarts the pm2 process `dexvote` when `dexvote/` changes (no Next build).
