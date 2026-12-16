@@ -64,3 +64,9 @@ npm run gen:icons  # regenerate all brand assets (favicons, logo, OG) from the S
 Phase 1 needs no env vars. Phases 2/3 add: `DATABASE_URL`, `REDIS_URL`,
 `TREASURY_WALLET`, `HELIUS_KEY`, `GOPLUS_KEY`, `TELEGRAM_BOT_TOKEN`,
 `ADMIN_WALLETS` (see handoff §9).
+
+## DexVote (`dexvote/`)
+
+Community token voting — website, Telegram Mini App and the bot **@dexvrabot**,
+following FourVote's system. It is a separate Node app (Express + Telegraf +
+MongoDB) with its own README: see [`dexvote/README.md`](dexvote/README.md).
