@@ -3,374 +3,432 @@
 <head>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-SemiBold.otf"); font-weight: 600; }
-  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-Bold.otf"); font-weight: 700; }
-  @font-face { font-family: "DV Display"; src: url("fonts/InterDisplay-ExtraBold.otf"); font-weight: 800; }
-  :root { --w: 1800px; --h: 782px; }
-  html, body { margin: 0; width: var(--w); height: var(--h); overflow: hidden; background: #04050b; }
-  body { font-family: "DV Display", "Inter", sans-serif; }
-  #stage { position: absolute; inset: 0; overflow: hidden; perspective: 1400px; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-SemiBold.otf"); font-weight: 600; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-ExtraBold.otf"); font-weight: 800; }
+  html, body { margin: 0; width: 1800px; height: 782px; overflow: hidden; background: #03040a; }
+  body { font-family: "DV", "Inter", sans-serif; color: #fff; }
+  canvas { position: absolute; left: 0; top: 0; }
+  #stage { position: absolute; inset: 0; overflow: hidden; }
 
-  /* ---------- background ---------- */
-  .bg { position: absolute; inset: 0;
-    background:
-      radial-gradient(1100px 620px at 50% 55%, #0d1030 0%, #070818 55%, #04050b 100%); }
-  .vignette { position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(130% 120% at 50% 50%, transparent 55%, rgba(0,0,0,.75) 100%); }
-  .grain { position: absolute; inset: -50%; opacity: .07; mix-blend-mode: overlay; }
-  #streaks { position: absolute; inset: 0; }
-  #bloom { position: absolute; left: 50%; top: 50%; width: 900px; height: 900px; margin: -450px 0 0 -450px;
-    border-radius: 50%; filter: blur(60px); opacity: 0; }
-  #flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, #fff 0%, rgba(160,240,255,.6) 18%, rgba(124,58,237,0) 55%); opacity: 0; mix-blend-mode: screen; }
-
-  /* ---------- brand corner ---------- */
-  #brand { position: absolute; right: 56px; top: 40px; display: flex; align-items: center; gap: 12px;
-    color: #fff; font-weight: 700; font-size: 26px; letter-spacing: 1.5px; }
-  #brand svg { width: 34px; height: 34px; filter: drop-shadow(0 0 10px rgba(34,211,238,.55)); }
-
-  /* ---------- title / pill ---------- */
-  #titleWrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); }
-  #pill { position: absolute; left: 50%; top: 50%; width: 560px; height: 150px; margin: -75px 0 0 -280px; border-radius: 999px;
-    background: linear-gradient(180deg, rgba(28,24,62,.92), rgba(12,12,32,.92));
-    box-shadow: 0 0 0 2px rgba(168,85,247,.55) inset, 0 0 40px rgba(124,58,237,.55), 0 0 120px rgba(34,211,238,.18);
-    opacity: 0; }
-  #pill::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 2px;
-    background: linear-gradient(90deg, #4bfca6, #22d3ee 40%, #a855f7 75%, #ec4899);
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor; mask-composite: exclude; opacity: .9; }
-  #pillSheen { position: absolute; inset: 0; border-radius: 999px; overflow: hidden; }
-  #pillSheen i { position: absolute; top: -20%; bottom: -20%; width: 120px; left: -200px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-22deg); }
-  #title { position: relative; display: flex; white-space: nowrap; font-weight: 800; font-size: 168px; letter-spacing: -4px; line-height: 1; }
-  #title span { display: inline-block; color: #f4f6ff; will-change: transform, filter, opacity; }
-  #title .grad { background: linear-gradient(90deg, #4bfca6 0%, #22d3ee 35%, #a78bfa 70%, #e879f9 100%);
+  /* ---------- lockup (wordmark next to the canvas-drawn diamond) ---------- */
+  #lockup { position: absolute; inset: 0; transform-origin: 900px 391px; pointer-events: none; }
+  #word { position: absolute; top: 391px; transform: translateY(-50%); display: flex; font-weight: 800; font-size: 140px;
+    letter-spacing: -4px; line-height: 1.1; white-space: nowrap; }
+  #word .m { display: inline-block; overflow: hidden; padding: 0 2px 10px; margin: 0 -2px -10px; }
+  #word .m > span { display: inline-block; }
+  #word .dex > span { color: #f5f7ff; }
+  #word .vote > span { background: linear-gradient(90deg, #4bfca6, #22d3ee 45%, #a78bfa 80%, #e879f9);
     -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #tagline { position: absolute; left: 0; right: 0; top: 488px; text-align: center; font-weight: 600; font-size: 22px;
+    letter-spacing: 12px; color: rgba(205,215,255,.75); text-transform: uppercase; opacity: 0; }
+  #tagline b { color: #22d3ee; font-weight: 600; padding: 0 6px; }
 
-  /* ---------- coin ---------- */
-  #coinScene { position: absolute; left: 50%; top: 50%; width: 520px; height: 520px; margin: -260px 0 0 -260px;
+  /* ---------- token card ---------- */
+  #cardWrap { position: absolute; left: 50%; top: 470px; width: 0; height: 0; perspective: 1600px; }
+  #card { position: absolute; width: 1080px; height: 380px; left: -540px; top: -190px; border-radius: 40px;
     transform-style: preserve-3d; opacity: 0; }
-  #coinGlow { position: absolute; left: 50%; top: 50%; width: 760px; height: 760px; margin: -380px 0 0 -380px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(139,72,255,1) 0%, rgba(110,56,240,.75) 32%, rgba(60,80,240,.25) 52%, transparent 68%);
-    filter: blur(34px); opacity: 0; mix-blend-mode: screen; }
-  #coin { position: absolute; inset: 0; transform-style: preserve-3d; }
-  .edge { position: absolute; inset: 0; border-radius: 50%; background: linear-gradient(160deg, #2a2560, #120f33 60%, #0a0920); }
-  .face { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
-    background:
-      radial-gradient(circle at 34% 28%, rgba(120,110,255,.35), transparent 45%),
-      radial-gradient(circle at 50% 60%, #1a1745 0%, #12102f 60%, #0c0b22 100%);
-    box-shadow: inset 0 0 0 3px rgba(167,139,250,.35), inset 0 0 60px rgba(0,0,0,.6); }
-  .face .ring { position: absolute; inset: 34px; border-radius: 50%; border: 2px solid rgba(167,139,250,.45);
-    box-shadow: 0 0 18px rgba(124,58,237,.45), inset 0 0 18px rgba(124,58,237,.25); }
-  .face .gem { position: absolute; left: 50%; top: 50%; width: 270px; height: 270px; margin: -135px 0 0 -135px; }
-  .face .label { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center;
-    font-weight: 800; font-size: 96px; letter-spacing: -2px; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
-  .face .glint { position: absolute; top: -30%; bottom: -30%; width: 160px; left: -260px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.35), transparent); transform: skewX(-20deg); mix-blend-mode: screen; }
-  #coinLabelBack { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); white-space: nowrap;
-    font-weight: 800; font-size: 118px; letter-spacing: -3px; color: #eef0ff; opacity: 0; }
+  #cardBody { position: absolute; inset: 0; border-radius: inherit; overflow: hidden;
+    background: linear-gradient(140deg, rgba(255,255,255,.10), rgba(255,255,255,.025) 45%, rgba(255,255,255,.05)), rgba(10,12,32,.62);
+    backdrop-filter: blur(22px) saturate(140%);
+    box-shadow: 0 40px 120px rgba(0,0,0,.65), 0 0 80px rgba(80,60,220,.18), inset 0 1px 0 rgba(255,255,255,.22); }
+  #cardBorder { position: absolute; inset: 0; border-radius: inherit; padding: 1.6px;
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+  #cardShine { position: absolute; top: -40%; bottom: -40%; width: 260px; left: -400px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.10), transparent); transform: skewX(-18deg); }
+  #cardGlowSpot { position: absolute; width: 700px; height: 700px; border-radius: 50%; left: -200px; top: -260px;
+    background: radial-gradient(circle, rgba(34,211,238,.16), transparent 60%); }
 
-  /* ---------- token reveal ---------- */
-  #token { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
-  #tokenAura { position: absolute; width: 640px; height: 640px; left: -320px; top: -380px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(34,211,238,.38) 0%, rgba(124,58,237,.32) 35%, transparent 66%); filter: blur(26px); }
-  #tokenRing { position: absolute; width: 352px; height: 352px; left: -176px; top: -236px; border-radius: 50%;
-    background: conic-gradient(from 0deg, #4bfca6, #22d3ee, #a855f7, #ec4899, #4bfca6); filter: blur(1px); }
-  #tokenRingBlur { position: absolute; width: 352px; height: 352px; left: -176px; top: -236px; border-radius: 50%;
-    background: conic-gradient(from 0deg, #4bfca6, #22d3ee, #a855f7, #ec4899, #4bfca6); filter: blur(28px); opacity: .85; }
-  #tokenDisc { position: absolute; width: 332px; height: 332px; left: -166px; top: -226px; border-radius: 50%; overflow: hidden;
-    background: #0b0b1e; box-shadow: 0 0 0 6px #070818; }
-  #tokenDisc img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  #tokenDisc .glint { position: absolute; top: -30%; bottom: -30%; width: 120px; left: -200px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-20deg); mix-blend-mode: soft-light; }
-  #ticker { position: absolute; left: 0; top: 140px; transform: translateX(-50%); white-space: nowrap;
-    font-weight: 800; font-size: 86px; letter-spacing: -1px; color: #fff; }
-  #ticker .tickGrad { filter: drop-shadow(0 0 22px rgba(34,211,238,.45)) drop-shadow(0 8px 24px rgba(0,0,0,.7)); }
-  #ticker .tickGrad { background: linear-gradient(100deg, #ffffff 0%, #ffffff 42%, #7df9ff 48%, #c4b5fd 52%, #ffffff 58%, #ffffff 100%);
-    background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
-  #tag { position: absolute; left: 0; top: 246px; transform: translateX(-50%); white-space: nowrap; font-weight: 600; font-size: 24px;
-    letter-spacing: 7px; color: rgba(200,210,255,.7); text-transform: uppercase; }
-  #particles { position: absolute; inset: 0; pointer-events: none; }
+  #logoBox { position: absolute; left: 64px; top: 50%; width: 260px; height: 260px; margin-top: -130px; }
+  #logoHalo { position: absolute; inset: -40px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(34,211,238,.35), rgba(168,85,247,.22) 45%, transparent 70%); filter: blur(10px); }
+  #logoRing { position: absolute; inset: 0; border-radius: 50%; }
+  #logoRingBlur { position: absolute; inset: 0; border-radius: 50%; filter: blur(16px); opacity: .7; }
+  #logoDisc { position: absolute; inset: 8px; border-radius: 50%; overflow: hidden; background: #0a0b18; box-shadow: 0 0 0 5px #0b0c1c; }
+  #logoDisc img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #logoGlint { position: absolute; top: -30%; bottom: -30%; width: 110px; left: -180px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.6), transparent); transform: skewX(-20deg); mix-blend-mode: soft-light; }
+
+  #info { position: absolute; left: 380px; right: 56px; top: 50px; }
+  #chip { display: inline-flex; align-items: center; gap: 12px; height: 42px; padding: 0 20px 0 16px; border-radius: 999px;
+    background: rgba(75,252,166,.09); box-shadow: inset 0 0 0 1px rgba(75,252,166,.35);
+    font-weight: 700; font-size: 17px; letter-spacing: 3.5px; color: #b9ffe0; }
+  #chip i { width: 11px; height: 11px; border-radius: 50%; background: #4bfca6; }
+  #ticker { margin-top: 14px; display: inline-flex; font-weight: 800; font-size: 124px; letter-spacing: -3px; line-height: 1.05; white-space: nowrap; }
+  #ticker .m { display: inline-block; overflow: hidden; padding-bottom: 8px; margin-bottom: -8px; }
+  #ticker .m > span { display: inline-block; background: linear-gradient(180deg, #ffffff 30%, #c9d6ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #ticker .m.dollar > span { background: linear-gradient(180deg, #4bfca6, #22d3ee); -webkit-background-clip: text; background-clip: text; }
+  #sub { margin-top: 6px; font-weight: 600; font-size: 28px; color: rgba(200,210,240,.62); letter-spacing: .3px; white-space: pre; }
+  #sub b { color: rgba(230,236,255,.9); font-weight: 600; }
+
+  #btn { position: absolute; right: 56px; bottom: 54px; height: 78px; width: 300px; border-radius: 22px; overflow: hidden;
+    background: linear-gradient(100deg, #22d3ee, #6d7cf6 55%, #a855f7);
+    display: flex; align-items: center; justify-content: center; transform-origin: 50% 50%; opacity: 0; }
+  #btn .lbl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 12px;
+    font-weight: 800; font-size: 31px; letter-spacing: .2px; color: #fff; text-shadow: 0 2px 10px rgba(30,20,90,.35); }
+  #btn svg { width: 30px; height: 30px; }
+  #btnShine { position: absolute; top: -50%; bottom: -50%; width: 90px; left: -160px;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-20deg); }
+  #ripple { position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,255,255,.55), rgba(255,255,255,0) 70%); opacity: 0; }
+  #plus { position: absolute; right: 150px; bottom: 140px; font-weight: 800; font-size: 34px; color: #4bfca6; opacity: 0;
+    text-shadow: 0 0 20px rgba(75,252,166,.6); white-space: nowrap; }
+
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 110% at 50% 50%, transparent 58%, rgba(0,0,0,.7) 100%); }
+  #fade { position: absolute; inset: 0; background: #000; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="stage">
-  <div class="bg"></div>
-  <svg id="streaks" viewBox="0 0 1800 782" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="sg1" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#7c3aed" stop-opacity="0"/>
-        <stop offset=".45" stop-color="#7c3aed" stop-opacity=".9"/>
-        <stop offset=".8" stop-color="#8b5cf6"/>
-        <stop offset="1" stop-color="#22d3ee"/>
-      </linearGradient>
-      <linearGradient id="sg2" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#22d3ee" stop-opacity="0"/>
-        <stop offset=".6" stop-color="#22d3ee" stop-opacity=".7"/>
-        <stop offset="1" stop-color="#4bfca6"/>
-      </linearGradient>
-      <filter id="sblur" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="18"/></filter>
-      <filter id="sblur2" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="4"/></filter>
-    </defs>
-    <g id="streakA">
-      <path id="pA" d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="url(#sg1)" stroke-width="70" filter="url(#sblur)" opacity=".55"/>
-      <path d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="url(#sg1)" stroke-width="10" filter="url(#sblur2)" opacity=".9"/>
-      <path d="M 820 820 C 1100 700, 1260 520, 1820 330" fill="none" stroke="#c4b5fd" stroke-width="2.2" opacity=".9"/>
-    </g>
-    <g id="streakB">
-      <path d="M -40 120 C 260 60, 520 140, 860 -40" fill="none" stroke="url(#sg1)" stroke-width="80" filter="url(#sblur)" opacity=".35"/>
-      <path d="M -40 120 C 260 60, 520 140, 860 -40" fill="none" stroke="url(#sg1)" stroke-width="6" filter="url(#sblur2)" opacity=".55"/>
-    </g>
-    <g id="streakC">
-      <path d="M 1000 860 C 1300 760, 1500 700, 1840 640" fill="none" stroke="url(#sg2)" stroke-width="40" filter="url(#sblur)" opacity=".35"/>
-      <path d="M 1000 860 C 1300 760, 1500 700, 1840 640" fill="none" stroke="url(#sg2)" stroke-width="1.6" opacity=".8"/>
-    </g>
-  </svg>
-  <div id="bloom"></div>
+  <canvas id="bg" width="1800" height="782"></canvas>
 
-  <div id="brand">
-    <svg viewBox="0 0 48 48"><defs><linearGradient id="bm" x1="6" y1="6" x2="42" y2="42" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4BFCA6"/><stop offset=".55" stop-color="#22D3EE"/><stop offset="1" stop-color="#12B9E0"/></linearGradient></defs>
-      <path d="M15 12 H33 L39 19 L24 37 L9 19 Z" fill="url(#bm)"/>
-      <g stroke="#0A0E16" stroke-width="1.3" stroke-opacity=".5" fill="none"><path d="M9 19 H39"/><path d="M15 12 L20 19"/><path d="M33 12 L28 19"/><path d="M20 19 L24 37"/><path d="M28 19 L24 37"/></g>
-    </svg>
-    <span>DEXVRA</span>
+  <div id="lockup">
+    <div id="word"></div>
+    <div id="tagline">Vote<b>·</b>Rank<b>·</b>Trend</div>
   </div>
 
-  <!-- coin label that sits behind the coin while it flips in -->
-  <div id="coinLabelBack">Dexvra</div>
-  <div id="coinGlow"></div>
-  <div id="coinScene"><div id="coin"></div></div>
-
-  <div id="pill"><div id="pillSheen"><i></i></div></div>
-  <div id="titleWrap"><div id="title"></div></div>
-
-  <div id="token">
-    <div id="tokenAura"></div>
-    <div id="tokenRingBlur"></div>
-    <div id="tokenRing"></div>
-    <div id="tokenDisc"><img id="tokenImg" alt=""><div class="glint"></div></div>
-    <div id="ticker"><span class="tickGrad" id="tickerText">$TOKEN</span></div>
-    <div id="tag">is live on DexVote</div>
+  <div id="cardWrap">
+    <div id="card">
+      <div id="cardBody">
+        <div id="cardGlowSpot"></div>
+        <div id="cardShine"></div>
+        <div id="logoBox">
+          <div id="logoHalo"></div><div id="logoRingBlur"></div><div id="logoRing"></div>
+          <div id="logoDisc"><img id="logoImg" alt=""><div id="logoGlint"></div></div>
+        </div>
+        <div id="info">
+          <div id="chip"><i></i>LIVE ON DEXVOTE</div>
+          <div id="ticker"></div>
+          <div id="sub"></div>
+        </div>
+        <div id="btn">
+          <div id="ripple"></div>
+          <div class="lbl" id="lblVote"><svg viewBox="0 0 24 24"><path d="M13.5 2 4 13.6h6.6L9.5 22 20 9.9h-6.7z" fill="#fff"/></svg>Dexvote</div>
+          <div class="lbl" id="lblDone"><svg viewBox="0 0 24 24"><path id="chk" d="M4.5 12.5l5 5L20 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="24" stroke-dashoffset="24"/></svg>Dexvoted</div>
+          <div id="btnShine"></div>
+        </div>
+        <div id="plus">+1 vote</div>
+      </div>
+      <div id="cardBorder"></div>
+    </div>
   </div>
 
-  <canvas id="particles" width="1800" height="782"></canvas>
-  <div id="flash"></div>
-  <div class="vignette"></div>
+  <canvas id="fx" width="1800" height="782"></canvas>
+  <div id="vignette"></div>
+  <div id="fade"></div>
 </div>
 
 <script>
-/* ===== deterministic scene: render(t) draws the frame at t seconds ===== */
-const DUR = 6.0;
+/* Deterministic scene: window.render(t) paints the frame at t seconds. */
+window.DURATION = 8.0;
+const W = 1800, H = 782;
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const prog = (t, a, b) => clamp((t - a) / (b - a));
-const easeOutCubic = k => 1 - Math.pow(1 - k, 3);
-const easeInCubic = k => k * k * k;
-const easeInOutCubic = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-const easeOutExpo = k => k === 1 ? 1 : 1 - Math.pow(2, -10 * k);
-const easeOutBack = (k, s = 1.6) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const eOut3 = k => 1 - Math.pow(1 - k, 3);
+const eIn3 = k => k * k * k;
+const eInOut3 = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eOutExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const eOutBack = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const pulseAt = (t, at, w = .35) => Math.max(0, 1 - Math.abs(t - at) / w);
 const $ = id => document.getElementById(id);
-
-const GEM = `
-<svg viewBox="0 0 270 270" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dffc4"/><stop offset=".5" stop-color="#2ee6f0"/><stop offset="1" stop-color="#1196d6"/></linearGradient>
-    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4bfca6"/><stop offset="1" stop-color="#12b9e0"/></linearGradient>
-    <linearGradient id="g3" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c084fc"/><stop offset=".6" stop-color="#22d3ee"/><stop offset="1" stop-color="#0e7490"/></linearGradient>
-    <linearGradient id="g4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e0fff4"/><stop offset="1" stop-color="#5eead4"/></linearGradient>
-    <filter id="gg" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="9" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <g filter="url(#gg)">
-    <polygon points="78,62 192,62 236,108 34,108" fill="url(#g1)"/>
-    <polygon points="78,62 112,108 34,108" fill="url(#g4)" opacity=".85"/>
-    <polygon points="112,108 135,62 158,108" fill="#ffffff" opacity=".55"/>
-    <polygon points="192,62 236,108 158,108" fill="url(#g3)" opacity=".9"/>
-    <polygon points="34,108 112,108 135,226" fill="url(#g2)"/>
-    <polygon points="112,108 158,108 135,226" fill="#9ff8ff"/>
-    <polygon points="158,108 236,108 135,226" fill="url(#g3)"/>
-    <g stroke="#06202a" stroke-opacity=".35" stroke-width="2" fill="none">
-      <path d="M34 108 H236"/><path d="M78 62 L112 108 L135 62 L158 108 L192 62"/><path d="M112 108 L135 226 L158 108"/>
-    </g>
-  </g>
-</svg>`;
-
-let PARTS = [];
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
-window.setup = async function ({ logo, ticker, tagline }) {
-  // title letters
-  const word = "DexVote";
-  $("title").innerHTML = [...word].map(c => `<span>${c}</span>`).join("");
-  $("tickerText").textContent = ticker;
-  if (tagline !== undefined) $("tag").textContent = tagline;
-  if (!tagline) $("tag").style.display = tagline === "" ? "none" : "";
-
-  // coin: stacked edge discs + front face (+back face for completeness)
-  const coin = $("coin");
-  const THICK = 40, N = 28;
-  let html = "";
-  for (let i = 0; i < N; i++) {
-    const z = -THICK / 2 + (i / (N - 1)) * THICK;
-    const shade = 18 + Math.round(10 * Math.sin((i / N) * Math.PI));
-    html += `<div class="edge" style="transform: translateZ(${z.toFixed(2)}px); background: linear-gradient(160deg, hsl(250 45% ${shade + 8}%), hsl(248 50% ${shade - 6}%) 60%, hsl(245 55% 7%));"></div>`;
+/* ---------------- diamond mesh (8-sided brilliant) ---------------- */
+const MESH = (() => {
+  const V = [], F = [];
+  for (let i = 0; i < 8; i++) { const a = (i + .5) * Math.PI / 4; V.push([.56 * Math.cos(a), .42, .56 * Math.sin(a)]); }
+  for (let j = 0; j < 16; j++) { const a = j * Math.PI / 8; V.push([Math.cos(a), .12, Math.sin(a)]); }
+  V.push([0, -1.05, 0]);
+  F.push([0, 1, 2, 3, 4, 5, 6, 7]);
+  for (let i = 0; i < 8; i++) {
+    const Ti = i, Tn = (i + 1) % 8, Ga = 8 + (2 * i + 1) % 16, Gb = 8 + (2 * i + 2) % 16, Gc = 8 + (2 * i + 3) % 16;
+    F.push([Ti, Tn, Gb], [Ti, Gb, Ga], [Tn, Gc, Gb]);
   }
-  html += `<div class="face" id="coinFront" style="transform: translateZ(${THICK / 2 + 0.5}px)">
-      <div class="ring"></div><div class="gem">${GEM}</div><div class="label" id="coinLabel">Dexvra</div><div class="glint" id="coinGlint"></div></div>`;
-  html += `<div class="face" style="transform: rotateY(180deg) translateZ(${THICK / 2 + 0.5}px)"><div class="ring"></div><div class="gem">${GEM}</div></div>`;
-  coin.innerHTML = html;
+  for (let j = 0; j < 16; j++) F.push([8 + j, 8 + (j + 1) % 16, 24]);
+  const r = rng(11);
+  const fly = F.map(() => { const a = r() * Math.PI * 2; return { dx: Math.cos(a), dy: Math.sin(a), d: 260 + r() * 420, rot: (r() - .5) * 5, delay: r() * .38 }; });
+  return { V, F, fly };
+})();
+const PAL = [[75, 252, 166], [34, 211, 238], [99, 140, 250], [168, 85, 247], [34, 211, 238]];
+function pal(u) {
+  u = ((u % 1) + 1) % 1; const x = u * (PAL.length - 1), i = Math.floor(x), f = x - i;
+  const a = PAL[i], b = PAL[Math.min(i + 1, PAL.length - 1)];
+  return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+}
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const LIGHT = norm([-.55, .75, .65]), HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
 
-  // particles (seeded)
-  const r = rng(7);
-  PARTS = Array.from({ length: 90 }, () => ({
-    a: r() * Math.PI * 2, sp: 160 + r() * 520, size: 1 + r() * 3.2, t0: 3.38 + r() * 0.25,
-    life: 0.9 + r() * 1.1, hue: r() < .5 ? 190 : (r() < .5 ? 160 : 275),
-  }));
-  // ambient dust
-  window.DUST = Array.from({ length: 70 }, () => ({ x: r() * 1800, y: r() * 782, s: .6 + r() * 1.6, v: 6 + r() * 18, p: r() * 6.28 }));
-
-  const img = $("tokenImg");
-  img.src = logo;
-  await img.decode().catch(() => {});
-  await document.fonts.ready;
-};
-
-function drawParticles(t) {
-  const c = $("particles"), x = c.getContext("2d");
-  x.clearRect(0, 0, c.width, c.height);
-  x.globalCompositeOperation = "lighter";
-  // slow ambient dust
-  for (const d of window.DUST) {
-    const yy = (d.y - d.v * t + 782) % 782;
-    const tw = .25 + .25 * Math.sin(d.p + t * 2.2);
-    x.fillStyle = `rgba(170,190,255,${tw})`;
-    x.beginPath(); x.arc(d.x + Math.sin(d.p + t) * 6, yy, d.s, 0, 6.283); x.fill();
+let DC, dctx; // offscreen diamond canvas
+function drawDiamond(ctx, cx, cy, R, ry, rx, t, assemble, glow) {
+  const S = 760, D = 6, oc = S / 2;
+  dctx.clearRect(0, 0, S, S);
+  const P = MESH.V.map(([x, y, z]) => {
+    const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry);
+    const y2 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx);
+    const p = D / (D - z2);
+    return { w: [x1, y2, z2], s: [oc + x1 * p * R, oc - (y2 + .25) * p * R] };
+  });
+  const oy = -.2 * Math.cos(rx), oz = -.2 * Math.sin(rx);
+  const faces = [];
+  MESH.F.forEach((f, idx) => {
+    const a = P[f[0]].w, b = P[f[1]].w, c = P[f[2]].w;
+    let n = norm([(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                  (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])]);
+    const cen = [0, 0, 0]; f.forEach(i => { for (let q = 0; q < 3; q++) cen[q] += P[i].w[q] / f.length; });
+    if (n[0] * cen[0] + n[1] * (cen[1] - oy) + n[2] * (cen[2] - oz) < 0) n = [-n[0], -n[1], -n[2]];
+    if (-n[0] * cen[0] - n[1] * cen[1] + n[2] * (D - cen[2]) <= 0) return; // back-facing
+    faces.push({ f, n, z: cen[2], idx });
+  });
+  faces.sort((p, q) => p.z - q.z);
+  for (const { f, n, idx } of faces) {
+    const fl = MESH.fly[idx];
+    const k = eOut3(clamp((assemble - fl.delay) / (1 - .38)));
+    if (k <= 0) continue;
+    let pts = f.map(i => P[i].s.slice());
+    if (k < 1) {
+      const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length, my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+      const rot = fl.rot * (1 - k), cs = Math.cos(rot), sn = Math.sin(rot), off = fl.d * (1 - k) * (R / 170);
+      pts = pts.map(([x, y]) => [mx + (x - mx) * cs - (y - my) * sn + fl.dx * off, my + (x - mx) * sn + (y - my) * cs + fl.dy * off]);
+    }
+    const dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const spec = Math.pow(Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]), 28);
+    const base = pal(.5 + Math.atan2(n[0], n[2]) / (2 * Math.PI) * .9 + idx * .045 + t * .05), lvl = .22 + .95 * dif;
+    const col = m => `rgba(${Math.min(255, base[0] * lvl * m + 255 * spec) | 0},${Math.min(255, base[1] * lvl * m + 255 * spec) | 0},${Math.min(255, base[2] * lvl * m + 255 * spec) | 0},${k})`;
+    const g = dctx.createLinearGradient(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    g.addColorStop(0, col(1.25)); g.addColorStop(1, col(.7));
+    dctx.beginPath(); pts.forEach(([x, y], i) => i ? dctx.lineTo(x, y) : dctx.moveTo(x, y)); dctx.closePath();
+    dctx.fillStyle = g; dctx.fill();
+    dctx.strokeStyle = `rgba(225,255,255,${.28 * k})`; dctx.lineWidth = Math.max(.8, R / 140); dctx.lineJoin = "round"; dctx.stroke();
   }
-  // burst at the coin → token transition
-  const cx = 900, cy = 391 - 60;
-  for (const p of PARTS) {
-    const k = (t - p.t0) / p.life;
-    if (k <= 0 || k >= 1) continue;
-    const d = easeOutExpo(k) * p.sp;
-    const px = cx + Math.cos(p.a) * d, py = cy + Math.sin(p.a) * d * .8;
-    const al = (1 - k) * (1 - k);
-    const g = x.createRadialGradient(px, py, 0, px, py, p.size * 6);
-    g.addColorStop(0, `hsla(${p.hue},100%,85%,${al})`);
-    g.addColorStop(1, `hsla(${p.hue},100%,60%,0)`);
-    x.fillStyle = g;
-    x.beginPath(); x.arc(px, py, p.size * 6, 0, 6.283); x.fill();
+  const x0 = cx - oc, y0 = cy - oc;
+  if (glow > 0) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1, glow);
+    ctx.filter = `blur(${Math.max(8, R * .2)}px)`; ctx.drawImage(DC, x0, y0); ctx.restore();
   }
-  x.globalCompositeOperation = "source-over";
+  ctx.drawImage(DC, x0, y0);
+  return [P[0].s, P[3].s, P[13].s, P[20].s].map(([x, y]) => [x + x0, y + y0]);
 }
 
+function star(ctx, x, y, size, a, hue = 190) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, size * .9);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.25, `hsla(${hue},100%,80%,${a * .5})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, size * .9, 0, 6.283); ctx.fill();
+  for (const [w, h] of [[size * 2.4, size * .07], [size * .07, size * 2.4]]) {
+    const lg = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) / 2);
+    lg.addColorStop(0, `rgba(255,255,255,${a})`); lg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = lg; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  }
+  ctx.restore();
+}
+
+/* ---------------- setup ---------------- */
+let PARTS, DUST, BURST; const LOCK = {};
+window.setup = async function ({ logo, ticker, name, chain }) {
+  DC = document.createElement("canvas"); DC.width = DC.height = 760; dctx = DC.getContext("2d");
+  const r = rng(5);
+  PARTS = Array.from({ length: 170 }, () => ({ a: r() * 6.283, r0: 500 + r() * 700, delay: r() * .55, dur: .55 + r() * .4, hue: [160, 190, 265][Math.floor(r() * 3)], w: .6 + r() * 1.8 }));
+  DUST = Array.from({ length: 90 }, () => ({ x: r() * W, y: r() * H, s: .5 + r() * 1.5, v: 4 + r() * 14, p: r() * 6.28 }));
+  BURST = Array.from({ length: 46 }, () => ({ a: -Math.PI / 2 + (r() - .5) * 2.6, v: 280 + r() * 520, s: 5 + r() * 9, spin: (r() - .5) * 14, hue: [160, 190, 265, 300][Math.floor(r() * 4)], life: .9 + r() * .7 }));
+
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  $("word").innerHTML = [..."DexVote"].map((c, i) => `<span class="m ${i < 3 ? "dex" : "vote"}"><span>${c}</span></span>`).join("");
+  $("ticker").innerHTML = [...ticker].map((c, i) => `<span class="m${i === 0 && c === "$" ? " dollar" : ""}"><span>${esc(c)}</span></span>`).join("");
+  const parts = [name, chain].filter(Boolean).map(esc);
+  $("sub").innerHTML = parts.length ? parts.map((p, i) => i ? p : `<b>${p}</b>`).join("  ·  ") : "Tap to vote  ·  climb the DexRank";
+  const img = $("logoImg"); img.src = logo; await img.decode().catch(() => {});
+  await document.fonts.ready;
+
+  const tk = $("ticker"); let fs = 124;               // fit the ticker inside the card
+  while (tk.getBoundingClientRect().width > 600 && fs > 56) { fs -= 4; tk.style.fontSize = fs + "px"; }
+  const ww = $("word").getBoundingClientRect().width;  // centre [diamond][gap][wordmark]
+  LOCK.iconX = 900 - (130 + 34 + ww) / 2 + 65;
+  $("word").style.left = (LOCK.iconX + 65 + 34) + "px";
+};
+
+/* ---------------- background ---------------- */
+function drawBackground(ctx, t) {
+  const bg = ctx.createRadialGradient(900, 360, 0, 900, 360, 1100);
+  bg.addColorStop(0, "#0b0d26"); bg.addColorStop(.5, "#06071a"); bg.addColorStop(1, "#020309");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const blobs = [[420 + Math.sin(t * .5) * 60, 180, 520, "124,58,237", .22], [1420 + Math.cos(t * .4) * 70, 230, 560, "34,211,238", .13], [900, 690 + Math.sin(t * .7) * 20, 700, "75,252,166", .06]];
+  for (const [x, y, rr, c, a] of blobs) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rr); g.addColorStop(0, `rgba(${c},${a})`); g.addColorStop(1, `rgba(${c},0)`);
+    ctx.fillStyle = g; ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  ctx.restore();
+  // perspective floor
+  const hz = 520, vis = eOut3(prog(t, .1, 1.2));
+  ctx.save(); ctx.globalAlpha = vis;
+  const hg = ctx.createRadialGradient(900, hz, 0, 900, hz, 760);
+  hg.addColorStop(0, "rgba(120,90,255,.30)"); hg.addColorStop(.4, "rgba(34,211,238,.07)"); hg.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.save(); ctx.translate(900, hz); ctx.scale(1, .16); ctx.translate(-900, -hz); ctx.fillStyle = hg; ctx.fillRect(100, hz - 760, 1600, 1520); ctx.restore();
+  ctx.lineWidth = 1.2;
+  for (let i = -16; i <= 16; i++) {
+    const g = ctx.createLinearGradient(0, hz, 0, H);
+    g.addColorStop(0, "rgba(139,92,246,0)"); g.addColorStop(1, `rgba(139,92,246,${.42 - Math.abs(i) * .015})`);
+    ctx.strokeStyle = g; ctx.beginPath(); ctx.moveTo(900 + i * 14, hz); ctx.lineTo(900 + i * 260, H + 40); ctx.stroke();
+  }
+  const ph = (t * .85) % 1;
+  for (let k = 0; k < 18; k++) {
+    const z = 1 + (k + 1 - ph) * .55, y = hz + 150 / z;
+    if (y > H) continue;
+    ctx.strokeStyle = `rgba(139,92,246,${clamp(.5 / z - .03)})`; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  const hl = ctx.createLinearGradient(200, 0, 1600, 0);
+  hl.addColorStop(0, "rgba(34,211,238,0)"); hl.addColorStop(.5, "rgba(180,170,255,.75)"); hl.addColorStop(1, "rgba(34,211,238,0)");
+  ctx.fillStyle = hl; ctx.fillRect(200, hz - 1, 1400, 2);
+  ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const d of DUST) {
+    const y = ((d.y - d.v * t) % H + H) % H, a = (.18 + .2 * Math.sin(d.p + t * 2)) * vis;
+    ctx.fillStyle = `rgba(180,200,255,${a})`; ctx.beginPath(); ctx.arc(d.x + Math.sin(d.p + t * .8) * 8, y, d.s, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawRays(ctx, cx, cy, a, t) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(cx, cy);
+  for (let i = 0; i < 16; i++) {
+    const ang = i * Math.PI / 8 + t * .22 + (i % 2) * .09, w = .05 + (i % 3) * .03, len = 620 + (i % 4) * 120;
+    const g = ctx.createRadialGradient(0, 0, 40, 0, 0, len);
+    g.addColorStop(0, `rgba(${i % 2 ? "120,220,255" : "170,130,255"},${.17 * a})`); g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, len, ang - w, ang + w); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------------- frame ---------------- */
 window.render = function (t) {
-  /* --- background motion --- */
-  const drift = Math.sin(t * .7) * 14;
-  $("streakA").setAttribute("transform", `translate(${drift - t * 6}, ${-drift * .5}) `);
-  $("streakA").style.opacity = .75 + .25 * Math.sin(t * 1.9);
-  $("streakB").setAttribute("transform", `translate(${t * 8}, ${Math.sin(t) * 6})`);
-  $("streakC").setAttribute("transform", `translate(${-t * 10}, ${Math.cos(t * .8) * 8})`);
-  $("brand").style.opacity = easeOutCubic(prog(t, .1, .7));
+  const ctx = $("bg").getContext("2d");
+  drawBackground(ctx, t);
 
-  /* --- 1. "DexVote" type-on (0 → 0.95) and shrink into pill (0.95 → 1.55) --- */
-  const letters = $("title").children;
-  const shrink = easeInOutCubic(prog(t, .95, 1.5));
-  const gone = easeInCubic(prog(t, 1.85, 2.15));
-  for (let i = 0; i < letters.length; i++) {
-    const k = easeOutCubic(prog(t, .08 + i * .07, .62 + i * .07));
-    const s = letters[i].style;
-    s.opacity = k;
-    s.filter = `blur(${(1 - k) * 18}px)`;
-    s.transform = `translateY(${(1 - k) * 42}px) rotateX(${(1 - k) * 70}deg)`;
-    letters[i].className = shrink > .35 ? "grad" : "";
+  // 1. light streaks converge into the centre (0.15 → 1.2)
+  const HX = 900, HY = 360;
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.lineCap = "round";
+  for (const p of PARTS) {
+    const k = (t - .15 - p.delay) / p.dur;
+    if (k <= 0 || k >= 1) continue;
+    const e = eIn3(k), e0 = eIn3(Math.max(0, k - .12));
+    const r1 = p.r0 * (1 - e), r0 = p.r0 * (1 - e0), a = Math.sin(k * Math.PI);
+    ctx.strokeStyle = `hsla(${p.hue},100%,75%,${a * .8})`; ctx.lineWidth = p.w;
+    ctx.beginPath(); ctx.moveTo(HX + Math.cos(p.a + e0 * .6) * r0, HY + Math.sin(p.a + e0 * .6) * r0 * .7);
+    ctx.lineTo(HX + Math.cos(p.a + e * .6) * r1, HY + Math.sin(p.a + e * .6) * r1 * .7); ctx.stroke();
   }
-  const titleScale = lerp(1, .4, shrink) * lerp(1, .6, gone);
-  const tw = $("titleWrap").style;
-  tw.transform = `translate(-50%,-50%) scale(${titleScale}) scaleX(${1 - gone * .6})`;
-  tw.opacity = 1 - gone;
-  tw.filter = gone > 0 ? `blur(${gone * 14}px)` : "none";
-  // light sweep on the big word
-  const sweepK = lerp(-.3, 1.3, easeInOutCubic(prog(t, .6, 1.15)));
-  for (let i = 0; i < letters.length; i++) {
-    const d = i / (letters.length - 1) - sweepK;
-    const g = Math.exp(-(d * d) / .02);
-    letters[i].style.textShadow = shrink > .35
-      ? "none"
-      : `0 0 ${10 + g * 40}px rgba(160,230,255,${.15 + g * .75}), 0 0 ${g * 90}px rgba(168,85,247,${g * .6})`;
+  ctx.restore();
+
+  // 2. diamond: assembles from flying facets, spins, then becomes the logo icon and the header
+  const toLock = eInOut3(prog(t, 2.75, 3.35)), toHead = eInOut3(prog(t, 3.95, 4.55));
+  const hs = lerp(1, .4, toHead), hdy = -288 * toHead;
+  const lx = 900 + (LOCK.iconX - 900) * hs, ly = 391 + hdy;
+  const dx = lerp(HX, lx, toLock), dy = lerp(HY, ly, toLock);
+  const R = lerp(175, 62 * hs, toLock);
+  const spin = t * 1.05 + eOut3(prog(t, .7, 1.8)) * 4.2 + eInOut3(prog(t, 2.7, 3.4)) * 2.2;
+  const tilt = lerp(.42, .28, toLock);
+  const assemble = prog(t, .75, 1.6);
+  drawRays(ctx, dx, dy, eOut3(prog(t, 1.35, 1.9)) * (1 - eInOut3(prog(t, 2.6, 3.2))), t);
+  const sw = prog(t, 1.52, 2.25);
+  if (sw > 0 && sw < 1) {
+    const rr = 60 + eOutExpo(sw) * 620;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    ctx.strokeStyle = `rgba(140,230,255,${(1 - sw) * .8})`; ctx.lineWidth = 3 * (1 - sw) + .5;
+    ctx.beginPath(); ctx.ellipse(dx, dy + 40, rr, rr * .3, 0, 0, 6.283); ctx.stroke();
+    ctx.filter = "blur(10px)"; ctx.lineWidth = 16 * (1 - sw); ctx.stroke(); ctx.restore();
   }
+  const glow = (.55 + pulseAt(t, 1.58, .25) * .9 + .1 * Math.sin(t * 3)) * clamp(assemble * 1.4);
+  const sp = drawDiamond(ctx, dx, dy, R, spin, tilt, t, assemble, glow);
 
-  // pill
-  const pillIn = easeOutBack(prog(t, 1.05, 1.5), 1.2);
-  const pillPulse = .85 + .15 * Math.sin((t - 1.05) * 9);
-  const ps = $("pill").style;
-  ps.opacity = clamp(prog(t, 1.02, 1.25)) * (1 - gone);
-  ps.transform = `scale(${lerp(.55, 1, clamp(pillIn, 0, 1.2))}) scaleX(${1 - gone * .8})`;
-  ps.filter = `brightness(${pillPulse + .2})`;
-  $("pillSheen").firstElementChild.style.left = `${lerp(-200, 720, easeInOutCubic(prog(t, 1.35, 1.85)))}px`;
+  const fx = $("fx").getContext("2d"); fx.clearRect(0, 0, W, H);
+  const sz = R / 175;
+  star(fx, sp[0][0], sp[0][1], 90 * sz, pulseAt(t, 1.62, .22));
+  star(fx, sp[1][0], sp[1][1], 70 * sz, pulseAt(t, 2.2, .2), 270);
+  star(fx, sp[2][0], sp[2][1], 60 * sz, pulseAt(t, 2.55, .18), 160);
+  star(fx, sp[3][0], sp[3][1], 70 * sz, pulseAt(t, 3.7, .2));
+  star(fx, sp[0][0], sp[0][1], 75 * sz, pulseAt(t, 7.1, .22));
 
-  /* --- 2. coin: label behind it, coin flips up from edge-on (2.0 → 2.65), tilts (2.65 → 3.3), whips away (3.3 → 3.55) --- */
-  const lb = $("coinLabelBack").style;
-  const lbIn = easeOutCubic(prog(t, 1.9, 2.15)), lbOut = prog(t, 2.25, 2.4);
-  lb.opacity = lbIn * (1 - lbOut);
-  lb.transform = `translate(-50%,-50%) scale(${lerp(.92, 1.02, lbIn)})`;
-  lb.filter = `blur(${(1 - lbIn) * 10 + lbOut * 8}px)`;
-
-  const cs = $("coinScene").style;
-  const flipIn = easeOutCubic(prog(t, 2.08, 2.7));
-  const tilt = easeInOutCubic(prog(t, 2.72, 3.2));
-  const whip = easeInCubic(prog(t, 3.22, 3.5));
-  cs.opacity = clamp(prog(t, 2.06, 2.16)) * (1 - prog(t, 3.42, 3.52));
-  const rx = lerp(86, 0, flipIn) + tilt * 46 - whip * 20;
-  const rz = -tilt * 12;
-  const ry = Math.sin(prog(t, 2.62, 3.2) * Math.PI) * 10 + whip * 300;
-  const sc = lerp(.82, 1, flipIn) * lerp(1, .86, tilt) * lerp(1, 1.5, whip);
-  $("coin").style.transform = `translateY(${-20 + tilt * 6}px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${sc})`;
-  // "Dexvra" printed on the coin fades out as the gem shows
-  const coinLabel = $("coinLabel");
-  if (coinLabel) {
-    const lblOut = easeInOutCubic(prog(t, 2.32, 2.5));
-    coinLabel.style.opacity = 1 - lblOut;
-    coinLabel.style.filter = `blur(${lblOut * 8}px)`;
-    coinLabel.style.transform = `translateY(-50%) scale(${1 + lblOut * .25})`;
-    const gem = coinLabel.parentElement.querySelector(".gem");
-    gem.style.opacity = easeOutCubic(prog(t, 2.45, 2.75));
-    gem.style.transform = `scale(${lerp(.55, 1, easeOutBack(prog(t, 2.45, 2.9)))})`;
-    $("coinGlint").style.left = `${lerp(-260, 640, easeInOutCubic(prog(t, 2.55, 3.05)))}px`;
+  // 3. wordmark reveal + sweep, then the lockup becomes the header
+  $("lockup").style.transform = `translateY(${hdy}px) scale(${hs})`;
+  const ms = $("word").children;
+  const sweep = lerp(-.2, 1.2, eInOut3(prog(t, 3.5, 4.05)));
+  for (let i = 0; i < ms.length; i++) {
+    const k = eOutExpo(prog(t, 3.18 + i * .055, 3.75 + i * .055));
+    const inner = ms[i].firstElementChild.style;
+    inner.transform = `translateY(${(1 - k) * 105}%)`;
+    inner.filter = k < 1 ? `blur(${(1 - k) * 6}px)` : "none";
+    const d = i / (ms.length - 1) - sweep, g = Math.exp(-d * d / .015);
+    ms[i].style.filter = `brightness(${1 + g * .8}) drop-shadow(0 0 ${g * 26}px rgba(150,235,255,${g * .8}))`;
   }
-  const gl = $("coinGlow").style;
-  gl.opacity = easeOutCubic(prog(t, 2.1, 2.6)) * (1 - prog(t, 3.35, 3.6)) * (.85 + .15 * Math.sin(t * 6));
-  gl.transform = `translateY(${tilt * 40}px) scale(${lerp(.7, 1, flipIn) * lerp(1, 1.1, tilt)}, ${lerp(1, .62, tilt)})`;
+  $("tagline").style.opacity = eOut3(prog(t, 3.4, 3.9)) * (1 - prog(t, 3.9, 4.2));
+  $("tagline").style.letterSpacing = `${lerp(22, 12, eOut3(prog(t, 3.4, 3.95)))}px`;
 
-  /* --- 3. flash + bloom --- */
-  const fl = Math.max(0, 1 - Math.abs(t - 3.47) / .16);
-  $("flash").style.opacity = easeOutCubic(fl) * .9;
-  const bl = $("bloom").style;
-  bl.background = `radial-gradient(circle, rgba(124,58,237,.55), rgba(34,211,238,.25) 45%, transparent 70%)`;
-  bl.opacity = easeOutCubic(prog(t, 3.4, 3.8)) * (.6 + .1 * Math.sin(t * 3));
+  // 4. glass token card
+  const ce = prog(t, 4.25, 5.05), ek = eOutExpo(ce), fl = prog(t, 5.0, 5.6);
+  const card = $("card").style;
+  card.opacity = eOut3(prog(t, 4.25, 4.6));
+  card.transform = `translateY(${(1 - ek) * 140 + Math.sin(t * 1.5) * 4 * fl}px) rotateX(${(1 - ek) * 28 + Math.cos(t * 1.1) * 1.4 * fl}deg) rotateY(${(1 - ek) * -22 + Math.sin(t * .9) * 2.2 * fl}deg) scale(${lerp(.86, 1, ek)})`;
+  card.filter = ce < 1 ? `blur(${(1 - eOut3(prog(t, 4.25, 4.75))) * 12}px)` : "none";
+  $("cardBorder").style.background =
+    `conic-gradient(from ${t * 75}deg at 50% 50%, rgba(255,255,255,.07) 0deg, rgba(34,211,238,.95) 40deg, rgba(168,85,247,.95) 85deg, rgba(255,255,255,.07) 135deg, rgba(255,255,255,.07) 215deg, rgba(75,252,166,.7) 255deg, rgba(255,255,255,.07) 300deg)`;
+  $("cardShine").style.left = `${lerp(-400, 1400, eInOut3(prog(t, 4.6, 5.5)))}px`;
 
-  /* --- 4. token reveal (3.45 → 6.0) --- */
-  const ti = prog(t, 3.42, 4.05);
-  const tk = $("token").style;
-  tk.opacity = clamp(prog(t, 3.42, 3.62));
-  tk.transform = `scale(${lerp(.55, 1, easeOutBack(ti, 1.35))})`;
-  tk.filter = ti < 1 ? `blur(${(1 - easeOutCubic(prog(t, 3.42, 3.8))) * 14}px)` : "none";
-  const spin = t * 70;
-  $("tokenRing").style.transform = `rotate(${spin}deg)`;
-  $("tokenRingBlur").style.transform = `rotate(${spin}deg)`;
-  $("tokenRingBlur").style.opacity = .55 + .3 * Math.sin(t * 4);
-  $("tokenAura").style.opacity = .7 + .3 * Math.sin(t * 2.5);
-  $("tokenDisc").querySelector(".glint").style.left = `${lerp(-200, 520, easeInOutCubic(prog(t, 4.35, 4.95)))}px`;
+  const lp = eOutBack(prog(t, 4.6, 5.2), 1.8), lb = $("logoBox").style;
+  lb.transform = `scale(${lerp(.4, 1, clamp(lp, 0, 1.2))})`; lb.opacity = eOut3(prog(t, 4.6, 4.85));
+  const ring = `conic-gradient(from ${-t * 110}deg, #4bfca6, #22d3ee, #6d7cf6, #a855f7, #e879f9, #4bfca6)`;
+  $("logoRing").style.background = ring; $("logoRingBlur").style.background = ring;
+  $("logoHalo").style.opacity = .7 + .3 * Math.sin(t * 2.4);
+  $("logoGlint").style.left = `${lerp(-180, 420, eInOut3(prog(t, 5.35, 5.9)))}px`;
 
-  const tick = easeOutCubic(prog(t, 3.85, 4.4));
-  const tks = $("ticker").style;
-  tks.opacity = tick;
-  tks.transform = `translateX(-50%) translateY(${(1 - tick) * 50}px)`;
-  tks.filter = `blur(${(1 - tick) * 10}px)`;
-  $("tickerText").style.backgroundPosition = `${lerp(100, -50, easeInOutCubic(prog(t, 4.5, 5.3)))}% 0`;
-  const tg = easeOutCubic(prog(t, 4.25, 4.8));
-  const tgs = $("tag").style;
-  tgs.opacity = tg * .9;
-  tgs.letterSpacing = `${lerp(16, 7, tg)}px`;
+  const ch = eOut3(prog(t, 4.85, 5.25)), cs = $("chip").style;
+  cs.opacity = ch; cs.transform = `translateX(${(1 - ch) * -30}px)`;
+  const pp = (t * 1.3) % 1;
+  $("chip").firstElementChild.style.boxShadow = `0 0 0 ${pp * 10}px rgba(75,252,166,${(1 - pp) * .45}), 0 0 12px #4bfca6`;
+  const tl = $("ticker").children;
+  for (let i = 0; i < tl.length; i++) {
+    const k = eOutExpo(prog(t, 4.92 + i * .045, 5.55 + i * .045));
+    tl[i].firstElementChild.style.transform = `translateY(${(1 - k) * 110}%)`;
+  }
+  const sb = eOut3(prog(t, 5.25, 5.7)); $("sub").style.opacity = sb; $("sub").style.transform = `translateY(${(1 - sb) * 14}px)`;
 
-  drawParticles(t);
+  // 5. the vote button appears, gets pressed and confirms
+  const bi = clamp(eOutBack(prog(t, 5.45, 5.95), 1.5), 0, 1.2);
+  const press = t < 6.05 ? 0 : t < 6.17 ? eOut3(prog(t, 6.05, 6.17)) : 1 - eOutBack(prog(t, 6.17, 6.5), 2.2);
+  const bs = $("btn").style, bp = pulseAt(t, 6.15, .4);
+  bs.opacity = eOut3(prog(t, 5.45, 5.7));
+  bs.transform = `translateY(${(1 - bi) * 30}px) scale(${lerp(.8, 1, bi) * (1 - press * .07)})`;
+  bs.boxShadow = `0 14px ${40 + bp * 60}px rgba(99,102,241,${.45 + bp * .45}), inset 0 1px 0 rgba(255,255,255,.45)`;
+  $("btnShine").style.left = `${lerp(-160, 460, eInOut3(prog(t, 5.7, 6.0)))}px`;
+  const rp = prog(t, 6.08, 6.7), rs = $("ripple").style;
+  rs.opacity = rp > 0 && rp < 1 ? 1 - rp : 0; rs.transform = `scale(${eOutExpo(rp) * 70})`;
+  const sw3 = eInOut3(prog(t, 6.12, 6.36));
+  $("lblVote").style.opacity = 1 - sw3; $("lblVote").style.transform = `translateY(${-sw3 * 26}px)`;
+  $("lblDone").style.opacity = sw3; $("lblDone").style.transform = `translateY(${(1 - sw3) * 26}px)`;
+  $("chk").style.strokeDashoffset = 24 * (1 - eOut3(prog(t, 6.25, 6.6)));
+  const pl = prog(t, 6.15, 7.2), ps = $("plus").style;
+  ps.opacity = pl > 0 ? Math.sin(Math.min(1, pl * 1.4) * Math.PI) : 0;
+  ps.transform = `translateY(${-eOut3(pl) * 70}px) scale(${lerp(.7, 1.05, eOut3(prog(t, 6.15, 6.5)))})`;
+
+  // diamond confetti out of the button
+  const bx = 900 + 540 - 56 - 150, by = 470 + 190 - 54 - 39;
+  fx.save(); fx.globalCompositeOperation = "lighter";
+  for (const b of BURST) {
+    const k = (t - 6.1) / b.life; if (k <= 0 || k >= 1) continue;
+    const tt = t - 6.1, x = bx + Math.cos(b.a) * b.v * eOut3(k) * .9, y = by + Math.sin(b.a) * b.v * eOut3(k) * .9 + 260 * tt * tt;
+    fx.save(); fx.translate(x, y); fx.rotate(b.spin * tt); fx.globalAlpha = 1 - k;
+    const g = fx.createLinearGradient(-b.s, -b.s, b.s, b.s);
+    g.addColorStop(0, `hsl(${b.hue},100%,85%)`); g.addColorStop(1, `hsl(${b.hue},95%,55%)`);
+    fx.fillStyle = g; fx.beginPath(); fx.moveTo(0, -b.s); fx.lineTo(b.s * .7, 0); fx.lineTo(0, b.s); fx.lineTo(-b.s * .7, 0); fx.closePath(); fx.fill();
+    fx.restore();
+  }
+  fx.restore();
+
+  $("fade").style.opacity = 1 - eOut3(prog(t, 0, .45));
 };
 </script>
 </body>

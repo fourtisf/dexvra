@@ -1,12 +1,15 @@
 #!/usr/bin/env node
-// Renders the DexVote intro video (DexVote → Dexvra coin → token logo + $TICKER).
+// Renders the DexVote intro video: a 3D Dexvra diamond assembles from its facets,
+// becomes the DexVote logo, then a glass token card (logo, $TICKER, name · chain)
+// slides in and its "Dexvote" button gets pressed.
 //
-//   node video/render.js --logo ./logo.png --ticker PTY --out dexvote-PTY.mp4
+//   node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Solana --out dexvote-PTY.mp4
 //
 // Options:
 //   --logo     path or http(s) URL of the token logo (square works best)
 //   --ticker   token symbol, with or without the leading $
-//   --tagline  small line under the ticker (default "is live on DexVote", "" hides it)
+//   --name     token name shown under the ticker (optional)
+//   --chain    chain shown under the ticker, e.g. Solana (optional)
 //   --out      output .mp4 (default dexvote-<TICKER>.mp4)
 //   --fps      frames per second (default 60)
 //   --scale    render scale; 1 = 1800x782 (default 1)
@@ -55,7 +58,7 @@ async function main() {
   const fps = Number(o.fps) || 60;
   const scale = Number(o.scale) || 1;
   const out = path.resolve(o.out || `dexvote-${ticker.slice(1)}.mp4`);
-  const W = 1800, H = 782, DUR = 6.0, frames = Math.round(DUR * fps);
+  const W = 1800, H = 782;
 
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
@@ -65,8 +68,11 @@ async function main() {
     await page.evaluate((p) => window.setup(p), {
       logo: await logoDataUrl(o.logo),
       ticker,
-      tagline: typeof o.tagline === "string" ? o.tagline : undefined,
+      name: typeof o.name === "string" ? o.name : "",
+      chain: typeof o.chain === "string" ? o.chain : "",
     });
+    const DUR = await page.evaluate(() => window.DURATION);
+    const frames = Math.round(DUR * fps);
 
     const ff = spawn("ffmpeg", [
       "-y", "-loglevel", "error",
