@@ -12,6 +12,7 @@ const {
   ERROR_CHANNEL,
 } = require("./config/constants");
 const { registerHandlers } = require("./handlers/registry");
+const dexvoteRelay = require("./dexvoteRelay").createDexvoteRelay();
 const { setupMonitoring } = require("./services/monitoring");
 const api = require("./api/dexvra");
 const log = require("./helpers/logger");
@@ -104,6 +105,9 @@ function applyMiddleware(bot) {
   middlewareApplied = true;
 
   bot.use(timingMiddleware);
+  // DexVote (dexvote/) shares this bot's token; its updates are handed over
+  // here, before the session, the rate limit and every handler of this bot.
+  bot.use(dexvoteRelay.middleware);
   bot.use(session({ store: sessionStore.store, getSessionKey: generateSessionKey, defaultSession: () => ({}) }));
   bot.use(rateLimit(rateLimitConfig));
 

@@ -5,6 +5,18 @@ DexVote is community token voting for Dexvra: an Express + MongoDB server, the T
 FourVote (activation, per-vote banners, DexRank rounds every 48 h, trending, Buy Votes).
 Read `README.md` first; it documents every behaviour.
 
+## One bot token, two apps (relay mode)
+- @dexvrabot is ALSO the main Dexvra bot (`bot/` in the repo root), and that bot is the only process that
+  polls it. Never make DexVote call `launch()`/`getUpdates`/`deleteWebhook`/`setMyCommands` on that token:
+  two pollers get 409 Conflict and one of them goes deaf.
+- The main bot forwards DexVote's updates to `POST /internal/telegram` (`bot/src/dexvoteRelay.js`):
+  `dv_` callback data, `/dexvote` `/dvsetup` `/dexrank` `/dextrending` `/delact` and every `/dv…` command,
+  `/start vote|dexvote|dv…`, and the next message of a user DexVote is waiting on (`awaiting()`).
+- **New DexVote command or button:** give it a `dv…` command name or `dv_` callback data, or add it to
+  `COMMANDS` in `bot/src/dexvoteRelay.js`. Otherwise it never reaches DexVote.
+  `bot/test/dexvoteRelay.test.js` fails if the main bot ever registers a command or button DexVote routes.
+- Bare CAs in groups belong to the main bot's buy bot; in relay mode DexVote ignores them.
+
 ## Channels
 - **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
   mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.

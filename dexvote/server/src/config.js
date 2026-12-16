@@ -37,6 +37,17 @@ const config = Object.freeze({
   botUsername: (process.env.BOT_USERNAME || "dexvrabot").replace(/^@/, ""),
   // Set to 0 to run the API + website without the bot (e.g. a 2nd instance).
   runBot: !/^(0|false|no|off)$/i.test(String(process.env.RUN_BOT ?? "1")),
+  // How updates reach the bot. "relay" (default): the main Dexvra bot (bot/,
+  // same @dexvrabot token) is the ONLY getUpdates caller and forwards DexVote's
+  // updates to POST /internal/telegram. Two processes polling one token get
+  // 409 Conflict and one of them goes deaf. "polling": DexVote polls itself
+  // (only with a bot token of its own).
+  botMode: /^polling$/i.test(String(process.env.DEXVOTE_BOT_MODE || (process.env.NODE_ENV === "test" ? "polling" : "relay")))
+    ? "polling"
+    : "relay",
+  // Shared secret for the relay. The main bot sends DEXVOTE_RELAY_SECRET, or
+  // its INTERNAL_API_TOKEN when that is unset; set the same value here.
+  relaySecret: String(process.env.DEXVOTE_RELAY_SECRET || "").trim(),
 
   // Public URL of the website, used for the Mini App button and links.
   publicUrl: (process.env.PUBLIC_URL || "https://dexvote.xyz").replace(/\/+$/, ""),

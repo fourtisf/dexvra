@@ -11,7 +11,7 @@ Also read and follow AGENTS.md (Dexvra brand, blue transparent logo, the premium
 | `src/`, root `package.json` | Next.js 14 web app (dexvra.io) | PM2 `dexvra`, port 3005 |
 | `bot/` | Telegram bot — listings, trending, banners, group buy bot, raids | PM2 `dexvra-bot` **and** `dexvra-adminbot` |
 | `tradebot/` | The trade bot, a separate process in the same repo | its own PM2 process |
-| `dexvote/` | DexVote: voting website + Mini App + bot @dexvrabot, channel @dexvravote (see `dexvote/AGENTS.md`) | its own Node app |
+| `dexvote/` | DexVote: voting website + Mini App + channel @dexvravote; its bot updates come from `bot/` through `bot/src/dexvoteRelay.js` (see `dexvote/AGENTS.md`) | PM2 `dexvote`, port 8080 |
 
 Production server: the repo is checked out at **`/opt/dexvra`**. Never write
 `/path/to/dexvra` in an instruction — it has been pasted literally into a live
@@ -104,6 +104,7 @@ to rebuild and restart**:
 | --- | --- |
 | `bot/**` | `pm2 restart ecosystem.config.js` — **both** bots |
 | `tradebot/**` | `pm2 restart dexvra-tradebot` |
+| `dexvote/**` | `npm ci` + website build in `dexvote/`, `pm2 restart dexvote` — only on a box that runs it; no Next build |
 | `shared/**` | all three — `shared/launchpads/` is required by every package |
 | a root-level `*.md` (CLAUDE.md, README) | nothing — Next reads no root markdown |
 | anything else | `npm run build` + `pm2 restart dexvra` |

@@ -27,6 +27,12 @@ Dexvra is a multi-chain token listing & discovery platform:
   (screenshot: `dexvote/docs/premium-emoji-live.png`). Keep using the pack in every bot message.
 - **Not covered yet:** button labels and pop-up toasts still use plain emoji (not built yet; check the current Bot API before adding it).
 
+## One bot, two apps
+- **@dexvrabot is shared** by the main bot (`bot/`) and DexVote (`dexvote/`). Only `bot/` polls it.
+  It forwards DexVote's updates (`dv_` buttons, `/dexvote` `/dv…` commands, `?start=vote`) to DexVote's
+  `POST /internal/telegram` (`bot/src/dexvoteRelay.js`). Read `dexvote/AGENTS.md` before touching either side.
+
 ## Rules
 - **Secrets:** never commit them (`.env`, bot tokens, wallet keys).
 - **Pull requests:** keep DexVote's tests green: `npm --prefix dexvote/server test`.
+- **Deploy:** `npm run deploy` restarts the pm2 process `dexvote` when `dexvote/` changes (no Next build).

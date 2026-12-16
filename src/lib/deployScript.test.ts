@@ -278,6 +278,37 @@ test("a ROOT-LEVEL markdown change rebuilds nothing — Next reads no CLAUDE.md"
   assert.match(r.out, /no web file changed since/, "…and the web app on the older commit is not 'behind'");
 });
 
+test("a dexvote/ change installs, builds and restarts DexVote alone — no Next build", () => {
+  const w = world(["dexvra-bot", "dexvra-adminbot", "dexvra-tradebot", "dexvote"]);
+  const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  push(w, ["dexvote/server/src/app.js", "dexvote/web/src/App.jsx"]);
+  fs.writeFileSync(path.join(w.stub, "websha"), before);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const c = calls(w);
+  assert.match(c, /npm ci --omit=dev --no-audit --no-fund \(cwd=server\)/, "DexVote's server deps:\n" + c);
+  assert.match(c, /npm run build \(cwd=web\)/, "DexVote's website is built");
+  assert.ok(/pm2 restart dexvote --update-env/.test(c), "DexVote is restarted");
+  assert.ok(!/npm run build \(cwd=work\)/.test(c), "a DexVote change must not pay for a Next build:\n" + c);
+  assert.ok(!/pm2 restart dexvra --update-env/.test(c), "the web app is untouched");
+  assert.ok(!/pm2 restart ecosystem/.test(c), "the bot suite is untouched");
+  assert.match(r.out, /no web file changed since/, "…and the web app on the older commit is not 'behind'");
+});
+
+test("a dexvote/ change on a box that does not run DexVote restarts nothing, and says how to start it", () => {
+  const w = world();
+  const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  push(w, ["dexvote/server/src/app.js"]);
+  fs.writeFileSync(path.join(w.stub, "websha"), before);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const c = calls(w);
+  assert.ok(!/pm2 restart/.test(c), c);
+  assert.ok(!/cwd=server|cwd=web/.test(c), "nothing is installed for an app this box does not run");
+  assert.match(r.out, /dexvote\s+not running under pm2/);
+  assert.match(r.out, /pm2 start ecosystem\.config\.js && pm2 save/);
+});
+
 test("a web-only change does not restart the bots", () => {
   const w = world();
   push(w, ["src.txt"]);
