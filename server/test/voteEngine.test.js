@@ -127,7 +127,7 @@ test("trending: crossing each threshold is claimed exactly once and opens a wind
   expect(r3.trending).toBeNull();
 });
 
-test("rollover: archives the Top and the groups, DELETES every token (FourVote), reseeds, runs once", async () => {
+test("rollover: archives the Top, resets every count to 0, KEEPS the activations, reseeds, runs once", async () => {
   const { a } = await setup();
   await castVote({ tokenId: a._id, voter: alice, source: "button" });
   await Token.updateOne({ _id: a._id }, { $set: { lastTrendingThreshold: 1000, trendingUntil: new Date(Date.now() + 1e7) } });
@@ -144,8 +144,8 @@ test("rollover: archives the Top and the groups, DELETES every token (FourVote),
   const round = await Round.findOne({ number: 1 }).lean();
   expect(round.top[0]).toMatchObject({ symbol: "ONE", votes: 1 });
   expect(round.groups.sort()).toEqual(["-100", "-200", "-300"]);
-  expect(await Token.findById(a._id).lean()).toBeNull();
-  expect(await Token.countDocuments({ groupId: { $ne: "dexvote-global" } })).toBe(0);
+  const tok = await Token.findById(a._id).lean();
+  expect(tok).toMatchObject({ active: true, totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null });
   const seeded = await Token.findOne({ groupId: "dexvote-global" }).lean();
   expect(seeded).toMatchObject({ symbol: "SEED", tokenAddress: SEED, totalVotes: 0 });
   // A seeded token is votable from the website.

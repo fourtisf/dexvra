@@ -82,8 +82,8 @@ banners instead of being rejected by Telegram.
 - Ranked by **total votes**, one row per token (summed over groups).
 - Every **48h** (`periodDays` = 2) the round ends:
   - the Top 10 is archived (Winners tab) and posted to the channels and to every group that was running;
-  - **every token is deleted**, like FourVote — each group activates again with `/dvsetup`
-    (the old pinned button answers "❌ This DexVote is no longer active."; the round-end post tells admins);
+  - **only the votes reset to 0** (trending windows too). Every group keeps its DexVote and its pinned banner:
+    nobody runs `/dvsetup` again, the banner's numbers refresh by themselves;
   - the board is seeded with DexScreener's top boosted tokens (FourVote seeded its top gainers).
 - Activating a token in a new group starts from the votes it already has in its highest-vote group
   (FourVote's seed); re-activating in the same group keeps that group's votes.
@@ -236,6 +236,7 @@ For local development, run `npm --prefix server run dev` and `npm --prefix web r
 | FourVote | DexVote | Why |
 |---|---|---|
 | API cooldown in a process `Map` (forgotten on restart), bot cooldown in Redis | one `Cooldown` collection, claimed atomically | same rule, but a restart or a second surface cannot open a second window |
+| round end deletes every token; groups must activate again | only the votes reset; activations stay | the group owner should not have to set it up again every 48h |
 | a vote banner sent as fast as votes come | the same per-vote banner, through a queue that respects Telegram's ~20 messages/minute per group | above that limit Telegram rejects the post |
 | base58 addresses could be lower-cased | EVM lower-cased, base58 kept as-is | base58 is case-sensitive |
 

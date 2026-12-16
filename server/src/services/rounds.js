@@ -3,9 +3,9 @@
  * Round rollover, as FourVote does it. When now >= start + periodDays:
  *   1. claim the boundary atomically (one caller wins, the rest no-op),
  *   2. archive the Top 10 of the finished round (Winners tab),
- *   3. clean slate: EVERY token document is deleted (FourVote's
- *      FourVoteToken.deleteMany({})) — each group activates again with
- *      /dvsetup; its old pinned banner answers "no longer active",
+ *   3. clean slate: every vote count and trending window back to 0.
+ *      Activations STAY — the groups keep voting on the same pinned
+ *      banner, nobody runs /dvsetup again (operator's choice),
  *   4. reseed the board with DexScreener's top boosted tokens under
  *      SEED_GROUP_ID (FourVote reseeded its top gainers).
  * The groups that were running are kept on the Round, so the results
@@ -97,7 +97,7 @@ async function rolloverIfExpired({ force = false, seedDeps } = {}) {
   });
   // Like FourVote: every token document is deleted. Groups activate again
   // with /dvsetup (their pinned banner then answers "no longer active").
-  await Token.deleteMany({});
+  await Token.updateMany({}, { $set: { totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null } });
   const seeded = await reseed(claimed.seedLimit, seedDeps);
   return { number: cfg.roundNumber, top, seeded, groups, nextEndsAt: roundEndsAt(claimed) };
 }
