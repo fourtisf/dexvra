@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-SemiBold.otf"); font-weight: 600; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "DV"; src: url("fonts/InterDisplay-ExtraBold.otf"); font-weight: 800; }
+  html, body { margin: 0; width: 1080px; height: 1080px; overflow: hidden; background: #030611; }
+  body { font-family: "DV", "Inter", sans-serif; color: #fff; }
+  canvas { position: absolute; left: 0; top: 0; }
+  #fg { position: absolute; inset: 0; }
+  #brand { position: absolute; left: 0; right: 0; top: 96px; text-align: center; font-weight: 700; font-size: 28px; letter-spacing: 14px;
+    color: rgba(170,200,255,.75); padding-left: 14px; }
+  #plus { position: absolute; left: 0; right: 0; top: 150px; text-align: center; font-weight: 800; font-size: 120px; letter-spacing: -2px;
+    background: linear-gradient(180deg, #ffffff, #9ff8ff 45%, #22d3ee 70%, #2563eb); -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 26px rgba(34,211,238,.7)); opacity: 0; }
+  #word { position: absolute; left: 0; right: 0; top: 700px; display: flex; justify-content: center; font-weight: 800; font-size: 150px;
+    letter-spacing: -3px; line-height: 1.1; }
+  #word .m { display: inline-block; overflow: hidden; padding: 0 2px 14px; margin: 0 -2px -14px; }
+  #word .m > span { display: inline-block; background: linear-gradient(180deg, #ffffff 0%, #e8f7ff 38%, #7cc4ff 52%, #ffffff 70%, #bfe8ff 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #word .m.v > span { background: linear-gradient(180deg, #9ff8ff 0%, #22d3ee 45%, #12b9e0 65%, #2563eb 100%); -webkit-background-clip: text; background-clip: text; }
+  #pill { position: absolute; left: 50%; top: 900px; transform: translateX(-50%); padding: 16px 40px 16px 34px; border-radius: 999px;
+    display: flex; align-items: center; gap: 16px; font-weight: 800; font-size: 40px; letter-spacing: 8px; color: #e6f7ff;
+    background: linear-gradient(90deg, rgba(14,40,80,.92), rgba(10,60,110,.92)); box-shadow: inset 0 0 0 3px rgba(125,249,255,.45), 0 0 40px rgba(34,211,238,.35); opacity: 0; overflow: hidden; }
+  #pill b { width: 22px; height: 22px; border-radius: 50%; background: #22d3ee; box-shadow: 0 0 16px #22d3ee; }
+  #pill i { position: absolute; top: -20%; bottom: -20%; width: 90px; left: -150px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-20deg); }
+  #vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(75% 75% at 50% 46%, transparent 55%, rgba(0,0,0,.75) 100%); }
+</style>
+</head>
+<body>
+<canvas id="bg" width="1080" height="1080"></canvas>
+<canvas id="dia" width="1080" height="1080"></canvas>
+<div id="fg">
+  <div id="brand">DEXVRA</div>
+  <div id="plus">+1</div>
+  <div id="word"></div>
+  <div id="pill"><b></b>NEW VOTE<i></i></div>
+</div>
+<canvas id="fx" width="1080" height="1080"></canvas>
+<div id="vignette"></div>
+
+<script>
+/* DexVote's vote clip (its own design). Deterministic: window.render(t) paints frame t, and the clip
+   loops: it starts and ends on the same dark frame. No audio, so Telegram plays it as a GIF. */
+window.DURATION = 4.0;
+window.SIZE = { w: 1080, h: 1080 };
+window.GIFLIKE = true;
+const W = 1080, H = 1080, DUR = 4.0;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const eOut3 = k => 1 - Math.pow(1 - k, 3);
+const eInOut3 = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+const eOutExpo = k => k >= 1 ? 1 : 1 - Math.pow(2, -10 * k);
+const eOutBack = (k, s = 1.7) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
+const $ = id => document.getElementById(id);
+function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+let BURST, DUST, RAYS;
+const CX = 540, CY = 430;
+
+/* 3D Dexvra diamond (same 8-sided brilliant as the intro), drawn with a transparent background */
+const MESH = (() => {
+  const V = [], F = [];
+  for (let i = 0; i < 8; i++) { const a = (i + .5) * Math.PI / 4; V.push([.56 * Math.cos(a), .42, .56 * Math.sin(a)]); }
+  for (let j = 0; j < 16; j++) { const a = j * Math.PI / 8; V.push([Math.cos(a), .12, Math.sin(a)]); }
+  V.push([0, -1.05, 0]);
+  F.push([0, 1, 2, 3, 4, 5, 6, 7]);
+  for (let i = 0; i < 8; i++) {
+    const Ti = i, Tn = (i + 1) % 8, Ga = 8 + (2 * i + 1) % 16, Gb = 8 + (2 * i + 2) % 16, Gc = 8 + (2 * i + 3) % 16;
+    F.push([Ti, Tn, Gb], [Ti, Gb, Ga], [Tn, Gc, Gb]);
+  }
+  for (let j = 0; j < 16; j++) F.push([8 + j, 8 + (j + 1) % 16, 24]);
+  return { V, F };
+})();
+const PAL = [[125, 249, 255], [34, 211, 238], [18, 185, 224], [14, 165, 233], [37, 99, 235], [34, 211, 238]];
+function pal(u) {
+  u = ((u % 1) + 1) % 1; const x = u * (PAL.length - 1), i = Math.floor(x), f = x - i;
+  const a = PAL[i], b = PAL[Math.min(i + 1, PAL.length - 1)];
+  return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), lerp(a[2], b[2], f)];
+}
+const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+const LIGHT = norm([-.55, .75, .65]), HALF = norm([LIGHT[0], LIGHT[1], LIGHT[2] + 1]);
+let DC, dctx;
+function drawDiamond(ctx, cx, cy, R, ry, rx, t, on, glow) {
+  const S = DC.width, D = 6, oc = S / 2;
+  dctx.clearRect(0, 0, S, S);
+  const P = MESH.V.map(([x, y, z]) => {
+    const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry);
+    const y2 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx);
+    const p = D / (D - z2);
+    return { w: [x1, y2, z2], s: [oc + x1 * p * R, oc - (y2 + .25) * p * R] };
+  });
+  const oy = -.2 * Math.cos(rx), oz = -.2 * Math.sin(rx), faces = [];
+  MESH.F.forEach((f, idx) => {
+    const a = P[f[0]].w, b = P[f[1]].w, c = P[f[2]].w;
+    let n = norm([(b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+                  (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+                  (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])]);
+    const cen = [0, 0, 0]; f.forEach(i => { for (let q = 0; q < 3; q++) cen[q] += P[i].w[q] / f.length; });
+    if (n[0] * cen[0] + n[1] * (cen[1] - oy) + n[2] * (cen[2] - oz) < 0) n = [-n[0], -n[1], -n[2]];
+    if (-n[0] * cen[0] - n[1] * cen[1] + n[2] * (D - cen[2]) <= 0) return;
+    faces.push({ f, n, z: cen[2], idx });
+  });
+  faces.sort((p, q) => p.z - q.z);
+  for (const { f, n, idx } of faces) {
+    const pts = f.map(i => P[i].s);
+    const dif = Math.max(0, n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2]);
+    const spec = Math.pow(Math.max(0, n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2]), 28) * (.35 + .65 * on);
+    const c0 = pal(.5 + Math.atan2(n[0], n[2]) / (2 * Math.PI) * .9 + idx * .045 + t * .05);
+    const grey = (c0[0] * .3 + c0[1] * .55 + c0[2] * .15) * .55;          // unlit: cool grey glass
+    const base = [lerp(grey * .85, c0[0], on), lerp(grey * .95, c0[1], on), lerp(grey * 1.25, c0[2], on)];
+    const lvl = (.22 + .95 * dif) * (.6 + .4 * on);
+    const col = (m, a) => `rgba(${Math.min(255, base[0] * lvl * m + 255 * spec) | 0},${Math.min(255, base[1] * lvl * m + 255 * spec) | 0},${Math.min(255, base[2] * lvl * m + 255 * spec) | 0},${a})`;
+    const g = dctx.createLinearGradient(pts[0][0], pts[0][1], pts[pts.length - 1][0], pts[pts.length - 1][1]);
+    g.addColorStop(0, col(1.25, .97)); g.addColorStop(1, col(.7, .93));
+    dctx.beginPath(); pts.forEach(([x, y], i) => i ? dctx.lineTo(x, y) : dctx.moveTo(x, y)); dctx.closePath();
+    dctx.fillStyle = g; dctx.fill();
+    dctx.strokeStyle = `rgba(225,255,255,${.18 + .2 * on})`; dctx.lineWidth = 1.2; dctx.lineJoin = "round"; dctx.stroke();
+  }
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  const x0 = cx - oc, y0 = cy - oc;
+  if (glow > 0) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = Math.min(1, glow);
+    ctx.filter = "blur(16px)"; ctx.drawImage(DC, x0, y0); ctx.restore();
+  }
+  ctx.drawImage(DC, x0, y0);
+  return P[0].s.map((v, i) => v + (i ? y0 : x0));
+}
+function star(ctx, x, y, size, a) {
+  if (a <= 0) return;
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const g = ctx.createRadialGradient(x, y, 0, x, y, size * .9);
+  g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(.25, `rgba(150,235,255,${a * .5})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, size * .9, 0, 6.283); ctx.fill();
+  for (const [w, h] of [[size * 2.4, size * .07], [size * .07, size * 2.4]]) {
+    const lg = ctx.createRadialGradient(x, y, 0, x, y, Math.max(w, h) / 2);
+    lg.addColorStop(0, `rgba(255,255,255,${a})`); lg.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = lg; ctx.fillRect(x - w / 2, y - h / 2, w, h);
+  }
+  ctx.restore();
+}
+
+
+window.setup = async function () {
+  DC = document.createElement("canvas"); DC.width = DC.height = 760; dctx = DC.getContext("2d");
+  const r = rng(21);
+  BURST = Array.from({ length: 64 }, () => ({ a: r() * 6.283, v: 260 + r() * 460, s: 5 + r() * 10, spin: (r() - .5) * 12, hue: [185, 195, 205, 218][Math.floor(r() * 4)], life: .8 + r() * .9 }));
+  DUST = Array.from({ length: 80 }, () => ({ x: r() * W, y: r() * H, s: .5 + r() * 1.7, p: r() * 6.28 }));
+  RAYS = Array.from({ length: 14 }, (_, i) => ({ a: i / 14 * 6.283 + r() * .2, w: .04 + r() * .05, l: .6 + r() * .4 }));
+  $("word").innerHTML = [..."DexVote"].map((c, i) => `<span class="m${i >= 3 ? " v" : ""}"><span>${c}</span></span>`).join("");
+  await document.fonts.ready;
+};
+
+function drawBg(ctx, t, on, fade) {
+  const g = ctx.createRadialGradient(CX, CY, 0, CX, CY, 860);
+  g.addColorStop(0, "#081530"); g.addColorStop(.6, "#050a18"); g.addColorStop(1, "#02040b");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // concentric rings flowing outward, one ring spacing per loop: seamless
+  const gap = 90, off = (t / DUR) * gap;
+  ctx.save(); ctx.globalAlpha = fade; ctx.lineWidth = 1.2;
+  for (let k = 0; k < 14; k++) {
+    const rr = k * gap + off;
+    ctx.strokeStyle = `rgba(90,150,255,${(.07 + .05 * on) * (1 - rr / 1300)})`;
+    ctx.beginPath(); ctx.ellipse(CX, CY, rr, rr * .9, 0, 0, 6.283); ctx.stroke();
+  }
+  ctx.restore();
+  // slow rotating light rays behind the diamond
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.translate(CX, CY); ctx.rotate(t / DUR * 6.283 / 7);
+  for (const ray of RAYS) {
+    const lg = ctx.createLinearGradient(0, 0, Math.cos(ray.a) * 620, Math.sin(ray.a) * 620);
+    lg.addColorStop(0, `rgba(80,200,255,${.16 * on * fade})`); lg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = lg; ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.arc(0, 0, 620 * ray.l, ray.a - ray.w, ray.a + ray.w); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  if (on > 0) {
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    const b = ctx.createRadialGradient(CX, CY, 0, CX, CY, 560);
+    b.addColorStop(0, `rgba(34,170,255,${.34 * on * fade})`); b.addColorStop(.5, `rgba(37,99,235,${.12 * on * fade})`); b.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = b; ctx.fillRect(0, 0, W, H); ctx.restore();
+  }
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const d of DUST) {
+    const y = ((d.y - (t / DUR) * H) % H + H) % H;
+    ctx.fillStyle = `rgba(160,210,255,${(.15 + .2 * Math.sin(d.p + t * 6.283 / DUR * 2)) * fade})`;
+    ctx.beginPath(); ctx.arc(d.x, y, d.s, 0, 6.283); ctx.fill();
+  }
+  ctx.restore();
+}
+
+window.render = function (t) {
+  const fadeIn = eOut3(prog(t, 0, .35)), fadeOut = 1 - eInOut3(prog(t, 3.5, 4.0)), fade = fadeIn * fadeOut;
+  const drop = eOutBack(prog(t, .1, .75), 1.6);              // the diamond drops in and lands
+  const on = eOut3(prog(t, .6, 1.0));
+  drawBg($("bg").getContext("2d"), t, on, fade);
+  $("fg").style.opacity = fade;
+  $("brand").style.opacity = eOut3(prog(t, .1, .5)) * (.6 + .4 * on);
+
+  // diamond: two fast turns on the drop, then a slow spin and a gentle float
+  const ry = t * .8 + eInOut3(prog(t, .1, 1.05)) * Math.PI * 4;
+  const yy = CY + (1 - drop) * -260 + Math.sin(t * 6.283 / DUR * 2) * 6 * on;
+  const pulse = Math.max(0, 1 - Math.abs(t - .8) / .2);
+  const sc = 1 + pulse * .06;
+  const dc = $("dia").getContext("2d");
+  $("dia").style.opacity = fade;
+  const tip = drawDiamond(dc, CX, yy, 190 * sc, ry, .42, t, on, on * (.6 + .15 * Math.sin(t * 4)) + pulse * .9);
+
+  // +1 floats up out of the diamond
+  const pk = prog(t, .85, 1.9), ps = $("plus").style;
+  ps.opacity = Math.sin(pk * Math.PI) * 1.2 > 1 ? 1 : Math.sin(pk * Math.PI) * 1.2;
+  ps.transform = `translateY(${lerp(180, -10, eOut3(pk))}px) scale(${lerp(.6, 1, eOutBack(clamp(pk * 2), 2))})`;
+
+  // DexVote wordmark rises out of a mask, then a light sweep runs across it
+  const ms = $("word").children;
+  for (let i = 0; i < ms.length; i++) {
+    const k = eOutExpo(prog(t, 1.0 + i * .05, 1.55 + i * .05));
+    ms[i].firstElementChild.style.transform = `translateY(${(1 - k) * 110}%)`;
+    const d = i / (ms.length - 1) - lerp(-.3, 1.3, eInOut3(prog(t, 2.0, 2.6))), g = Math.exp(-d * d / .02);
+    ms[i].style.filter = `brightness(${1 + g * .7}) drop-shadow(0 0 ${8 + g * 24}px rgba(56,189,248,${.35 + g * .5}))`;
+  }
+  const pl = eOutBack(prog(t, 1.5, 1.95), 1.4), pls = $("pill").style;
+  pls.opacity = clamp(pl); pls.transform = `translateX(-50%) scale(${lerp(.7, 1, pl)})`;
+  $("pill").lastElementChild.style.left = `${lerp(-150, 520, eInOut3(prog(t, 2.5, 3.0)))}px`;
+
+  // fx: shockwaves + burst on landing, sparkles on the table
+  const fx = $("fx").getContext("2d"); fx.clearRect(0, 0, W, H);
+  fx.save(); fx.globalCompositeOperation = "lighter"; fx.globalAlpha = fade;
+  for (const [st, dur, maxR, w] of [[.72, .7, 460, 5], [.85, .95, 660, 2.5]]) {
+    const k = prog(t, st, st + dur);
+    if (k <= 0 || k >= 1) continue;
+    const rr = 150 + eOutExpo(k) * maxR;
+    fx.strokeStyle = `rgba(125,230,255,${(1 - k) * .85})`; fx.lineWidth = w * (1 - k) + .5;
+    fx.beginPath(); fx.ellipse(CX, CY, rr, rr * .62, 0, 0, 6.283); fx.stroke();
+  }
+  for (const b of BURST) {
+    const k = (t - .75) / b.life; if (k <= 0 || k >= 1) continue;
+    const tt = t - .75, x = CX + Math.cos(b.a) * b.v * eOut3(k), y = CY + Math.sin(b.a) * b.v * eOut3(k) * .75 + 120 * tt * tt;
+    fx.save(); fx.translate(x, y); fx.rotate(b.spin * tt); fx.globalAlpha = (1 - k) * fade;
+    const g = fx.createLinearGradient(-b.s, -b.s, b.s, b.s);
+    g.addColorStop(0, `hsl(${b.hue},100%,85%)`); g.addColorStop(1, `hsl(${b.hue},95%,55%)`);
+    fx.fillStyle = g; fx.beginPath(); fx.moveTo(0, -b.s); fx.lineTo(b.s * .7, 0); fx.lineTo(0, b.s); fx.lineTo(-b.s * .7, 0); fx.closePath(); fx.fill();
+    fx.restore();
+  }
+  star(fx, tip[0], tip[1], 110, Math.max(0, 1 - Math.abs(t - .86) / .2) * fade);
+  star(fx, tip[0] + 70, tip[1] + 30, 80, Math.max(0, 1 - Math.abs(t - 2.9) / .22) * fade);
+  const fl = Math.max(0, 1 - Math.abs(t - .78) / .16);
+  if (fl > 0) {
+    const g = fx.createRadialGradient(CX, CY, 0, CX, CY, 420);
+    g.addColorStop(0, `rgba(255,255,255,${.7 * fl})`); g.addColorStop(.3, `rgba(125,230,255,${.35 * fl})`); g.addColorStop(1, "rgba(0,0,0,0)");
+    fx.fillStyle = g; fx.fillRect(0, 0, W, H);
+  }
+  fx.restore();
+};
+</script>
+</body>
+</html>

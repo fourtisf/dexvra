@@ -33,6 +33,9 @@ Dexvra is a multi-chain token listing & discovery platform:
 - **@dexvrabot is shared** by the main bot (`bot/`) and DexVote (`dexvote/`). Only `bot/` polls it.
   It forwards DexVote's updates (`dv_` buttons, `/dexvote` `/dv…` commands, `?start=vote`) to DexVote's
   `POST /internal/telegram` (`bot/src/dexvoteRelay.js`). Read `dexvote/AGENTS.md` before touching either side.
+- **DexVote's channel posts** (@dexvravote) go the other way: DexVote hands them to the main bot's localhost
+  endpoint (`bot/src/dexvoteChannel.js`, port 8081), which posts them with the GramJS premium account so the pack's
+  emoji survive in the channel (a bot's custom emoji are stripped there).
 
 ## Rules
 - **Secrets:** never commit them (`.env`, bot tokens, wallet keys).

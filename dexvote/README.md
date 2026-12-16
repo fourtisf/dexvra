@@ -142,17 +142,27 @@ Rules:
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
 
+**Premium emoji in the channels.** Telegram removes a bot's custom emoji in a channel, so DexVote's channel posts and
+edits (vote mirror, DexRank board, trending, round results) are handed to the main Dexvra bot on
+`127.0.0.1:8081`, which posts them with its GramJS Telegram Premium account. Make that account an admin of the
+channel with "Post messages" and "Edit messages of others". If the main bot does not answer, the post goes out as
+@dexvrabot with plain emoji. `DEXVOTE_CHANNEL_PROXY=0` turns this off.
+
 ### Banners
 Drawn with sharp: the token logo (a monogram when it has none) and `$TICKER` on a base image.
 There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
 - Upload, test and position them in `/dvsettings` → 🎬 Banners & Media.
 - The activation banner is a video (below); the other three are still images.
 
-### ACTIVATED video
-Every DexVote post uses the looping ACTIVATED video from [`video/`](video/README.md): the activation post, heartbeat
-reposts, every vote banner, the "waiting for your dexvote" reminder, trending alerts and the channel mirror.
+### ACTIVATED video and vote clip
+DexVote posts loop one of two videos from [`video/`](video/README.md):
+- **ACTIVATED** (`scene-activated.html`): the activation post and its heartbeat reposts. A transparent 3D Dexvra
+  diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
+- **Vote clip** (`scene-vote.html` → `server/assets/vote.mp4`, 4 s): every vote banner, the "waiting for your dexvote"
+  reminder, trending alerts and the channel mirror. The Dexvra diamond drops in with a shockwave, "+1" rises, then
+  the DexVote wordmark and a NEW VOTE pill.
+
 The drawn banner photo is only the fallback (video off, or Telegram refuses it).
-a transparent 3D Dexvra diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
 It is sent with `sendAnimation` without an audio track, so Telegram shows it as a GIF.
 1. **At once:** the generic video in `server/assets/activated.mp4` (no token on it), so activation never waits.
 2. **In the background:** the server renders the token's own video, about 40 s, one at a time, cached in `DATA_DIR/videos`.
@@ -316,7 +326,6 @@ For local development, run `npm --prefix server run dev` and `npm --prefix web r
 **Not included:**
 - **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
   public ranking that projects pay to climb. DexVote does not fake votes.
-- **Uploading your own GIF/MP4 banners.** The activation post uses DexVote's own ACTIVATED video; the vote,
-  reminder and trending banners are still images.
+- **Uploading your own GIF/MP4 banners.** DexVote posts its own videos (ACTIVATED and the vote clip).
 - FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
   DexVote has no listing site; a token only needs a DexScreener pair.

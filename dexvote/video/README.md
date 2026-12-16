@@ -46,3 +46,15 @@ underneath. It starts and ends on the same dark frame, so the loop has no visibl
 node video/render.js --scene activated --logo ./logo.png --ticker PTY --out video/out/activated-PTY.mp4
 node video/render.js --scene activated --out video/out/activated.mp4   # no token: "Vote · Rank · Trend"
 ```
+
+## Vote clip
+
+`--scene vote` renders a 4-second square loop (1080×1080, 30fps, no audio), the media of every vote banner,
+reminder, trending alert and channel mirror. The Dexvra diamond drops in, spins and lights up blue with a
+shockwave and a burst of blue diamonds, "+1" rises out of it, then the **DexVote** wordmark rises in with a
+light sweep and a **NEW VOTE** pill. It has no token on it, so one file serves every post; it starts and ends
+on the same dark frame.
+
+```bash
+node video/render.js --scene vote --out server/assets/vote.mp4
+```

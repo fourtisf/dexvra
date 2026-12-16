@@ -90,3 +90,17 @@ test("the shipped generic video is there", () => {
   const { GENERIC } = require("../src/bot/activationVideo");
   expect(fs.statSync(GENERIC).size).toBeGreaterThan(100000);
 });
+
+test("pickVote: the vote clip when it exists, else the ACTIVATED video", () => {
+  const voteClip = path.join(tmp, "vote.mp4");
+  const v = createActivationVideo({ dir: path.join(tmp, "videos"), generic, voteClip, renderEnabled: false, log: quiet });
+  expect(v.pickVote(token)).toBe(generic);
+  fs.writeFileSync(voteClip, "vote");
+  expect(v.pickVote(token)).toBe(voteClip);
+  expect(v.pick(token)).toBe(generic);
+});
+
+test("the shipped vote clip exists", () => {
+  const { VOTE } = require("../src/bot/activationVideo");
+  expect(fs.statSync(VOTE).size).toBeGreaterThan(10000);
+});

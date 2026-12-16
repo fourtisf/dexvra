@@ -141,6 +141,7 @@ function toGramJs(entities, Api) {
     else if (e.type === "underline") out.push(new Api.MessageEntityUnderline({ offset: e.offset, length: e.length }));
     else if (e.type === "strikethrough") out.push(new Api.MessageEntityStrike({ offset: e.offset, length: e.length }));
     else if (e.type === "spoiler") out.push(new Api.MessageEntitySpoiler({ offset: e.offset, length: e.length }));
+    else if (e.type === "blockquote") out.push(new Api.MessageEntityBlockquote({ offset: e.offset, length: e.length }));
     // unknown types (mention/hashtag/…) are display-only — safe to drop on re-send
   }
   return out;
