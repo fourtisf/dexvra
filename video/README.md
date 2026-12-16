@@ -1,6 +1,6 @@
 # DexVote intro video
 
-An 8-second, 60fps animated intro (1800×782, H.264 MP4), an original design:
+An 8-second animated intro (1800×782, 30fps, H.264 Main profile MP4 with a silent audio track so every player opens it), an original design:
 
 1. Light streaks rush into the centre over a perspective grid and the facets of a 3D
    Dexvra diamond fly in and lock together, with a shockwave, light rays and sparkles.
@@ -26,9 +26,9 @@ node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Sola
 | `--ticker` | — | symbol, with or without `$` |
 | `--name` | — | token name under the ticker (optional) |
 | `--chain` | — | chain under the ticker (optional) |
-| `--fps` | `60` | |
+| `--fps` | `30` | `60` is smoother but some phones refuse it |
 | `--scale` | `1` | `2` renders 3600×1564 |
 | `--still` | off | also writes a PNG of the last frame |
 
-Needs Playwright with Chromium and ffmpeg (libx264). A render takes about 2.5 minutes at 60fps.
+Needs Playwright with Chromium and ffmpeg (libx264). A render takes about 1.5 minutes at 30fps.
 The Inter Display fonts are bundled in `fonts/` (SIL Open Font License, see `fonts/LICENSE-Inter.txt`).
