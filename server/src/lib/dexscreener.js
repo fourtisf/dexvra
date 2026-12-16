@@ -66,4 +66,28 @@ async function lookupToken(address, { chain = null, fetchImpl } = {}) {
   };
 }
 
-module.exports = { lookupToken };
+/**
+ * Seed candidates for a fresh round: DexScreener's most-boosted tokens
+ * (FourVote seeded its top gainers). Returns [{chain, address}] — each one
+ * still goes through lookupToken() so only tokens that really trade land
+ * on the board.
+ */
+async function topBoostedTokens({ limit = 10, fetchImpl } = {}) {
+  const data = await getJson(`${config.dexscreenerBase}/token-boosts/top/v1`, fetchImpl);
+  const rows = Array.isArray(data) ? data : [];
+  const seen = new Set();
+  const out = [];
+  for (const r of rows) {
+    const chain = String((r && r.chainId) || "").toLowerCase();
+    const address = String((r && r.tokenAddress) || "");
+    if (!chain || !address) continue;
+    const k = `${chain}:${normalizeAddress(chain, address)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ chain, address });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
+module.exports = { lookupToken, topBoostedTokens };

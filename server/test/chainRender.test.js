@@ -18,19 +18,40 @@ test("findAddress pulls the CA out of a sentence", () => {
   expect(findAddress("gm everyone")).toBeNull();
 });
 
-test("card escapes attacker-controlled token fields and never links a non-https url", () => {
-  const token = { _id: "a".repeat(24), symbol: "<b>X", name: "<script>", chain: "bsc", pairUrl: "javascript:alert(1)", logoUrl: "http://x/y.png" };
-  const text = render.cardText({
-    token,
-    standing: { totalVotes: 5, periodVotes: 3, rank: 2, toTop: 0, topN: 10 },
-    cfg: { brandName: "DexVote", cooldownSeconds: 60, roundNumber: 1 },
-    endsAt: null,
-    top: [],
-    field: "periodVotes",
-  });
-  expect(text).not.toMatch(/<script>|<b>X|javascript:/);
-  expect(text).toContain("&lt;b&gt;X");
-  expect(render.cardPreview(token)).toEqual({ is_disabled: true });
-  expect(render.cardKeyboard(token).inline_keyboard[1]).toHaveLength(1); // no Chart button for a bad url
-  expect(render.cardKeyboard(token).inline_keyboard[0][0].callback_data).toBe(`v:${"a".repeat(24)}`);
+test("captions follow FourVote's format and escape attacker-controlled fields", () => {
+  const token = { _id: "a".repeat(24), symbol: "<b>X", name: "<script>", chain: "bsc", pairUrl: "javascript:alert(1)" };
+  const st = { totalVotes: 1234, rank: 7, toTop: 56, topN: 10 };
+  const cfg = { brandName: "DexVote", cooldownSeconds: 60, brandHandle: "@dexvote" };
+  const top = [{ symbol: "AAA", chain: "solana", totalVotes: 5210, pairUrl: "https://dexscreener.com/solana/a" }];
+  const vote = render.voteCaption({ token, standing: st, cfg, top });
+  expect(vote).not.toMatch(/<script>|<b>X|javascript:/);
+  expect(vote).toContain("$&lt;b&gt;X has received a new Dexvote!");
+  expect(vote).toContain("🚀 <u><b>Total Dexvotes:</b></u> 1,234 💎");
+  expect(vote).toContain("📊 <u><b>DexRank:</b></u> #7");
+  expect(vote).toContain("<i>(56 more votes to break into DexRank!)</i>");
+  expect(vote).toContain("⏱ <i>Each user gets to dexvote every 60 seconds</i>");
+  expect(vote).toContain("<blockquote>📊 <b>Top 3 on DexRank</b>");
+  expect(vote).toContain('🥇 <a href="https://dexscreener.com/solana/a">$AAA</a> <code>[solana]</code> — 5,210 ⚡');
+  expect(vote).not.toContain("@dexvote"); // the brand footer is for activation/reminder only
+  expect(render.activationCaption({ token, standing: st, cfg, top })).toMatch(/DexVote is now ACTIVATED for[\s\S]*<i>@dexvote<\/i>$/);
+  expect(render.reminderCaption({ token, standing: st, cfg, top })).toContain("is waiting for your dexvote!");
+  const kb = render.voteKeyboard(token).inline_keyboard;
+  expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${"a".repeat(24)}` });
+  expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${"a".repeat(24)}` });
+  expect(kb[2].map((b) => b.text)).toEqual(["📊 DexRank", "🔥 DexTrending"]);
+  const dm = render.voteSuccessKeyboard(token, "https://t.me/grp").inline_keyboard;
+  expect(dm.map((r) => r[0].text)).toEqual(["↗ Return to Group", "⚡ Dexvote Again", "📊 DexRank"]);
+});
+
+test("DexRank list and countdown", () => {
+  const rows = [
+    { symbol: "A", chain: "solana", totalVotes: 30 },
+    { symbol: "B", chain: "bsc", totalVotes: 20 },
+    { symbol: "C", chain: "base", totalVotes: 10 },
+    { symbol: "D", chain: "base", totalVotes: 1 },
+  ];
+  const t = render.leaderboardText({ rows, cfg: {}, endsAt: new Date(Date.now() + 3 * 3600e3 + 60e3) });
+  expect(t.split("\n")[0]).toBe("📊 <b>DexRank — Top 50</b>");
+  expect(t).toContain("#4 $D <code>[base]</code> — 1 ⚡");
+  expect(t).toMatch(/⏳ Resets in 3h [01]m$/);
 });

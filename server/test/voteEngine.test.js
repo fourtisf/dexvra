@@ -85,41 +85,61 @@ test("per-minute cap across tokens", async () => {
   await expect(castVote({ tokenId: t[2]._id, voter: alice, source: "button" })).rejects.toMatchObject({ code: "RATE_LIMIT" });
 });
 
-test("leaderboard: one row per token, counts summed over groups; rank + trending", async () => {
+test("DexRank: one row per token, ranked by totalVotes summed over groups; 24h trending", async () => {
   const { a, b, c } = await setup();
   await castVote({ tokenId: a._id, voter: alice, source: "button" });
   await castVote({ tokenId: b._id, voter: bob, source: "button" });
   await castVote({ tokenId: c._id, voter: alice, source: "button" });
   const { rows, field } = await rankRows();
-  expect(field).toBe("periodVotes");
-  expect(rows.map((r) => [r.symbol, r.periodVotes, r.groups])).toEqual([["ONE", 2, 2], ["TWO", 1, 1]]);
+  expect(field).toBe("totalVotes");
+  expect(rows.map((r) => [r.symbol, r.totalVotes, r.groups])).toEqual([["ONE", 2, 2], ["TWO", 1, 1]]);
   expect((await standing(c.tokenKey)).rank).toBe(2);
   const tr = await trending24h();
   expect(tr[0]).toMatchObject({ symbol: "ONE", votes24h: 2, voters24h: 2 });
 });
 
-test("milestone is announced exactly once", async () => {
+test("trending: crossing each threshold is claimed exactly once and opens a window", async () => {
   const { a } = await setup();
   await Config.get();
-  await Config.updateOne({ _id: "dexvote" }, { $set: { milestoneEvery: 2 } });
+  await Config.updateOne({ _id: "dexvote" }, { $set: { trendingThreshold: 2, trendingDurationHours: 24 } });
   const r1 = await castVote({ tokenId: a._id, voter: alice, source: "button" });
   const r2 = await castVote({ tokenId: a._id, voter: bob, source: "button" });
-  expect([r1.milestone, r2.milestone]).toEqual([0, 2]);
-  await Token.updateOne({ _id: a._id }, { $set: { totalVotes: 3 } }); // e.g. a re-run
+  expect(r1.trending).toBeNull();
+  expect(r2.trending).toMatchObject({ threshold: 2 });
+  expect(new Date(r2.token.trendingUntil) - Date.now()).toBeGreaterThan(23 * 3600 * 1000);
+  // Two claims racing on the same crossing: one winner.
+  await Token.updateOne({ _id: a._id }, { $set: { totalVotes: 4 } });
+  const { claimTrending } = require("../src/services/trending");
+  const both = await Promise.all([claimTrending(a._id), claimTrending(a._id)]);
+  expect(both.filter(Boolean).map((x) => x.threshold)).toEqual([4]);
+  // Same tier again: nothing.
   const r3 = await castVote({ tokenId: a._id, voter: { id: "3" }, source: "button" });
-  expect(r3.milestone).toBe(4);
+  expect(r3.trending).toBeNull();
 });
 
-test("rollover: archives the round, zeroes the round counter, keeps tokens and totals, runs once", async () => {
+test("rollover: archives the Top, resets every count to zero, keeps activations, reseeds, runs once", async () => {
   const { a } = await setup();
   await castVote({ tokenId: a._id, voter: alice, source: "button" });
-  await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400000), periodDays: 2 } });
-  const results = await Promise.all([rolloverIfExpired(), rolloverIfExpired(), rolloverIfExpired()]);
+  await Token.updateOne({ _id: a._id }, { $set: { lastTrendingThreshold: 1000, trendingUntil: new Date(Date.now() + 1e7) } });
+  await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400000), periodDays: 2, seedLimit: 1 } });
+  const SEED = "So11111111111111111111111111111111111111112";
+  const seedDeps = {
+    boosted: async () => [{ chain: "solana", address: SEED }],
+    lookup: async () => ({ chain: "solana", address: SEED, name: "Seed", symbol: "$SEED", logoUrl: "", pairUrl: "" }),
+    log: { warn() {} },
+  };
+  const results = await Promise.all([rolloverIfExpired({ seedDeps }), rolloverIfExpired({ seedDeps }), rolloverIfExpired({ seedDeps })]);
   expect(results.filter(Boolean)).toHaveLength(1);
+  expect(results.find(Boolean).seeded).toBe(1);
   const round = await Round.findOne({ number: 1 }).lean();
   expect(round.top[0]).toMatchObject({ symbol: "ONE", votes: 1 });
   const tok = await Token.findById(a._id).lean();
-  expect(tok).toMatchObject({ active: true, totalVotes: 1, periodVotes: 0 });
+  expect(tok).toMatchObject({ active: true, totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null });
+  const seeded = await Token.findOne({ groupId: "dexvote-global" }).lean();
+  expect(seeded).toMatchObject({ symbol: "SEED", tokenAddress: SEED, totalVotes: 0 });
+  // A seeded token is votable from the website.
+  const r = await castVote({ tokenKey: seeded.tokenKey, voter: bob, source: "web" });
+  expect(r.token.totalVotes).toBe(1);
   expect((await Config.get()).roundNumber).toBe(2);
-  expect(await rolloverIfExpired()).toBeNull(); // new round not due yet
+  expect(await rolloverIfExpired({ seedDeps })).toBeNull(); // new round not due yet
 });

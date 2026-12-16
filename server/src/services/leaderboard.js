@@ -1,17 +1,14 @@
 "use strict";
 /**
- * Rankings. A token running in several groups is ONE row: grouped by
- * tokenKey, counts summed, metadata taken from its highest-vote doc.
- *
- * Which counter ranks? With rounds on (periodDays > 0) the race is the
- * ROUND (periodVotes) — that is what the countdown is counting down to.
- * FourVote showed a countdown and then sorted by all-time totals, so a new
- * round changed nothing until a destructive wipe ran.
+ * Rankings (FourVote's DexRank). A token running in several groups is ONE
+ * row: grouped by tokenKey, counts summed, metadata taken from its
+ * highest-vote doc. Ranked by totalVotes, like FourVote; every count
+ * resets at the end of a round, so totalVotes IS the round's race.
  */
 const { Token, Vote, Config } = require("../models");
 
-function rankField(cfg) {
-  return cfg && cfg.periodDays > 0 ? "periodVotes" : "totalVotes";
+function rankField() {
+  return "totalVotes";
 }
 
 const GROUP_BY_KEY = {
@@ -39,12 +36,12 @@ function project(r) {
     periodVotes: r.periodVotes,
     groups: r.groups,
     paused: !!d.paused,
+    trendingUntil: d.trendingUntil || null,
   };
 }
 
-async function rankRows({ limit = 50, by } = {}) {
-  const cfg = await Config.get();
-  const field = by === "total" ? "totalVotes" : by === "period" ? "periodVotes" : rankField(cfg);
+async function rankRows({ limit = 50 } = {}) {
+  const field = rankField();
   const rows = await Token.aggregate([
     { $match: { active: true } },
     { $sort: { totalVotes: -1, _id: 1 } },
@@ -59,7 +56,7 @@ async function rankRows({ limit = 50, by } = {}) {
 /** Combined counts + rank of one token, and how far it is from the Top N. */
 async function standing(tokenKey, cfg) {
   cfg = cfg || (await Config.get());
-  const field = rankField(cfg);
+  const field = rankField();
   const sums = await Token.aggregate([
     { $match: { active: true } },
     { $group: { _id: "$tokenKey", totalVotes: { $sum: "$totalVotes" }, periodVotes: { $sum: "$periodVotes" } } },
@@ -70,7 +67,7 @@ async function standing(tokenKey, cfg) {
   const sorted = sums.map((s) => s[field]).sort((a, b) => b - a);
   const n = cfg.topRankThreshold || 10;
   let toTop = 0;
-  if (rank > n && sorted.length >= n) toTop = Math.max(1, sorted[n - 1] - score + 1);
+  if (sorted.length >= n && score <= sorted[n - 1] && rank > n) toTop = Math.max(1, sorted[n - 1] - score + 1);
   return { field, totalVotes: mine.totalVotes, periodVotes: mine.periodVotes, score, rank, toTop, topN: n };
 }
 

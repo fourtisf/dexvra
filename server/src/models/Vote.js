@@ -1,5 +1,5 @@
 "use strict";
-/** Append-only vote log. Feeds the 24h trending list and the audit. */
+/** Append-only vote log. Feeds the 24h trending list, reports and the audit. */
 const mongoose = require("mongoose");
 
 const voteSchema = new mongoose.Schema(
@@ -11,7 +11,7 @@ const voteSchema = new mongoose.Schema(
     userId: { type: String, required: true, index: true },
     username: { type: String, default: "" },
     firstName: { type: String, default: "" },
-    // button = group card, miniapp = Telegram Mini App, web = browser login
+    // button = group banner, miniapp = Telegram Mini App, web = browser login
     source: { type: String, enum: ["button", "miniapp", "web"], required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }

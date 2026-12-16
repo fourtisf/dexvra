@@ -6,9 +6,8 @@ const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
 const TABS = [
-  { id: "round", label: "This round" },
-  { id: "total", label: "All-time" },
-  { id: "trending", label: "24h" },
+  { id: "round", label: "DexRank" },
+  { id: "trending", label: "DexTrending" },
   { id: "rounds", label: "Winners" },
 ];
 
@@ -17,7 +16,7 @@ function initialView() {
   const sp = tg?.initDataUnsafe?.start_param;
   const v = q || sp || "";
   if (v === "trending") return "trending";
-  if (v === "total" || v === "rounds") return v;
+  if (v === "rounds") return v;
   return "round";
 }
 
@@ -99,10 +98,13 @@ function VoteButton({ row, cooldown, busy, onVote }) {
   const disabled = busy || cooldown > 0;
   return (
     <button className={`dv-vote${cooldown > 0 ? " is-cooling" : ""}`} disabled={disabled} onClick={() => onVote(row)}>
-      {busy ? "…" : cooldown > 0 ? `${cooldown}s` : "Vote"}
+      {busy ? "…" : cooldown > 0 ? `${cooldown}s` : "⚡ Dexvote"}
     </button>
   );
 }
+
+const isHot = (r) => r.trendingUntil && new Date(r.trendingUntil) > new Date();
+const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">🔥 Trending</span> : null);
 
 function Podium({ rows, score, ...vote }) {
   const order = rows.length === 3 ? [rows[1], rows[0], rows[2]] : rows;
@@ -114,6 +116,7 @@ function Podium({ rows, score, ...vote }) {
           <Logo url={r.logoUrl} symbol={r.symbol} size={r.rank === 1 ? 72 : 58} />
           <div className="dv-pod-sym">${r.symbol}</div>
           <div className="dv-chain">{r.chain}</div>
+          <Hot r={r} />
           <div className="dv-pod-votes">{fmt(score(r))}</div>
           <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
         </div>
@@ -129,7 +132,7 @@ function Row({ r, score, scoreLabel, ...vote }) {
       <Logo url={r.logoUrl} symbol={r.symbol} />
       <div className="dv-row-main">
         <div className="dv-row-sym">
-          ${r.symbol} <span className="dv-chain">{r.chain}</span>
+          ${r.symbol} <span className="dv-chain">{r.chain}</span> <Hot r={r} />
         </div>
         <div className="dv-row-name">
           {r.pairUrl ? (
@@ -229,7 +232,7 @@ export default function App() {
     try {
       const [p, data] = await Promise.all([
         api.period(),
-        view === "trending" ? api.trending() : view === "rounds" ? api.rounds() : api.leaderboard(view === "total" ? "total" : undefined),
+        view === "trending" ? api.trending() : view === "rounds" ? api.rounds() : api.leaderboard(),
       ]);
       setPeriod(p);
       if (view === "rounds") setRounds(data.rounds || []);
@@ -287,14 +290,14 @@ export default function App() {
     try {
       const r = await api.vote(row.tokenKey);
       tg?.HapticFeedback?.notificationOccurred?.("success");
-      say(`✅ Voted $${row.symbol} — rank #${r.token.rank}`, "ok");
+      say(`✅ You Dexvoted $${row.symbol}! DexRank #${r.token.rank}`, "ok");
       setCooldowns((c) => ({ ...c, [row.tokenKey]: Date.now() + (r.cooldownSeconds || 60) * 1000 }));
       load();
     } catch (e) {
       tg?.HapticFeedback?.notificationOccurred?.("error");
       if (e.code === "COOLDOWN" && e.secondsLeft) {
         setCooldowns((c) => ({ ...c, [row.tokenKey]: Date.now() + e.secondsLeft * 1000 }));
-        say(`⏱ Cooldown — ${e.secondsLeft}s left`, "err");
+        say(`⏱ Slow down! Try again in ${e.secondsLeft}s.`, "err");
       } else if (e.status === 401 && !inTelegram) {
         setSession(null);
         setSess(null);
@@ -308,8 +311,8 @@ export default function App() {
     }
   };
 
-  const score = view === "total" ? (r) => r.totalVotes : view === "trending" ? (r) => r.votes24h : (r) => r.periodVotes;
-  const scoreLabel = view === "trending" ? "votes 24h" : view === "total" ? "all-time" : "this round";
+  const score = view === "trending" ? (r) => r.votes24h : (r) => r.totalVotes;
+  const scoreLabel = view === "trending" ? "votes 24h" : "dexvotes";
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
@@ -351,12 +354,12 @@ export default function App() {
         {period?.secondsLeft != null ? (
           <>
             <p>
-              Round {period.round} ends in
+              DexRank resets in
             </p>
             <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
           </>
         ) : (
-          <p>One vote per token every {period?.cooldownSeconds || 60}s</p>
+          <p>Each user gets to dexvote every {period?.cooldownSeconds || 60} seconds</p>
         )}
       </section>
 
@@ -395,7 +398,7 @@ export default function App() {
                 <a href={`https://t.me/${meta.botUsername}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
                   @{meta.botUsername}
                 </a>{" "}
-                to your group and send <code>/dexvote &lt;CA&gt;</code>.
+                to your group and send <code>/dvsetup &lt;CA&gt;</code>.
               </p>
             )}
           </div>

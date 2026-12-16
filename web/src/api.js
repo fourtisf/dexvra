@@ -47,7 +47,7 @@ async function call(path, { method = "GET", body } = {}) {
 export const api = {
   meta: () => call("/meta"),
   period: () => call("/period"),
-  leaderboard: (by) => call(`/leaderboard?limit=100${by ? `&by=${by}` : ""}`),
+  leaderboard: () => call(`/leaderboard?limit=100`),
   trending: () => call("/trending?limit=100"),
   rounds: () => call("/rounds?limit=10"),
   cooldowns: (keys) => call(`/me/cooldowns?keys=${encodeURIComponent(keys.join(","))}`),

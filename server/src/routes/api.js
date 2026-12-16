@@ -41,6 +41,8 @@ async function periodPayload() {
     periodEndsAt: endsAt,
     secondsLeft: endsAt ? Math.max(0, Math.floor((endsAt - Date.now()) / 1000)) : null,
     cooldownSeconds: cfg.cooldownSeconds,
+    trendingThreshold: cfg.trendingThreshold,
+    trendingDurationHours: cfg.trendingDurationHours,
     serverTime: new Date(),
   };
 }
@@ -51,6 +53,7 @@ router.get("/meta", (req, res) => {
     botUsername: config.botUsername,
     miniAppShortName: process.env.MINIAPP_SHORT_NAME || "",
     channel: config.announceChannel,
+    trendingChannel: config.trendingChannel,
     webLogin: Boolean(config.sessionSecret && config.botToken),
   });
 });
@@ -61,8 +64,7 @@ router.get(
   "/leaderboard",
   wrap(async (req, res) => {
     await rolloverIfExpired();
-    const by = ["total", "period"].includes(req.query.by) ? req.query.by : undefined;
-    const { field, rows } = await rankRows({ limit: parseInt(req.query.limit, 10) || 50, by });
+    const { field, rows } = await rankRows({ limit: parseInt(req.query.limit, 10) || 50 });
     res.json({ ok: true, sort: field, rows });
   })
 );
@@ -143,7 +145,7 @@ router.post(
     const tokenKey = String((req.body && req.body.tokenKey) || "");
     if (!tokenKey || tokenKey.length > 200) return res.status(400).json({ ok: false, code: "BAD_REQUEST", error: "tokenKey required" });
     const r = await castVote({ tokenKey, voter: who.user, source: who.source });
-    req.app.emit("dexvote:vote", r);
+    req.app.emit("dexvote:vote", r, who.user, who.source);
     res.json({
       ok: true,
       token: {

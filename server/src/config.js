@@ -34,8 +34,30 @@ const config = Object.freeze({
   publicUrl: (process.env.PUBLIC_URL || "https://dexvote.xyz").replace(/\/+$/, ""),
   // Telegram user ids allowed to run owner commands in @dexvrabot.
   adminIds: list(process.env.ADMIN_IDS),
-  // Optional public channel that gets milestone posts + round results.
+  // FourVote's @fourvoted: every vote banner is mirrored here, and the
+  // pinned Top-50 DexRank lives here. Optional.
   announceChannel: (process.env.DEXVOTE_CHANNEL || "").trim(),
+  // Trending posts ("$X is now TRENDING for 24h!"). Optional.
+  trendingChannel: (process.env.DEXVOTE_TRENDING_CHANNEL || "").trim(),
+  // Per-vote audit + pinned summary dashboard. Optional, private.
+  reportsChannel: (process.env.DEXVOTE_REPORTS_CHANNEL || "").trim(),
+  // Banner bases uploaded by an operator + rendered banner cache.
+  dataDir: process.env.DATA_DIR || require("path").join(__dirname, "..", "data"),
+
+  // ── Buy Votes ──
+  // 32-byte hex key encrypting each invoice wallet's private key at rest.
+  walletEncKey: (process.env.WALLET_ENC_KEY || "").trim(),
+  // Where paid funds are swept. A chain with no treasury cannot sell votes.
+  treasury: Object.freeze({
+    evm: (process.env.TREASURY_EVM || "").trim(),
+    solana: (process.env.TREASURY_SOLANA || "").trim(),
+  }),
+  rpc: Object.freeze({
+    ethereum: list(process.env.RPC_ETHEREUM || "https://ethereum-rpc.publicnode.com"),
+    bsc: list(process.env.RPC_BSC || "https://bsc-rpc.publicnode.com"),
+    base: list(process.env.RPC_BASE || "https://base-rpc.publicnode.com"),
+    solana: list(process.env.RPC_SOLANA || "https://api.mainnet-beta.solana.com"),
+  }),
 
   corsOrigins: list(process.env.CORS_ORIGINS),
   // Max age of Mini App initData / Login Widget auth, seconds.

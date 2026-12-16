@@ -17,12 +17,16 @@
     "testTimeout": 20000
   },
   "dependencies": {
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^5.0.0",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
+    "ethers": "^6.17.0",
     "express": "^4.22.3",
     "express-rate-limit": "^7.5.1",
     "helmet": "^7.2.0",
     "mongoose": "^8.24.15",
+    "sharp": "^0.33.5",
     "telegraf": "^4.16.3"
   },
   "devDependencies": {

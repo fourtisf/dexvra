@@ -22,12 +22,8 @@ async function main() {
     } else {
       const { createBot } = require("./bot");
       tg = createBot(config.botToken);
-      // Website/Mini App votes: redraw the group's card right away (the
-      // sweep would catch it within 15s anyway).
-      app.on("dexvote:vote", (r) => {
-        tg.cards.schedule(r.token._id);
-        if (r.milestone) tg.announcer.milestone(r).catch(() => {});
-      });
+      // Website / Mini App votes post the group's vote banner too (FourVote's watchVotes).
+      app.on("dexvote:vote", (r, voter, source) => tg.onExternalVote(r, voter, source));
       await tg.launch();
     }
   }

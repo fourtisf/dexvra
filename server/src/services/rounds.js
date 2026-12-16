@@ -1,24 +1,73 @@
 "use strict";
 /**
- * Round rollover — NON-destructive. When now >= start + periodDays:
+ * Round rollover, as FourVote does it. When now >= start + periodDays:
  *   1. claim the boundary atomically (one caller wins, the rest no-op),
- *   2. archive the Top 10 of the finished round,
- *   3. zero periodVotes; tokens and all-time totals stay.
+ *   2. archive the Top 10 of the finished round (Winners tab),
+ *   3. clean slate: every count and trending window back to zero,
+ *   4. reseed the board with DexScreener's top boosted tokens under
+ *      SEED_GROUP_ID (FourVote reseeded its top gainers).
  *
- * FourVote's default deleted EVERY token and reseeded from its own listing
- * table; DexVote has no listing table, and a project's activation (its pinned
- * card) must survive the round.
+ * One deliberate difference: FourVote deleted every token document, which
+ * also killed every group's activation (its pinned "Fourvote It!" button
+ * then answered "no longer active"). Here the counts reset to zero and
+ * the groups keep voting without re-running /dvsetup.
  */
 const { Token, Config, Round } = require("../models");
+const { SEED_GROUP_ID } = require("../models/Token");
 const { rankRows } = require("./leaderboard");
+const { lookupToken, topBoostedTokens } = require("../lib/dexscreener");
+const { tokenKey } = require("../lib/chain");
 
 function roundEndsAt(cfg) {
   if (!cfg || !(cfg.periodDays > 0)) return null;
   return new Date(new Date(cfg.periodStartedAt).getTime() + cfg.periodDays * 86400000);
 }
 
+/** Replace the seeded tokens with the current top boosted ones. Never throws. */
+async function reseed(limit, { lookup = lookupToken, boosted = topBoostedTokens, log = console } = {}) {
+  if (!(limit > 0)) return 0;
+  let picks = [];
+  try {
+    picks = await boosted({ limit: limit * 2 });
+  } catch (e) {
+    log.warn(`[rounds] seed list unavailable: ${e.message}`);
+    return 0;
+  }
+  await Token.deleteMany({ groupId: SEED_GROUP_ID });
+  let n = 0;
+  for (const p of picks) {
+    if (n >= limit) break;
+    let meta = null;
+    try {
+      meta = await lookup(p.address, { chain: p.chain });
+    } catch (_) {
+      meta = null;
+    }
+    if (!meta) continue;
+    const key = tokenKey(meta.chain, meta.address);
+    // Already running in a real group: that doc carries the votes.
+    if (await Token.exists({ tokenKey: key, active: true })) continue;
+    await Token.create({
+      tokenKey: key,
+      chain: meta.chain,
+      tokenAddress: meta.address,
+      name: meta.name,
+      symbol: String(meta.symbol || "").replace(/^\$+/, ""),
+      logoUrl: meta.logoUrl,
+      pairUrl: meta.pairUrl,
+      groupId: SEED_GROUP_ID,
+      groupTitle: "DexScreener Top Boosted",
+      activatedBy: "seed",
+    }).catch((e) => {
+      if (e.code !== 11000) throw e;
+    });
+    n += 1;
+  }
+  return n;
+}
+
 /** @returns {Promise<null|{number:number, top:Array}>} the archived round when THIS call rolled */
-async function rolloverIfExpired({ force = false } = {}) {
+async function rolloverIfExpired({ force = false, seedDeps } = {}) {
   const cfg = await Config.get();
   const endsAt = roundEndsAt(cfg);
   if (!force && (!endsAt || Date.now() < endsAt.getTime())) return null;
@@ -31,9 +80,9 @@ async function rolloverIfExpired({ force = false } = {}) {
   ).lean();
   if (!claimed) return null;
 
-  const { rows } = await rankRows({ limit: 10, by: "period" });
+  const { rows } = await rankRows({ limit: 10 });
   const top = rows
-    .filter((r) => r.periodVotes > 0)
+    .filter((r) => r.totalVotes > 0)
     .map((r) => ({
       tokenKey: r.tokenKey,
       chain: r.chain,
@@ -41,13 +90,17 @@ async function rolloverIfExpired({ force = false } = {}) {
       symbol: r.symbol,
       name: r.name,
       logoUrl: r.logoUrl,
-      votes: r.periodVotes,
+      votes: r.totalVotes,
     }));
   await Round.create({ number: cfg.roundNumber, startedAt: cfg.periodStartedAt, endedAt: now, top }).catch((e) => {
     if (e.code !== 11000) throw e;
   });
-  await Token.updateMany({ periodVotes: { $ne: 0 } }, { $set: { periodVotes: 0 } });
-  return { number: cfg.roundNumber, top, nextEndsAt: roundEndsAt(claimed) };
+  await Token.updateMany(
+    {},
+    { $set: { totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null } }
+  );
+  const seeded = await reseed(claimed.seedLimit, seedDeps);
+  return { number: cfg.roundNumber, top, seeded, nextEndsAt: roundEndsAt(claimed) };
 }
 
-module.exports = { rolloverIfExpired, roundEndsAt };
+module.exports = { rolloverIfExpired, roundEndsAt, reseed };

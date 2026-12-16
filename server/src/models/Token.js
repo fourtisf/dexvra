@@ -1,9 +1,13 @@
 "use strict";
 /**
- * A token activated in ONE Telegram group. The same token may run in
- * several groups; every public ranking groups by `tokenKey` and sums.
+ * A token activated in ONE Telegram group (FourVote's FourVoteToken). The
+ * same token may run in several groups; every public ranking groups by
+ * `tokenKey` and sums. Tokens seeded at a round boundary live under
+ * groupId SEED_GROUP_ID: votable on the website, no Telegram group.
  */
 const mongoose = require("mongoose");
+
+const SEED_GROUP_ID = "dexvote-global";
 
 const tokenSchema = new mongoose.Schema(
   {
@@ -22,14 +26,23 @@ const tokenSchema = new mongoose.Schema(
     groupUsername: { type: String, default: "" },
 
     totalVotes: { type: Number, default: 0 },
+    // Kept equal to totalVotes within a round (both reset at rollover);
+    // stays for API compatibility.
     periodVotes: { type: Number, default: 0 },
 
-    // The pinned live card in the group, edited in place.
+    // The pinned activation banner in the group; its caption is edited
+    // after every vote (FourVote's activationPin).
     cardMessageId: { type: Number, default: 0 },
     cardRefreshedAt: { type: Date, default: null },
     lastVoteAt: { type: Date, default: null },
-    // Highest milestone (multiple of Config.milestoneEvery) announced.
-    lastMilestone: { type: Number, default: 0 },
+    // Heartbeat / reminder bookkeeping.
+    lastHeartbeatAt: { type: Date, default: null },
+    lastReminderAt: { type: Date, default: null },
+
+    // Trending: highest multiple of Config.trendingThreshold claimed, and
+    // the end of the current trending window.
+    lastTrendingThreshold: { type: Number, default: 0 },
+    trendingUntil: { type: Date, default: null },
 
     activatedBy: { type: String, default: "" },
     activatedAt: { type: Date, default: Date.now },
@@ -41,7 +54,14 @@ const tokenSchema = new mongoose.Schema(
 
 tokenSchema.index({ groupId: 1, tokenKey: 1 }, { unique: true });
 tokenSchema.index({ active: 1, totalVotes: -1 });
-tokenSchema.index({ active: 1, periodVotes: -1 });
 tokenSchema.index({ active: 1, lastVoteAt: -1 });
 
-module.exports = mongoose.models.Token || mongoose.model("Token", tokenSchema);
+/** True when groupId is a real Telegram chat we can post in. */
+function isTelegramGroup(groupId) {
+  return /^-?\d+$/.test(String(groupId || ""));
+}
+
+const Token = mongoose.models.Token || mongoose.model("Token", tokenSchema);
+module.exports = Token;
+module.exports.SEED_GROUP_ID = SEED_GROUP_ID;
+module.exports.isTelegramGroup = isTelegramGroup;

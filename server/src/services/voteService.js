@@ -10,6 +10,7 @@
  */
 const { Token, Vote, Cooldown, Voter, Config } = require("../models");
 const { standing } = require("./leaderboard");
+const { claimTrending } = require("./trending");
 
 class VoteError extends Error {
   constructor(code, message, extra = {}) {
@@ -115,23 +116,11 @@ async function castVote({ tokenId, tokenKey, voter, source }) {
     ),
   ]);
 
-  // Milestone: claimed atomically so two concurrent votes crossing the same
-  // line announce it once.
-  let milestone = 0;
-  const every = cfg.milestoneEvery || 0;
-  if (every > 0) {
-    const m = Math.floor(updated.totalVotes / every) * every;
-    if (m > 0 && m > (updated.lastMilestone || 0)) {
-      const won = await Token.findOneAndUpdate(
-        { _id: updated._id, lastMilestone: { $lt: m } },
-        { $set: { lastMilestone: m } }
-      ).lean();
-      if (won) milestone = m;
-    }
-  }
+  // Trending: crossing a multiple of the threshold, claimed exactly once.
+  const trending = await claimTrending(updated._id, cfg);
 
   const st = await standing(updated.tokenKey, cfg);
-  return { token: updated, standing: st, cooldownSeconds: cfg.cooldownSeconds, milestone };
+  return { token: trending ? trending.token : updated, standing: st, cooldownSeconds: cfg.cooldownSeconds, trending, cfg };
 }
 
 module.exports = { castVote, cooldownLeft, claimCooldown, VoteError, STATUS };

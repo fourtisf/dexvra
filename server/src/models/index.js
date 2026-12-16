@@ -6,4 +6,5 @@ module.exports = {
   Voter: require("./Voter"),
   Config: require("./Config"),
   Round: require("./Round"),
+  Invoice: require("./Invoice"),
 };

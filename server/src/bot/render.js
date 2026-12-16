@@ -1,8 +1,9 @@
 "use strict";
 /**
- * Pure text/keyboard builders (HTML parse mode). No I/O — unit tested.
- * Every value that came from outside (token name, symbol, group title,
- * usernames) goes through esc(): a token can be NAMED "<b>".
+ * Pure text/keyboard builders (HTML parse mode), in FourVote's format with
+ * DexVote's words: "Dexvote It!", DexRank, DexTrending. No I/O.
+ * Every value from outside (token name, symbol, usernames) goes through
+ * esc(): a token can be NAMED "<b>".
  */
 const config = require("../config");
 
@@ -15,7 +16,7 @@ const esc = (s) =>
 
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const medal = (rank) => (rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`);
-const sym = (t) => `$${esc(t.symbol || "?")}`;
+const sym = (t) => `$${esc(String(t.symbol || "TOKEN").replace(/^\$+/, ""))}`;
 
 function safeUrl(u) {
   try {
@@ -24,6 +25,11 @@ function safeUrl(u) {
   } catch (_) {
     return "";
   }
+}
+
+function symbolLink(t) {
+  const u = safeUrl(t.pairUrl);
+  return u ? `<a href="${esc(u)}">${sym(t)}</a>` : sym(t);
 }
 
 function fmtDateUtc(d) {
@@ -43,118 +49,233 @@ function duration(sec) {
   return d ? `${d}d ${h}h ${m}m` : h ? `${h}h ${m}m` : `${m}m`;
 }
 
-/** Where the "Leaderboard" button goes: the Mini App when registered. */
+/** DexRank button: the Mini App when registered, else the website. */
 function leaderboardUrl(view = "rank") {
   const short = process.env.MINIAPP_SHORT_NAME;
   if (short) return `https://t.me/${config.botUsername}/${short}?startapp=${encodeURIComponent(view)}`;
   return `${config.publicUrl}/?view=${encodeURIComponent(view)}`;
 }
 
-function top3Block(rows, field) {
+/** DexTrending button: the trending channel when set (FourVote: @FourtisTrending). */
+function trendingUrl() {
+  const ch = String(config.trendingChannel || "");
+  if (/^@[A-Za-z0-9_]{4,}$/.test(ch)) return `https://t.me/${ch.slice(1)}`;
+  return leaderboardUrl("trending");
+}
+
+function top3Block(rows) {
   if (!rows || !rows.length) return "";
   const lines = rows
     .slice(0, 3)
-    .map((r) => `${medal(r.rank)} ${sym(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r[field])}`);
-  return `<blockquote>🏆 <b>Top 3</b>\n${lines.join("\n")}</blockquote>`;
+    .map((r, i) => `${medal(i + 1)} ${symbolLink(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r.totalVotes)} ⚡`);
+  return `<blockquote>📊 <b>Top 3 on DexRank</b>\n${lines.join("\n")}</blockquote>`;
+}
+
+function statsLines(standing) {
+  return [
+    `🚀 <u><b>Total Dexvotes:</b></u> ${fmt(standing.totalVotes)} 💎`,
+    `📊 <u><b>DexRank:</b></u> ${standing.rank ? `#${standing.rank}` : "#—"}`,
+    standing.toTop > 0 ? `<i>(${fmt(standing.toTop)} more votes to break into DexRank!)</i>` : "",
+  ].filter(Boolean);
+}
+
+function captionFor(head, { standing, cfg, top, footer }) {
+  const parts = [
+    head,
+    "",
+    ...statsLines(standing),
+    "",
+    `⏱ <i>Each user gets to dexvote every ${cfg.cooldownSeconds || 60} seconds</i>`,
+  ];
+  const block = top3Block(top);
+  if (block) parts.push("", block);
+  if (footer && cfg.brandHandle) parts.push("", `<i>${esc(cfg.brandHandle)}</i>`);
+  return parts.join("\n");
+}
+
+/** Pinned activation banner (its caption is re-edited after each vote). */
+const activationCaption = ({ token, standing, cfg, top }) =>
+  captionFor(`⚡ <b>DexVote is now ACTIVATED for ${symbolLink(token)}</b>`, { standing, cfg, top, footer: true });
+
+/** Posted as a NEW message after every vote. */
+const voteCaption = ({ token, standing, cfg, top }) =>
+  captionFor(`🔥 <b>${symbolLink(token)} has received a new Dexvote!</b>`, { standing, cfg, top });
+
+/** Idle reminder. */
+const reminderCaption = ({ token, standing, cfg, top }) =>
+  captionFor(`⚡ <b>${symbolLink(token)} is waiting for your dexvote!</b>`, { standing, cfg, top, footer: true });
+
+/** DM to the voter. */
+function voteSuccessCaption({ token, standing, cfg }) {
+  return [
+    `💎 <b>You Have Successfully Dexvoted ${symbolLink(token)}</b>`,
+    "",
+    `🚀 <u><b>Total Dexvotes:</b></u> ${fmt(standing.totalVotes)} 💎`,
+    `📊 <u><b>DexRank:</b></u> ${standing.rank ? `#${standing.rank}` : "#—"}`,
+    "",
+    `⏱ <i>Each user gets to dexvote every ${cfg.cooldownSeconds || 60} seconds</i>`,
+  ].join("\n");
 }
 
 /**
- * The pinned live card for one token in one group.
- * @param {object} p
- * @param {object} p.token   Token doc
- * @param {object} p.standing leaderboard.standing()
- * @param {object} p.cfg     Config
- * @param {Date|null} p.endsAt round end
- * @param {Array} p.top      rankRows rows
- * @param {string} p.field   rank field
+ *   [⚡ Dexvote It!]
+ *   [⚡ Buy Votes]
+ *   [📊 DexRank] [🔥 DexTrending]
  */
-function cardText({ token, standing, cfg, endsAt, top, field }) {
-  const brand = esc(cfg.brandName || "DexVote");
-  const pair = safeUrl(token.pairUrl);
-  const title = pair ? `<a href="${esc(pair)}">${sym(token)}</a>` : sym(token);
-  const roundOn = field === "periodVotes";
-  const out = [];
-  out.push(`🗳 <b>${brand} is LIVE for ${title}</b>`);
-  if (token.name) out.push(`<i>${esc(token.name)}</i> · ${esc(String(token.chain).toUpperCase())}`);
-  out.push("");
-  if (roundOn) {
-    out.push(`🔥 <b>Votes this round:</b> ${fmt(standing.periodVotes)}`);
-    out.push(`🚀 <b>All-time votes:</b> ${fmt(standing.totalVotes)}`);
-  } else {
-    out.push(`🚀 <b>Total votes:</b> ${fmt(standing.totalVotes)}`);
-  }
-  out.push(`📊 <b>Rank:</b> #${standing.rank}`);
-  if (standing.toTop > 0) out.push(`<i>(${fmt(standing.toTop)} more votes to enter the Top ${standing.topN})</i>`);
-  if (endsAt) out.push(`⏳ <b>Round ${cfg.roundNumber} ends:</b> ${fmtDateUtc(endsAt)}`);
-  out.push("");
-  const block = top3Block(top, field);
-  if (block) out.push(block);
-  out.push(`⏱ <i>Everyone can vote once every ${cfg.cooldownSeconds}s</i>`);
-  return out.join("\n");
+function voteKeyboard(token) {
+  return {
+    inline_keyboard: [
+      [{ text: "⚡ Dexvote It!", callback_data: `dv_vote_${token._id}` }],
+      [{ text: "⚡ Buy Votes", callback_data: `dv_buy_${token._id}` }],
+      [
+        { text: "📊 DexRank", url: leaderboardUrl("rank") },
+        { text: "🔥 DexTrending", url: trendingUrl() },
+      ],
+    ],
+  };
 }
 
-function cardKeyboard(token) {
-  const rows = [[{ text: `🗳 Vote ${token.symbol ? "$" + token.symbol : ""}`.trim(), callback_data: `v:${token._id}` }]];
-  const second = [{ text: "🏆 Leaderboard", url: leaderboardUrl("rank") }];
-  const pair = safeUrl(token.pairUrl);
-  if (pair) second.push({ text: "📈 Chart", url: pair });
-  rows.push(second);
+function voteSuccessKeyboard(token, returnGroupUrl) {
+  const rows = [];
+  if (returnGroupUrl) rows.push([{ text: "↗ Return to Group", url: returnGroupUrl }]);
+  rows.push([{ text: "⚡ Dexvote Again", callback_data: `dv_vote_${token._id}` }]);
+  rows.push([
+    { text: "📊 DexRank", url: leaderboardUrl("rank") },
+    { text: "🔥 DexTrending", url: trendingUrl() },
+  ]);
   return { inline_keyboard: rows };
 }
 
-/** Link preview showing the token logo above nothing — small and cheap. */
-function cardPreview(token) {
-  const logo = safeUrl(token.logoUrl);
-  return logo ? { url: logo, prefer_small_media: true } : { is_disabled: true };
+function rankRow(r, i, field = "totalVotes") {
+  return `${medal(i + 1)} ${symbolLink(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r[field])} ⚡`;
 }
 
-function leaderboardText({ rows, field, cfg, endsAt, title }) {
-  const brand = esc(cfg.brandName || "DexVote");
-  const head = title || (field === "periodVotes" ? `🏆 <b>${brand} — Round ${cfg.roundNumber}</b>` : `🏆 <b>${brand} — All-time</b>`);
-  if (!rows.length) return `${head}\n\nNo votes yet. A group admin can start with /dexvote &lt;contract address&gt;.`;
-  const lines = rows.map((r) => `${medal(r.rank)} ${sym(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r[field])}`);
-  const tail = endsAt ? `\n\n⏳ Round ends in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : "";
-  return `${head}\n\n${lines.join("\n")}${tail}`;
+/** DexRank — Top N, with the round countdown. */
+function leaderboardText({ rows, cfg, endsAt, title, limit = 50 }) {
+  const head = title || `📊 <b>DexRank — Top ${limit}</b>`;
+  const body = rows.length
+    ? rows.map((r, i) => rankRow(r, i)).join("\n")
+    : "<i>No tokens have been Dexvoted yet. Activate one to start the race!</i>";
+  const tail = endsAt ? `\n\n⏳ Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : "";
+  return `${head}\n\n${body}${tail}`;
 }
 
-function trendingText({ rows, cfg }) {
-  const head = `🔥 <b>${esc(cfg.brandName || "DexVote")} — Trending (24h)</b>`;
-  if (!rows.length) return `${head}\n\nNo votes in the last 24 hours.`;
-  const lines = rows.map((r) => `${medal(r.rank)} ${sym(r)} <code>[${esc(r.chain)}]</code> — ${fmt(r.votes24h)} votes · ${fmt(r.voters24h)} voters`);
-  return `${head}\n\n${lines.join("\n")}`;
+function trendingText({ rows }) {
+  const head = "🔥 <b>DexTrending — last 24h</b>";
+  if (!rows.length) return `${head}\n\n<i>No votes in the last 24 hours.</i>`;
+  return `${head}\n\n${rows.map((r, i) => rankRow(r, i, "votes24h")).join("\n")}`;
 }
 
-function milestoneText({ token, milestone, standing }) {
-  return [
-    `🎉 <b>${sym(token)} just hit ${fmt(milestone)} votes!</b>`,
+/** /dexvote launcher. */
+function launcherText({ cfg, top, token, endsAt }) {
+  const parts = [`🗳 <b>${esc(cfg.brandName || "DexVote")}</b> — vote for your favourite tokens.`];
+  const block = top3Block(top);
+  parts.push("", block || "<i>No tokens have been Dexvoted yet.</i>");
+  if (token) parts.push("", `This group votes for ${symbolLink(token)}.`);
+  if (endsAt) parts.push("", `⏳ Round ${cfg.roundNumber} resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}`);
+  return parts.join("\n");
+}
+
+function buyerHandle(b) {
+  if (!b) return "the community";
+  if (b.username) return `@${esc(b.username)}`;
+  if (b.userId) return `<a href="tg://user?id=${esc(b.userId)}">${esc(b.firstName || "an admin")}</a>`;
+  return "the community";
+}
+
+function trendingChannelCaption({ token, cfg, by }) {
+  const parts = [
+    `🔥 <b>${symbolLink(token)} is now TRENDING for ${cfg.trendingDurationHours || 24}h!</b>`,
     "",
-    `📊 Rank #${standing.rank} · 🚀 ${fmt(standing.totalVotes)} all-time`,
-    token.groupUsername ? `👉 Vote in @${esc(token.groupUsername)}` : "",
-  ]
-    .filter(Boolean)
-    .join("\n");
+    `Pushed past <b>${fmt(token.totalVotes)}</b> votes by ${buyerHandle(by)} on DexVote.`,
+    `Chain: <code>${esc(token.chain)}</code>`,
+    "",
+    `📜 <b>CA:</b> <code>${esc(token.tokenAddress)}</code>`,
+  ];
+  if (token.groupUsername) parts.push("", `👉 Vote in @${esc(token.groupUsername)}`);
+  return parts.join("\n");
+}
+
+function trendingGroupCaption({ token, cfg, by }) {
+  const where = config.trendingChannel ? `on ${esc(config.trendingChannel)} ` : "";
+  return [
+    `🔥 <b>${symbolLink(token)} is TRENDING!</b>`,
+    "",
+    `Boosted past <b>${fmt(token.totalVotes)}</b> votes by ${buyerHandle(by)} on DexVote — you're now featured ${where}for the next <b>${cfg.trendingDurationHours || 24}h</b>.`,
+  ].join("\n");
+}
+
+function votesLandedText({ token, packageSize }) {
+  return [
+    `✨ <b>+${fmt(packageSize)} votes</b> just landed for <b>${sym(token)}</b>!`,
+    "",
+    `<b>Total Dexvotes:</b> ${fmt(token.totalVotes)}`,
+    "<i>An admin boosted the count — keep voting to ride the wave 🏄</i>",
+  ].join("\n");
 }
 
 function roundResultText({ round, cfg }) {
   const brand = esc(cfg.brandName || "DexVote");
   if (!round.top.length) return `🏁 <b>${brand} Round ${round.number} has ended.</b>\n\nNo votes this round. Round ${round.number + 1} has started!`;
-  const lines = round.top.map((t, i) => `${medal(i + 1)} $${esc(t.symbol)} <code>[${esc(t.chain)}]</code> — ${fmt(t.votes)}`);
-  return `🏁 <b>${brand} Round ${round.number} — final results</b>\n\n${lines.join("\n")}\n\n🗳 Round ${round.number + 1} is live now. Keep voting!`;
+  const lines = round.top.map((t, i) => `${medal(i + 1)} $${esc(t.symbol)} <code>[${esc(t.chain)}]</code> — ${fmt(t.votes)} ⚡`);
+  return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Every count is back to zero. Round ${round.number + 1} is live — start dexvoting!`;
+}
+
+/** Reports channel: one line per vote. */
+function reportVoteText({ token, voter, source, standing }) {
+  const who = voter.username ? `@${esc(voter.username)}` : esc(voter.first_name || voter.firstName || "user");
+  return [
+    `🗳 <b>${sym(token)}</b> <code>[${esc(token.chain)}]</code> +1`,
+    `👤 ${who} <code>${esc(voter.id)}</code> · via ${esc(source)}`,
+    `🚀 ${fmt(standing.totalVotes)} · DexRank #${standing.rank || "—"}`,
+    token.groupTitle ? `👥 ${esc(token.groupTitle)}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function reportsSummaryText({ windows, sources, generatedAt }) {
+  const row = (label, w) => `${label}: <b>${fmt(w.votes)}</b> votes · ${fmt(w.voters)} voters`;
+  return [
+    "📈 <b>DexVote — live summary</b>",
+    "",
+    row("Today (UTC)", windows.today),
+    row("Last 24h", windows.d1),
+    row("Last 7d", windows.d7),
+    row("Last 30d", windows.d30),
+    "",
+    `By source (24h): button ${fmt(sources.button)} · miniapp ${fmt(sources.miniapp)} · web ${fmt(sources.web)}`,
+    "",
+    `<i>Updated ${fmtDateUtc(generatedAt)}</i>`,
+  ].join("\n");
 }
 
 module.exports = {
   esc,
   fmt,
   medal,
+  sym,
   safeUrl,
+  symbolLink,
   duration,
   fmtDateUtc,
   leaderboardUrl,
-  cardText,
-  cardKeyboard,
-  cardPreview,
+  trendingUrl,
+  top3Block,
+  activationCaption,
+  voteCaption,
+  reminderCaption,
+  voteSuccessCaption,
+  voteKeyboard,
+  voteSuccessKeyboard,
   leaderboardText,
   trendingText,
-  milestoneText,
+  launcherText,
+  trendingChannelCaption,
+  trendingGroupCaption,
+  votesLandedText,
   roundResultText,
+  reportVoteText,
+  reportsSummaryText,
+  buyerHandle,
 };
