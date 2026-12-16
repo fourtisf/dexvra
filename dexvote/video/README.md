@@ -38,7 +38,7 @@ The Inter Display fonts are bundled in `fonts/` (SIL Open Font License, see `fon
 ## ACTIVATED loop
 
 `--scene activated` renders a 5-second square loop (1080×1080, 30fps, no audio, so Telegram's
-`sendAnimation` plays it like a GIF). A switch whose knob is the Dexvra icon flips from OFF to ON
+`sendAnimation` plays it like a GIF). A switch whose knob is a transparent 3D Dexvra diamond rolls from OFF to ON and lights up blue
 with a shockwave and a burst of blue diamonds, then **ACTIVATED** rises in, with "for [logo] $TICKER"
 underneath. It starts and ends on the same dark frame, so the loop has no visible seam.
 

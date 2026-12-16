@@ -5,7 +5,7 @@
 //     becomes the DexVote logo, then a glass token card (logo, $TICKER, name · chain)
 //     slides in and its "Dexvote" button gets pressed.
 //   activated (1080x1080, 5s loop, no audio so Telegram plays it as a GIF): a switch
-//     whose knob is the Dexvra icon flips on, then "ACTIVATED" (for $TICKER).
+//     whose knob is a transparent 3D Dexvra diamond rolls on, then "ACTIVATED" (for $TICKER).
 //
 //   node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Solana --out dexvote-PTY.mp4
 //   node video/render.js --scene activated --logo ./logo.png --ticker PTY --out activated-PTY.mp4
