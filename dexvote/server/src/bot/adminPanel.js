@@ -24,6 +24,7 @@ const wallets = require("../lib/wallets");
 const banner = require("./banner");
 const tpl = require("./templates");
 const render = require("./render");
+const { packName, mapPack } = require("./premiumEmoji");
 
 const STEP_TTL_MS = 10 * 60 * 1000;
 const KIND_LABEL = { activation: "🎬 Activation", vote: "🎉 Vote", reminder: "🕐 Reminder", trending: "🔥 Trending" };
@@ -248,9 +249,18 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
     for (let i = 0; i < render.EMOJI_SLOTS.length; i += 3) {
       rows.push(render.EMOJI_SLOTS.slice(i, i + 3).map((k) => btn(`${(cfg.emojis && cfg.emojis[k] && cfg.emojis[k].char) || render.DEFAULT_EMOJI[k]} ${k}`, `dv_emo_set_${k}`)));
     }
+    rows.unshift([btn("📦 Import Dexvra Emoji Pack", "dv_emo_pack")]);
     rows.push([btn("🧯 Clear All Premium Emojis", "dv_emo_clear")]);
     rows.push(back("dv_grp_look"));
-    return show(ctx, `✨ <b>Premium Emojis</b>\n\nTap a slot, then send the emoji (premium or normal).\n⭐ = premium.\n\n${lines.join("\n")}`, rows);
+    const premiumCount = render.EMOJI_SLOTS.filter((k) => cfg.emojis && cfg.emojis[k] && cfg.emojis[k].id).length;
+    return show(
+      ctx,
+      `✨ <b>Premium Emojis</b> (${premiumCount}/${render.EMOJI_SLOTS.length} premium${cfg.emojiPack ? ` · pack <code>${render.esc(cfg.emojiPack)}</code>` : ""})\n\n` +
+        "Every message the bot sends uses these. 📦 Import fills every slot from the Dexvra emoji pack at once; " +
+        "or tap a slot and send its emoji (premium or normal).\n⭐ = premium.\n\n" +
+        lines.join("\n"),
+      rows
+    );
   }
 
   async function rankEmojiMenu(ctx) {
@@ -498,6 +508,15 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
 
   // look & wording
   act("dv_emo", emojiMenu);
+  act("dv_emo_pack", (ctx) =>
+    ask(
+      ctx,
+      "emoji_pack",
+      "📦 Send the Dexvra emoji pack link (<code>https://t.me/addemoji/…</code>) or its name.\n\n" +
+        "Each slot takes the pack's emoji with the same character (⚡ → vote, 🔥 → trending, ✅ → success…). " +
+        "Slots the pack has no match for keep what they have; set them by hand afterwards."
+    )
+  );
   act(/^dv_emo_set_(\w+)$/, (ctx) =>
     render.EMOJI_SLOTS.includes(ctx.match[1])
       ? ask(ctx, "emoji", `Send the emoji for <code>${ctx.match[1]}</code> (premium or normal). <code>/clear</code> = default.`, { map: "emojis", key: ctx.match[1] })
@@ -627,6 +646,40 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
           return done(`❌ Telegram rejected that template, so it was NOT saved:\n<code>${render.esc(e.description || e.message)}</code>`);
         }
         return done("✅ Saved. ☝️ That is how it looks with sample data.");
+      }
+      case "emoji_pack": {
+        const name = packName(text);
+        if (!name) return done("❌ Send a pack link like <code>https://t.me/addemoji/DexvraEmoji</code> or the pack name.");
+        let set;
+        try {
+          set = await ctx.telegram.getStickerSet(name);
+        } catch (e) {
+          return done(`❌ Telegram could not open the pack <code>${render.esc(name)}</code>:\n<code>${render.esc(e.description || e.message)}</code>`);
+        }
+        const r = mapPack(set && set.stickers);
+        const got = Object.keys(r.emojis);
+        if (!got.length && !Object.keys(r.rankEmojis).length) {
+          return done(
+            `❌ No slot matched in <code>${render.esc(name)}</code> (it has: ${render.esc(r.packChars.join(" ") || "no custom emoji")}).\n` +
+              "Set the slots by hand: tap a slot, then send the emoji from the pack."
+          );
+        }
+        const $set = { emojiPack: name };
+        for (const [k, v] of Object.entries(r.emojis)) $set[`emojis.${k}`] = v;
+        for (const [k, v] of Object.entries(r.rankEmojis)) $set[`rankEmojis.${k}`] = v;
+        await setCfg({ $set });
+        const prem = (v) => `<tg-emoji emoji-id="${v.id}">${render.esc(v.char)}</tg-emoji>`;
+        await done(
+          [
+            `✅ <b>${got.length}/${render.EMOJI_SLOTS.length}</b> slots now use <code>${render.esc(name)}</code>:`,
+            got.map((k) => `${prem(r.emojis[k])} <code>${k}</code>`).join("  "),
+            Object.keys(r.rankEmojis).length ? `Ranks: ${Object.values(r.rankEmojis).map(prem).join(" ")}` : "",
+            r.missing.length ? `\n⚪ Not in the pack (set by hand if you want): ${r.missing.map((k) => `<code>${k}</code>`).join(" ")}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        );
+        return emojiMenu(ctx);
       }
       case "emoji": {
         const field = `${st.data.map}.${st.data.key}`;

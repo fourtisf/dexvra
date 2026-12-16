@@ -144,14 +144,14 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
         .editMessageText(render.ownerBypassText({ cfg, token: r.token || token, packageSize: size }), { parse_mode: "HTML" })
         .catch(() => {});
     }
-    if (wallets.unavailableReason(token.chain)) return ctx.reply("❌ Paid vote packages aren't enabled for this chain yet.");
+    if (wallets.unavailableReason(token.chain)) return ctx.reply("❌ Paid vote packages aren't enabled for this chain yet.", { parse_mode: "HTML" });
 
     let inv;
     try {
       inv = await buy.createInvoice({ token, buyer: ctx.from, size, wallets });
     } catch (e) {
       log.error("[buy] createInvoice:", e.message);
-      return ctx.reply("❌ Could not create the invoice, try again in a minute.");
+      return ctx.reply("❌ Could not create the invoice, try again in a minute.", { parse_mode: "HTML" });
     }
     const label = wallets.nativeLabel(inv.chain);
     const text = [
@@ -181,7 +181,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
     if (inv.status === "credited") return ctx.answerCbQuery("Already credited ✅", { show_alert: true });
     if (polling.has(String(inv._id))) return ctx.answerCbQuery("Still checking…");
     await ctx.answerCbQuery("Checking the payment…");
-    const status = await ctx.reply("🔎 We are detecting and verifying your payment…").catch(() => null);
+    const status = await ctx.reply("🔎 We are detecting and verifying your payment…", { parse_mode: "HTML" }).catch(() => null);
     polling.add(String(inv._id));
     (async () => {
       const until = Date.now() + CONFIRM_WINDOW_MS;
