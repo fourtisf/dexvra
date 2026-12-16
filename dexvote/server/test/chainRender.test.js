@@ -31,7 +31,8 @@ test("captions follow FourVote's format and escape attacker-controlled fields", 
   expect(vote).toContain("<i>(56 more votes to break into DexRank!)</i>");
   expect(vote).toContain("⏱ <i>Each user gets to dexvote every 60 seconds</i>");
   expect(vote).toContain("<blockquote>📊 <b>Top 3 on DexRank</b>");
-  expect(vote).toContain('🥇 <a href="https://dexscreener.com/solana/a">$AAA</a> <code>[solana]</code> — 5,210 ⚡');
+  expect(vote).toContain('🥇 <a href="https://dexscreener.com/solana/a">$AAA</a> <code>[solana]</code> — 5,210');
+  expect(vote).not.toMatch(/5,210 ⚡/); // no ⚡ after the count
   expect(vote).not.toContain("@dexvote"); // the brand footer is for activation/reminder only
   expect(render.activationCaption({ token, standing: st, cfg, top })).toMatch(/DexVote is now ACTIVATED for[\s\S]*<i>@dexvote<\/i>$/);
   expect(render.reminderCaption({ token, standing: st, cfg, top })).toContain("is waiting for your dexvote!");
@@ -52,6 +53,6 @@ test("DexRank list and countdown", () => {
   ];
   const t = render.leaderboardText({ rows, cfg: {}, endsAt: new Date(Date.now() + 3 * 3600e3 + 60e3) });
   expect(t.split("\n")[0]).toBe("📊 <b>DexRank — Top 50</b>");
-  expect(t).toContain("#4 $D <code>[base]</code> — 1 ⚡");
+  expect(t).toContain("#4 $D <code>[base]</code> — 1\n");
   expect(t).toMatch(/⏳ Resets in 3h [01]m$/);
 });

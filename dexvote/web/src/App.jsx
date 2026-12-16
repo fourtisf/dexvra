@@ -6,10 +6,92 @@ const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
 const TABS = [
-  { id: "round", label: "DexRank" },
-  { id: "trending", label: "DexTrending" },
-  { id: "rounds", label: "Winners" },
+  { id: "round", label: "DexRank", icon: "trend", fb: "📊" },
+  { id: "trending", label: "DexTrending", icon: "fire", fb: "🔥" },
+  { id: "rounds", label: "Winners", icon: "trophy", fb: "🏆" },
 ];
+
+/* ── Dexvra premium emoji on the web ──────────────────────────────────────
+ * The pack's animated emoji (public/brand/emoji/<id>.webm on dexvra.io, the
+ * same artwork as the Telegram pack). VP9 with alpha: Chromium and Firefox
+ * draw it; Apple WebKit (Safari, every iOS browser, Telegram iOS) does not
+ * draw the transparency, so there the plain fallback is shown instead. */
+const EMOJI_BASE = "/brand/emoji/";
+const WEBM_ALPHA = (() => {
+  try {
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod/.test(ua)) return false;
+    if (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua)) return false;
+    return Boolean(document.createElement("video").canPlayType('video/webm; codecs="vp9"'));
+  } catch {
+    return false;
+  }
+})();
+const CHAIN_NAMES = {
+  solana: "Solana", ethereum: "Ethereum", bsc: "BNB", base: "Base", robinhood: "Robinhood", tron: "Tron",
+  elysium: "Elysium", ton: "TON", sui: "Sui", polygon: "Polygon", arbitrum: "Arbitrum", optimism: "Optimism",
+  avalanche: "Avalanche", blast: "Blast", sonic: "Sonic", unichain: "Unichain", abstract: "Abstract",
+  apechain: "ApeChain", berachain: "Berachain", hyperevm: "HyperEVM", plasma: "Plasma", sei: "Sei", aptos: "Aptos",
+};
+
+function PackEmoji({ id, fallback = null, size = 22, title }) {
+  const [failed, setFailed] = useState(!WEBM_ALPHA);
+  if (failed || !id) {
+    return fallback == null ? null : (
+      <span className="dv-pe-fb" style={{ fontSize: Math.round(size * 0.82), width: size, height: size }} title={title}>
+        {fallback}
+      </span>
+    );
+  }
+  return (
+    <video
+      className="dv-pe"
+      src={`${EMOJI_BASE}${id}.webm`}
+      width={size}
+      height={size}
+      autoPlay
+      loop
+      muted
+      playsInline
+      preload="auto"
+      aria-hidden="true"
+      title={title}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+/** The Dexvra diamond, in blue, transparent (the brand mark). */
+function Diamond({ size = 30 }) {
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="Dexvra" width={size} height={size} />;
+}
+
+function ChainTag({ chain }) {
+  const c = String(chain || "").toLowerCase();
+  if (!c) return null;
+  const name = CHAIN_NAMES[c] || c;
+  return WEBM_ALPHA ? (
+    <span className="dv-chain">
+      <PackEmoji id={`chain-${c}`} size={16} title={name} />
+      {name}
+    </span>
+  ) : (
+    <span className="dv-chain no-icon">{name}</span>
+  );
+}
+
+/** Rank badge: the pack's 1–20 badges, else the number. */
+const RankBadge = ({ rank, size = 26 }) =>
+  rank >= 1 && rank <= 20 ? <PackEmoji id={`n${rank}`} size={size} fallback={rank} title={`#${rank}`} /> : <span>{rank}</span>;
+
+const Medal = ({ rank, size = 34 }) => <PackEmoji id={`medal${rank}`} size={size} fallback={["🥇", "🥈", "🥉"][rank - 1]} title={`#${rank}`} />;
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.8-3.8" />
+  </svg>
+);
 
 /** The site's own path: "/dexvote" under dexvra.io (no trailing slash: dexvra.io
  *  redirects "/dexvote/" to it), "/" at a bare origin. */
@@ -110,26 +192,50 @@ function VoteButton({ row, cooldown, busy, onVote }) {
   const disabled = busy || cooldown > 0;
   return (
     <button className={`dv-vote${cooldown > 0 ? " is-cooling" : ""}`} disabled={disabled} onClick={() => onVote(row)}>
-      {busy ? "…" : cooldown > 0 ? `${cooldown}s` : "⚡ Dexvote"}
+      {busy ? (
+        "…"
+      ) : cooldown > 0 ? (
+        `${cooldown}s`
+      ) : (
+        <>
+          <PackEmoji id="bolt" size={16} fallback="⚡" />
+          <span className="dv-vote-label">Dexvote</span>
+        </>
+      )}
     </button>
   );
 }
 
 const isHot = (r) => r.trendingUntil && new Date(r.trendingUntil) > new Date();
-const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">🔥 Trending</span> : null);
+const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">🔥 Hot</span> : null);
 
-function Podium({ rows, score, ...vote }) {
+/** The token's name/symbol, linked to its Dexvra page. */
+const TokenLink = ({ r, className, children }) => {
+  const href = tokenPage(r) || r.pairUrl;
+  return href ? (
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ) : (
+    <span className={className}>{children}</span>
+  );
+};
+
+function Podium({ rows, score, scoreLabel, ...vote }) {
   const order = rows.length === 3 ? [rows[1], rows[0], rows[2]] : rows;
   return (
     <div className={`dv-podium n${rows.length}`}>
       {order.map((r) => (
         <div key={r.tokenKey} className={`dv-pod rank-${r.rank}`}>
-          <div className="dv-pod-medal">{["🥇", "🥈", "🥉"][r.rank - 1]}</div>
-          <Logo url={r.logoUrl} symbol={r.symbol} size={r.rank === 1 ? 72 : 58} />
-          <div className="dv-pod-sym">${r.symbol}</div>
-          <div className="dv-chain">{r.chain}</div>
+          <Medal rank={r.rank} size={r.rank === 1 ? 40 : 32} />
+          <Logo url={r.logoUrl} symbol={r.symbol} size={r.rank === 1 ? 76 : 60} />
+          <TokenLink r={r} className="dv-pod-sym">
+            ${r.symbol}
+          </TokenLink>
+          <ChainTag chain={r.chain} />
           <Hot r={r} />
           <div className="dv-pod-votes">{fmt(score(r))}</div>
+          <div className="dv-pod-label">{scoreLabel}</div>
           <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
         </div>
       ))}
@@ -140,21 +246,17 @@ function Podium({ rows, score, ...vote }) {
 function Row({ r, score, scoreLabel, ...vote }) {
   return (
     <div className="dv-row">
-      <div className="dv-rank">{r.rank}</div>
+      <div className="dv-rank">
+        <RankBadge rank={r.rank} />
+      </div>
       <Logo url={r.logoUrl} symbol={r.symbol} />
       <div className="dv-row-main">
         <div className="dv-row-sym">
-          ${r.symbol} <span className="dv-chain">{r.chain}</span> <Hot r={r} />
+          <TokenLink r={r}>${r.symbol}</TokenLink>
+          <ChainTag chain={r.chain} />
+          <Hot r={r} />
         </div>
-        <div className="dv-row-name">
-          {tokenPage(r) || r.pairUrl ? (
-            <a href={tokenPage(r) || r.pairUrl} target="_blank" rel="noopener noreferrer">
-              {r.name || "Chart"} ↗
-            </a>
-          ) : (
-            r.name
-          )}
-        </div>
+        <div className="dv-row-name">{r.name}</div>
       </div>
       <div className="dv-row-votes">
         <b>{fmt(score(r))}</b>
@@ -170,15 +272,15 @@ function PastRounds({ rounds }) {
   return rounds.map((rd) => (
     <div key={rd.number} className="dv-round">
       <div className="dv-round-head">
-        Round {rd.number} <span>{new Date(rd.endedAt).toLocaleDateString()}</span>
+        Round {rd.number} <span>{new Date(rd.endedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
       </div>
       {rd.top.length === 0 && <div className="dv-empty small">No votes that round.</div>}
       {rd.top.map((t, i) => (
         <div key={t.tokenKey} className="dv-round-row">
-          <span>{["🥇", "🥈", "🥉"][i] || `#${i + 1}`}</span>
-          <Logo url={t.logoUrl} symbol={t.symbol} size={28} />
+          {i < 3 ? <Medal rank={i + 1} size={26} /> : <RankBadge rank={i + 1} size={22} />}
+          <Logo url={t.logoUrl} symbol={t.symbol} size={30} />
           <b>${t.symbol}</b>
-          <span className="dv-chain">{t.chain}</span>
+          <ChainTag chain={t.chain} />
           <span className="dv-round-votes">{fmt(t.votes)}</span>
         </div>
       ))}
@@ -214,8 +316,8 @@ export default function App() {
     try {
       tg.ready();
       tg.expand();
-      tg.setHeaderColor?.("#07090f");
-      tg.setBackgroundColor?.("#07090f");
+      tg.setHeaderColor?.("#03040a");
+      tg.setBackgroundColor?.("#03040a");
     } catch {
       /* older clients */
     }
@@ -335,62 +437,129 @@ export default function App() {
   const voteProps = { busy, cooldownOf, onVote };
   const brand = period?.brand || "DexVote";
 
+  const botUser = meta?.botUsername || "";
+  const channel = meta?.channel && meta.channel.startsWith("@") ? meta.channel : "@dexvravote";
+  const totalVotes = rows.reduce((n, r) => n + (Number(score(r)) || 0), 0);
+  const cooldown = period?.cooldownSeconds || 60;
+  const roundHours = period?.periodDays ? Math.round(period.periodDays * 24) : 48;
+
   return (
     <div className="dv-app">
       <header className="dv-header">
-        <div className="dv-brand">
-          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" width="30" height="30" />
-          <span>{brand}</span>
+        <a className="dv-brand" href={siteRoot()}>
+          <Diamond size={34} />
+          <span>
+            <span className="dv-brand-name">{brand}</span>
+            <span className="dv-brand-sub">by Dexvra</span>
+          </span>
+        </a>
+        <div className="dv-header-right">
+          {!inTelegram && (
+            <a className="dv-ghost" href="https://dexvra.io" target="_top">
+              dexvra.io
+            </a>
+          )}
+          {!inTelegram &&
+            (session?.user ? (
+              <button
+                className="dv-user"
+                title="Sign out"
+                onClick={() => {
+                  setSession(null);
+                  setSess(null);
+                }}
+              >
+                {session.user.username ? `@${session.user.username}` : session.user.first_name} ✕
+              </button>
+            ) : (
+              <button className="dv-signin" onClick={() => setShowLogin(true)}>
+                Sign in
+              </button>
+            ))}
         </div>
-        {!inTelegram &&
-          (session?.user ? (
-            <button
-              className="dv-user"
-              title="Sign out"
-              onClick={() => {
-                setSession(null);
-                setSess(null);
-              }}
-            >
-              {session.user.username ? `@${session.user.username}` : session.user.first_name} ✕
-            </button>
-          ) : (
-            <button className="dv-signin" onClick={() => setShowLogin(true)}>
-              Sign in
-            </button>
-          ))}
       </header>
 
       <section className="dv-hero">
+        <span className="dv-eyebrow">
+          <span className="dv-live-dot" />
+          {period?.round ? `Round ${period.round} · live` : "Live voting"}
+        </span>
         <h1>Vote your token to the top</h1>
-        {period?.secondsLeft != null ? (
+        <p>
+          Community-powered rankings for every chain. One vote every {cooldown}s per person — DexRank resets every {roundHours}h.
+        </p>
+        {period?.secondsLeft != null && (
           <>
-            <p>
-              DexRank resets in
-            </p>
+            <div className="dv-cd-label">DexRank resets in</div>
             <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
           </>
-        ) : (
-          <p>Each user gets to dexvote every {period?.cooldownSeconds || 60} seconds</p>
         )}
+        <div className="dv-cta">
+          {botUser && (
+            <a className="dv-btn dv-btn-primary" href={`https://t.me/${botUser}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
+              <PackEmoji id="rocket" size={18} fallback="🚀" /> Add DexVote to your group
+            </a>
+          )}
+          <a className="dv-btn dv-btn-soft" href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+            <PackEmoji id="megaphone" size={18} fallback="📣" /> Join {channel}
+          </a>
+        </div>
       </section>
+
+      {view !== "rounds" && (
+        <div className="dv-stats">
+          <div className="dv-stat">
+            <span className="dv-stat-icon">
+              <PackEmoji id="coin" size={26} fallback="🪙" />
+            </span>
+            <div>
+              <b>{fmt(rows.length)}</b>
+              <span>{view === "trending" ? "Tokens trending" : "Tokens ranked"}</span>
+            </div>
+          </div>
+          <div className="dv-stat">
+            <span className="dv-stat-icon">
+              <PackEmoji id="bolt" size={26} fallback="⚡" />
+            </span>
+            <div>
+              <b>{fmt(totalVotes)}</b>
+              <span>{view === "trending" ? "Votes in 24h" : "Votes this round"}</span>
+            </div>
+          </div>
+          <div className="dv-stat">
+            <span className="dv-stat-icon">
+              <PackEmoji id="stopwatch" size={26} fallback="⏱" />
+            </span>
+            <div>
+              <b>{cooldown}s</b>
+              <span>Vote cooldown</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <nav className="dv-tabs">
         {TABS.map((t) => (
           <button key={t.id} className={view === t.id ? "active" : ""} onClick={() => setView(t.id)}>
+            <PackEmoji id={t.icon} size={18} />
             {t.label}
           </button>
         ))}
       </nav>
 
       {view !== "rounds" && (
-        <input className="dv-search" placeholder="Search symbol, name or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div className="dv-search-wrap">
+          <SearchIcon />
+          <input className="dv-search" placeholder="Search symbol, name or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </div>
       )}
 
       <main>
         {loading && !rows.length && view !== "rounds" ? (
-          <div className="dv-empty">
-            <div className="dv-spinner" /> Loading…
+          <div className="dv-list">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="dv-skel" />
+            ))}
           </div>
         ) : error && !rows.length ? (
           <div className="dv-empty">
@@ -403,12 +572,13 @@ export default function App() {
           <PastRounds rounds={rounds} />
         ) : !filtered.length ? (
           <div className="dv-empty">
-            {query ? "No match." : "No votes yet."}
-            {!query && meta?.botUsername && (
+            <PackEmoji id="search" size={36} fallback="🔎" />
+            {query ? "No token matches your search." : "No votes yet this round — be the first."}
+            {!query && botUser && (
               <p>
                 Projects: add{" "}
-                <a href={`https://t.me/${meta.botUsername}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
-                  @{meta.botUsername}
+                <a href={`https://t.me/${botUser}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
+                  @{botUser}
                 </a>{" "}
                 to your group and send <code>/dvsetup &lt;CA&gt;</code>.
               </p>
@@ -416,7 +586,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            {podium.length > 0 && <Podium rows={podium} score={score} {...voteProps} />}
+            {podium.length > 0 && <Podium rows={podium} score={score} scoreLabel={scoreLabel} {...voteProps} />}
             <div className="dv-list">
               {rest.map((r) => (
                 <Row key={r.tokenKey} r={r} score={score} scoreLabel={scoreLabel} {...voteProps} />
@@ -426,22 +596,78 @@ export default function App() {
         )}
       </main>
 
+      <section className="dv-section">
+        <div className="dv-section-head">
+          <h2>How DexVote works</h2>
+          <p>Bring your community, climb DexRank, get seen across Dexvra.</p>
+        </div>
+        <div className="dv-features">
+          <div className="dv-feature">
+            <div className="dv-feature-icon">
+              <PackEmoji id="rocket" size={28} fallback="🚀" />
+            </div>
+            <div>
+              <h3>Activate in your group</h3>
+              <p>
+                Add {botUser ? `@${botUser}` : "the bot"} to your Telegram group and send <code>/dvsetup</code> with your contract address. The vote card is pinned for you.
+              </p>
+            </div>
+          </div>
+          <div className="dv-feature">
+            <div className="dv-feature-icon">
+              <PackEmoji id="bolt" size={28} fallback="⚡" />
+            </div>
+            <div>
+              <h3>Vote every {cooldown} seconds</h3>
+              <p>Holders tap ⚡ Dexvote It! in the group or vote right here. Every vote posts a banner in your group and on {channel}.</p>
+            </div>
+          </div>
+          <div className="dv-feature">
+            <div className="dv-feature-icon">
+              <PackEmoji id="trophy" size={28} fallback="🏆" />
+            </div>
+            <div>
+              <h3>{roundHours}h rounds, real winners</h3>
+              <p>DexRank resets every {roundHours} hours. The final Top 3 of each round is kept on the Winners board for good.</p>
+            </div>
+          </div>
+          <div className="dv-feature">
+            <div className="dv-feature-icon">
+              <PackEmoji id="fire" size={28} fallback="🔥" />
+            </div>
+            <div>
+              <h3>Hit DexTrending</h3>
+              <p>
+                {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} puts your token on DexTrending
+                {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}. Need a push? Buy Votes in the bot.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <footer className="dv-footer">
-        {meta?.botUsername && (
-          <a href={`https://t.me/${meta.botUsername}`} target="_blank" rel="noopener noreferrer">
-            @{meta.botUsername}
+        <Diamond size={26} />
+        <div className="dv-footer-links">
+          <a href="https://dexvra.io" target="_top">
+            dexvra.io
           </a>
-        )}
-        {meta?.channel && meta.channel.startsWith("@") && (
-          <a href={`https://t.me/${meta.channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
-            {meta.channel}
+          {botUser && (
+            <a href={`https://t.me/${botUser}`} target="_blank" rel="noopener noreferrer">
+              @{botUser}
+            </a>
+          )}
+          <a href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+            {channel}
           </a>
-        )}
+        </div>
+        <span>DexVote by Dexvra — community voting, no fake votes.</span>
       </footer>
 
       {showLogin && !inTelegram && (
         <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && setShowLogin(false)}>
           <div className="dv-modal-box">
+            <Diamond size={40} />
             <h3>Sign in to vote</h3>
             <p>Voting uses your Telegram account — one person, one vote per cooldown.</p>
             {meta?.webLogin ? (
