@@ -32,6 +32,25 @@ const GROUP = { id: -1001, type: "supergroup", title: "One Army", username: "one
 const ADMIN = { id: 11, is_bot: false, first_name: "Dev", username: "dev" };
 const MEMBER = { id: 22, is_bot: false, first_name: "Fan", username: "fan" };
 
+// The ACTIVATED video, faked: which file pick() gives, and what render() makes.
+const vid = {};
+const resetVid = () => Object.assign(vid, { file: null, own: null, renderEnabled: false, rendered: [], remembered: [] });
+resetVid();
+const fakeVideo = {
+  pick: () => vid.own || vid.file,
+  ready: () => vid.own,
+  render: async (token) => {
+    vid.rendered.push(token.tokenKey);
+    vid.own = `own-${token.symbol}.mp4`;
+    return vid.own;
+  },
+  media: (p) => ({ source: Buffer.from(p) }),
+  remember: (p, m) => vid.remembered.push([p, m && m.animation && m.animation.file_id]),
+  get renderEnabled() {
+    return vid.renderEnabled;
+  },
+};
+
 let tg;
 let calls;
 let msgId = 100;
@@ -55,6 +74,8 @@ function fakeApi(method, payload) {
     case "sendMessage":
     case "sendPhoto":
       return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0 };
+    case "sendAnimation":
+      return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0, animation: { file_id: `anim-${msgId}` } };
     default:
       return true;
   }
@@ -96,7 +117,7 @@ beforeAll(async () => {
   await connectTestDb("bot");
   tg = createBot("123:abc", {
     log: { log() {}, warn() {}, error: (...a) => process.env.DEBUG_BOT && console.error(...a) },
-    posterOptions: { gapMs: 0, channelGapMs: 0 },
+    posterOptions: { gapMs: 0, channelGapMs: 0, video: fakeVideo },
     wallets,
     pollMs: 5,
   });
@@ -111,6 +132,7 @@ beforeEach(async () => {
   calls = [];
   api = (m, p) => fakeApi(m, p);
   memberStatus = { [ADMIN.id]: "administrator" };
+  resetVid();
   tg.jobs.muted.clear();
   await Promise.all([Token, Config, Cooldown, Vote, Voter, Invoice].map((m) => m.deleteMany({})));
 });
@@ -145,6 +167,76 @@ test("/dvsetup <CA> asks, then posts the activation banner with FourVote's butto
   expect(steps[0]).toMatch(/looking up/);
   expect(steps[1]).toMatch(/found <b>\$ONE<\/b> on <code>bsc<\/code>\. Building banner/);
   expect(steps.pop()).toMatch(/✅ <b>DexVote<\/b> activated for <b>\$ONE<\/b>! Members can tap <b>Dexvote It!<\/b> every 60s\.$/);
+});
+
+test("activation posts the ACTIVATED video, pins it, then swaps in the token's own render", async () => {
+  Object.assign(vid, { file: "generic.mp4", renderEnabled: true });
+  const t = await activated();
+  const anim = sent("sendAnimation").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
+  expect(anim.payload.animation.source.toString()).toBe("generic.mp4");
+  expect(anim.payload.reply_markup.inline_keyboard[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${t._id}` });
+  expect(sent("sendPhoto")).toHaveLength(0);
+  expect(sent("pinChatMessage")[0].payload.message_id).toBe(t.cardMessageId);
+  expect(vid.remembered[0]).toEqual(["generic.mp4", `anim-${t.cardMessageId}`]); // reused by file_id next time
+
+  await new Promise((r) => setTimeout(r, 50));
+  await flush();
+  expect(vid.rendered).toEqual([t.tokenKey]);
+  const swap = sent("editMessageMedia").pop();
+  expect(swap.payload).toMatchObject({ chat_id: String(GROUP.id), message_id: t.cardMessageId });
+  expect(swap.payload.media).toMatchObject({ type: "animation", parse_mode: "HTML" });
+  expect(swap.payload.media.caption).toMatch(/DexVote is now ACTIVATED for/);
+  expect(swap.payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_vote_${t._id}`);
+
+  // Heartbeat later posts the token's own video straight away, no second swap.
+  const old = new Date(Date.now() - 2 * 3600e3);
+  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: old, lastHeartbeatAt: old } });
+  calls = [];
+  expect(await tg.jobs.postIdle("heartbeat")).toBe(1);
+  expect(sent("sendAnimation")[0].payload.animation.source.toString()).toBe("own-ONE.mp4");
+  expect(sent("editMessageMedia")).toHaveLength(0);
+});
+
+test("the swap is skipped when the pinned post was replaced meanwhile", async () => {
+  Object.assign(vid, { file: "generic.mp4", renderEnabled: true });
+  let release;
+  const gate = new Promise((r) => (release = r));
+  const realRender = fakeVideo.render;
+  fakeVideo.render = async (token) => {
+    await gate;
+    return realRender(token);
+  };
+  try {
+    const t = await activated();
+    await Token.updateOne({ _id: t._id }, { $set: { cardMessageId: 9999 } });
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    await flush();
+    expect(sent("editMessageMedia")).toHaveLength(0);
+  } finally {
+    fakeVideo.render = realRender;
+  }
+});
+
+test("a group that refuses animations gets the banner photo instead", async () => {
+  vid.file = "generic.mp4";
+  api = (m, p) => {
+    if (m === "sendAnimation") throw Object.assign(new Error("400"), { description: "Bad Request: not enough rights to send animations to the chat" });
+    return fakeApi(m, p);
+  };
+  const t = await activated();
+  const photo = sent("sendPhoto").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
+  expect(photo).toBeTruthy();
+  expect(t.cardMessageId).toBeGreaterThan(0);
+});
+
+test("Activation Video OFF (/dvsettings) posts the banner photo", async () => {
+  vid.file = "generic.mp4";
+  await Config.get();
+  await Config.updateOne({ _id: "dexvote" }, { $set: { activationVideoEnabled: false } });
+  await activated();
+  expect(sent("sendAnimation")).toHaveLength(0);
+  expect(sent("sendPhoto").some((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption))).toBe(true);
 });
 
 test("a pin that fails says so in the ack", async () => {
