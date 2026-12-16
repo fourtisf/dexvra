@@ -5,6 +5,10 @@ DexVote is community token voting for Dexvra: an Express + MongoDB server, the T
 FourVote (activation, per-vote banners, DexRank rounds every 48 h, trending, Buy Votes).
 Read `README.md` first; it documents every behaviour.
 
+## Channels
+- **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
+  mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.
+
 ## Brand rules (Dexvra)
 - **Name:** "Dexvra" (the platform), "DexVote" (this product), "Dexvote" (the verb, as in "⚡ Dexvote It!").
 - **Logo:** the Dexvra diamond, in **blue**: `#9FF8FF → #22D3EE → #12B9E0 / #2563EB`.
