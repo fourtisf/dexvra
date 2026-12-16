@@ -13,6 +13,14 @@ function list(v) {
     .map((s) => s.trim())
     .filter(Boolean);
 }
+/** "@name", "name", "https://t.me/name" or a numeric id → what the Bot API takes. */
+function chatRef(v) {
+  const s = String(v || "").trim();
+  if (!s || /^-?\d+$/.test(s)) return s;
+  const m = s.match(/^(?:https?:\/\/)?(?:t\.me|telegram\.me)\/([A-Za-z0-9_]{4,})\/?$/i);
+  if (m) return "@" + m[1];
+  return s.startsWith("@") ? s : "@" + s;
+}
 function int(v, def, min, max) {
   const n = parseInt(v, 10);
   if (!Number.isFinite(n)) return def;
@@ -34,13 +42,14 @@ const config = Object.freeze({
   publicUrl: (process.env.PUBLIC_URL || "https://dexvote.xyz").replace(/\/+$/, ""),
   // Telegram user ids allowed to run owner commands in @dexvrabot.
   adminIds: list(process.env.ADMIN_IDS),
-  // FourVote's @fourvoted: every vote banner is mirrored here, and the
-  // pinned Top-50 DexRank lives here. Optional.
-  announceChannel: (process.env.DEXVOTE_CHANNEL || "").trim(),
+  // DexVote's channel (FourVote's @fourvoted): every vote banner is mirrored
+  // here, and the pinned Top-50 DexRank lives here. Default @dexvravote
+  // (https://t.me/dexvravote); set DEXVOTE_CHANNEL= (empty) to turn it off.
+  announceChannel: chatRef(process.env.DEXVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "@dexvravote")),
   // Trending posts ("$X is now TRENDING for 24h!"). Optional.
-  trendingChannel: (process.env.DEXVOTE_TRENDING_CHANNEL || "").trim(),
+  trendingChannel: chatRef(process.env.DEXVOTE_TRENDING_CHANNEL),
   // Per-vote audit + pinned summary dashboard. Optional, private.
-  reportsChannel: (process.env.DEXVOTE_REPORTS_CHANNEL || "").trim(),
+  reportsChannel: chatRef(process.env.DEXVOTE_REPORTS_CHANNEL),
   // Banner bases uploaded by an operator + rendered banner cache.
   dataDir: process.env.DATA_DIR || require("path").join(__dirname, "..", "data"),
   // Render each token's own ACTIVATED video (needs Playwright/Chromium + ffmpeg,

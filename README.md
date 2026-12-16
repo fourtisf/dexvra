@@ -135,7 +135,7 @@ Rules:
 ### Channels (all optional; the bot must be admin)
 | env | like FourVote's | gets |
 |---|---|---|
-| `DEXVOTE_CHANNEL` | @fourvoted | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
+| `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts; the 🔥 DexTrending button opens it |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
 
