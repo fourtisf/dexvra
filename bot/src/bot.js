@@ -304,6 +304,9 @@ async function startBot() {
   // Neither attach needs the middleware; both only need the Telegraf instance.
   log.attach(bot, LOG_CHANNEL, ERROR_CHANNEL);
   require("./channels/post").attach(bot.telegram); // channel posts use the bot's Telegram
+  // DexVote's @dexvravote posts come through here, so they go out with premium
+  // emoji via the GramJS account this process owns (dexvoteChannel.js).
+  require("./dexvoteChannel").createDexvoteChannel().start();
   applyMiddleware(bot);
 
   // All pre-launch work happens here — in Telegraf v4, launch() only resolves

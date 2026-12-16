@@ -34,10 +34,11 @@ const MEMBER = { id: 22, is_bot: false, first_name: "Fan", username: "fan" };
 
 // The ACTIVATED video, faked: which file pick() gives, and what render() makes.
 const vid = {};
-const resetVid = () => Object.assign(vid, { file: null, own: null, renderEnabled: false, rendered: [], remembered: [] });
+const resetVid = () => Object.assign(vid, { file: null, own: null, vote: null, renderEnabled: false, rendered: [], remembered: [] });
 resetVid();
 const fakeVideo = {
   pick: () => vid.own || vid.file,
+  pickVote: () => vid.vote || vid.own || vid.file,
   ready: () => vid.own,
   render: async (token) => {
     vid.rendered.push(token.tokenKey);
@@ -118,7 +119,7 @@ beforeAll(async () => {
   fs.writeFileSync(mockBanner, Buffer.from("png"));
   await connectTestDb("bot");
   tg = createBot("123:abc", {
-    log: { log() {}, warn() {}, error: (...a) => process.env.DEBUG_BOT && console.error(...a) },
+    log: { log() {}, warn: (...a) => process.env.DEBUG_BOT && console.error(...a), error: (...a) => process.env.DEBUG_BOT && console.error(...a) },
     posterOptions: { gapMs: 0, channelGapMs: 0, video: fakeVideo },
     wallets,
     pollMs: 5,
@@ -375,6 +376,28 @@ test("with the ACTIVATED video on, the vote post uses it, not the drawn banner; 
   expect(dm.payload.reply_markup.inline_keyboard[2].map((b) => b.url)).toEqual(["https://dexvra.io/dexvote?view=rank", "https://t.me/dexvravote"]);
   const mirror = sent("sendAnimation").find((c) => c.payload.chat_id === "@dexvravote");
   if (mirror) expect(mirror.payload.reply_markup.inline_keyboard[0][0].url).toBe("https://dexvra.io/dexvote?view=rank");
+});
+
+test("votes use the vote clip, the activation keeps ACTIVATED; a channel gets the clip by path", async () => {
+  vid.file = "generic.mp4";
+  vid.vote = "/srv/assets/vote.mp4";
+  const t = await activated();
+  const act = sent("sendAnimation").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
+  expect(act.payload.animation.source.toString()).toBe("generic.mp4");
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await flush();
+  const vote = sent("sendAnimation").find((c) => c.payload.chat_id === String(GROUP.id));
+  expect(vote.payload.animation.source.toString()).toBe("/srv/assets/vote.mp4"); // a group: cached media
+  // A channel: a path the main bot's premium account can upload, never bytes or a file_id.
+  const { createPoster } = require("../src/bot/poster");
+  const p = createPoster(tg.bot.telegram, { gapMs: 0, channelGapMs: 0, video: fakeVideo, channels: ["@dexvravote"], log: { log() {}, warn() {} } });
+  calls = [];
+  await p.sendBanner("@dexvravote", t, "vote", "<b>vote</b>", null, {});
+  expect(sent("sendAnimation")[0].payload.animation).toEqual({ source: "/srv/assets/vote.mp4" });
+  calls = [];
+  await p.sendBanner("@dexvravote", t, "activation", "<b>act</b>", null, { activationVideoEnabled: false });
+  expect(sent("sendPhoto")[0].payload.photo.source).toMatch(/^\//); // the drawn banner, by path too
 });
 
 test("cooldown / paused / gone toasts follow FourVote", async () => {

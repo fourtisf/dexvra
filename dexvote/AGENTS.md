@@ -29,6 +29,16 @@ Read `README.md` first; it documents every behaviour.
 ## Channels
 - **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
   mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.
+- **Premium emoji in channels:** Telegram strips a BOT's custom emoji in a channel. So in relay mode every post and
+  edit DexVote makes in its channels goes through the main bot (`server/src/bot/channelProxy.js` →
+  `POST http://127.0.0.1:8081/dexvote/channel`, header `x-dexvote-relay-secret` → `bot/src/dexvoteChannel.js`), which
+  posts it with the Dexvra GramJS Telegram Premium account, like Fourtis' channels. The proxy sits below the premium
+  wrapper, so it receives finished `<tg-emoji>` HTML. If the main bot does not answer, the post goes out as the bot
+  (plain emoji) and the proxy rests for a minute: a post is never lost. Channel media is sent as a local PATH
+  (`poster.sendBanner`), because a Bot API file_id means nothing to GramJS. Pins stay with the bot.
+  - Needs: the premium account is an admin of @dexvravote with "Post messages" and "Edit messages of others" (to edit
+    the board the bot posted earlier); `DEXVOTE_RELAY_SECRET` (or `INTERNAL_API_TOKEN`) the same on both sides.
+  - `DEXVOTE_CHANNEL_PROXY=0` turns it off (either side); `DEXVOTE_CHANNEL_PORT` / `DEXVOTE_CHANNEL_PROXY_URL` move it.
 
 ## Brand rules (Dexvra)
 - **Name:** "Dexvra" (the platform), "DexVote" (this product), "Dexvote" (the verb, as in "⚡ Dexvote It!").
@@ -74,9 +84,11 @@ Read `README.md` first; it documents every behaviour.
   - The import never runs again once a pack is stored, so operator choices are kept.
 
 ## Media
-- **ACTIVATED video** is the media of EVERY DexVote post (activation, heartbeat, vote banners, reminders, trending,
-  channel mirror): `poster.sendBanner` sends it first and falls back to the drawn banner photo only when the video
-  is off (`activationVideoEnabled`) or Telegram refuses it.
+- **Media of every DexVote post:** the ACTIVATED video for the activation and its heartbeat; the **vote clip**
+  (`video/scene-vote.html` → `server/assets/vote.mp4`, `activationVideo.pickVote`) for votes, reminders, trending and
+  the channel mirror. `poster.sendBanner` falls back to the drawn banner photo only when video is off
+  (`activationVideoEnabled`) or Telegram refuses it. Re-render the vote clip after changing its scene:
+  `node video/render.js --scene vote --out server/assets/vote.mp4`.
 - **Banner buttons:** 📊 DexRank → the website (`render.rankUrl()`), ⚡ DexVote → the DexVote channel
   (`render.channelUrl(cfg)`).
 - **The ACTIVATED video files:**

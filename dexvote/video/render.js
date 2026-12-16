@@ -6,13 +6,16 @@
 //     slides in and its "Dexvote" button gets pressed.
 //   activated (1080x1080, 5s loop, no audio so Telegram plays it as a GIF): a switch
 //     whose knob is a transparent 3D Dexvra diamond rolls on, then "ACTIVATED" (for $TICKER).
+//   vote (1080x1080, 4s loop, no audio): the media of every vote post. A 3D Dexvra diamond
+//     drops in with a shockwave, "+1" floats up, then the DexVote wordmark and a NEW VOTE pill.
 //
 //   node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Solana --out dexvote-PTY.mp4
 //   node video/render.js --scene activated --logo ./logo.png --ticker PTY --out activated-PTY.mp4
 //   node video/render.js --scene activated --out activated.mp4          (no token)
+//   node video/render.js --scene vote --out server/assets/vote.mp4
 //
 // Options:
-//   --scene    intro | activated (default intro)
+//   --scene    intro | activated | vote (default intro)
 //   --logo     path or http(s) URL of the token logo (square works best)
 //   --ticker   token symbol, with or without the leading $
 //   --name     token name shown under the ticker (optional)
@@ -57,21 +60,21 @@ async function logoDataUrl(src) {
 
 async function main() {
   const o = args();
-  const scene = o.scene === "activated" ? "activated" : "intro";
+  const scene = ["activated", "vote"].includes(o.scene) ? o.scene : "intro";
   if (scene === "intro" ? !o.logo || !o.ticker : o.logo && !o.ticker) {
-    console.error("usage: node video/render.js [--scene intro|activated] --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 30]");
+    console.error("usage: node video/render.js [--scene intro|activated|vote] --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 30]");
     process.exit(2);
   }
   const ticker = o.ticker && o.ticker !== true ? "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase() : "";
   const fps = Number(o.fps) || 30;
   const scale = Number(o.scale) || 1;
-  const out = path.resolve(o.out || `${scene === "intro" ? "dexvote" : "activated"}${ticker ? "-" + ticker.slice(1) : ""}.mp4`);
+  const out = path.resolve(o.out || `${scene === "intro" ? "dexvote" : scene}${ticker ? "-" + ticker.slice(1) : ""}.mp4`);
 
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1800, height: 782 }, deviceScaleFactor: scale });
-    await page.goto("file://" + path.join(__dirname, scene === "intro" ? "scene.html" : "scene-activated.html"));
+    await page.goto("file://" + path.join(__dirname, { intro: "scene.html", activated: "scene-activated.html", vote: "scene-vote.html" }[scene]));
     const { w: W, h: H } = await page.evaluate(() => window.SIZE || { w: 1800, h: 782 });
     const gifLike = await page.evaluate(() => !!window.GIFLIKE);
     await page.setViewportSize({ width: W, height: H });

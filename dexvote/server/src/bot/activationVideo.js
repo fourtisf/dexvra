@@ -20,6 +20,8 @@ const { spawn } = require("child_process");
 const config = require("../config");
 
 const GENERIC = path.join(__dirname, "..", "..", "assets", "activated.mp4");
+// The vote clip (video/scene-vote.html): the media of every vote, reminder and trending post.
+const VOTE = path.join(__dirname, "..", "..", "assets", "vote.mp4");
 const RENDER_SCRIPT = path.join(__dirname, "..", "..", "..", "video", "render.js");
 // Bump when video/scene-activated.html changes, so cached renders are redone.
 const SCENE_VERSION = 2;
@@ -49,6 +51,7 @@ function spawnRender({ logo, ticker, out, timeoutMs }) {
 function createActivationVideo({
   dir = path.join(config.dataDir, "videos"),
   generic = GENERIC,
+  voteClip = VOTE,
   renderEnabled = config.videoRender,
   renderImpl = spawnRender,
   timeoutMs = 10 * 60 * 1000,
@@ -77,6 +80,8 @@ function createActivationVideo({
   };
   const ready = (token) => (exists(pathFor(token)) ? pathFor(token) : null);
   const pick = (token) => ready(token) || (generic && exists(generic) ? generic : null);
+  /** The vote clip, else the ACTIVATED video (so a missing file never costs the post its video). */
+  const pickVote = (token) => (voteClip && exists(voteClip) ? voteClip : pick(token));
 
   async function doRender(token, out) {
     if (!enabled) return null;
@@ -123,6 +128,7 @@ function createActivationVideo({
 
   return {
     pick,
+    pickVote,
     ready,
     render,
     media,
@@ -134,4 +140,4 @@ function createActivationVideo({
   };
 }
 
-module.exports = { createActivationVideo, GENERIC, SCENE_VERSION };
+module.exports = { createActivationVideo, GENERIC, VOTE, SCENE_VERSION };

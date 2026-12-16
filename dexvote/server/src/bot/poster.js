@@ -19,6 +19,7 @@
  * reject anyway.
  */
 const fs = require("fs");
+const path = require("path");
 const config = require("../config");
 const { Token, Config } = require("../models");
 const { isTelegramGroup } = require("../models/Token");
@@ -91,7 +92,10 @@ function createChatQueue({ gapMs = 3000, log = console } = {}) {
   return { enqueue, idle };
 }
 
-function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = {}) {
+function createPoster(
+  telegram,
+  { log = console, gapMs, channelGapMs, video, channels = [config.announceChannel, config.trendingChannel] } = {}
+) {
   // null turns the video off entirely (tests); undefined = the real one.
   if (video === undefined) video = createActivationVideo({ log });
   const groupQ = createChatQueue({ gapMs: gapMs == null ? 3000 : gapMs, log });
@@ -106,17 +110,30 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
   }
 
   /**
-   * Every DexVote post (vote, reminder, trending, channel mirror) uses the
-   * ACTIVATED video while it is on; the drawn banner photo is only the
-   * fallback when the video is off or Telegram refuses it.
+   * The media of a DexVote post: the ACTIVATED video for the activation (and
+   * its heartbeat), the vote clip for votes, reminders and trending. The drawn
+   * banner photo is only the fallback when video is off or Telegram refuses it.
    */
+  const VOTE_KINDS = new Set(["vote", "reminder", "trending"]);
+  function clipFor(token, kind) {
+    if (VOTE_KINDS.has(kind) && typeof video.pickVote === "function") return video.pickVote(token);
+    return video.pick(token);
+  }
+  /**
+   * A channel post goes out through the main bot's premium account
+   * (channelProxy.js), which uploads a local PATH; a Bot API file_id or a
+   * buffer means nothing to it.
+   */
+  const isChannel = (chatId) => channels.some((c) => c && String(c) === String(chatId));
+
   async function sendBanner(chatId, token, kind, caption, replyMarkup, cfg) {
-    const file = video && cfg.activationVideoEnabled !== false ? video.pick(token) : null;
+    const file = video && cfg.activationVideoEnabled !== false ? clipFor(token, kind) : null;
     if (file) {
       try {
         const extra = { caption, parse_mode: "HTML" };
         if (replyMarkup) extra.reply_markup = replyMarkup;
-        const msg = await telegram.sendAnimation(chatId, video.media(file), extra);
+        const media = isChannel(chatId) ? { source: path.resolve(file) } : video.media(file);
+        const msg = await telegram.sendAnimation(chatId, media, extra);
         video.remember(file, msg);
         if (msg && typeof msg === "object") msg.videoFile = file;
         return msg;
@@ -139,7 +156,8 @@ function createPoster(telegram, { log = console, gapMs, channelGapMs, video } = 
     const file = await buildBanner(token, kind, { brand: cfg.brandName, layout: cfg.bannerLayout, log });
     if (file) {
       try {
-        return await telegram.sendPhoto(chatId, { source: fs.readFileSync(file) }, extra);
+        const photo = isChannel(chatId) ? { source: path.resolve(file) } : { source: fs.readFileSync(file) };
+        return await telegram.sendPhoto(chatId, photo, extra);
       } catch (e) {
         if (!isMediaRefused(e)) throw e;
         log.warn(`[poster] photo refused in ${chatId}, sending text: ${errText(e)}`);

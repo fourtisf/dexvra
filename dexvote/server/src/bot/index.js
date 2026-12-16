@@ -31,6 +31,7 @@ const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
 const { installPremiumEmoji, importPack, ensurePackIds } = require("./premiumEmoji");
+const { installChannelProxy } = require("./channelProxy");
 const { createJobs } = require("./jobs");
 const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
@@ -52,6 +53,18 @@ const COMMANDS = [
 function createBot(token = config.botToken, { log = console, telegramOptions, posterOptions = {}, wallets, pollMs, mode = config.botMode } = {}) {
   if (!token) throw new Error("BOT_TOKEN is not set");
   const bot = new Telegraf(token, telegramOptions ? { telegram: telegramOptions } : undefined);
+  // Channel posts go through the main bot's premium account (relay mode), so a
+  // channel keeps the custom emoji a bot's own post would lose. Installed first:
+  // the premium wrapper below runs before it and hands it finished HTML.
+  installChannelProxy(Telegram, {
+    url:
+      mode === "relay" && !/^(0|false|no|off)$/i.test(String(process.env.DEXVOTE_CHANNEL_PROXY || "").trim())
+        ? process.env.DEXVOTE_CHANNEL_PROXY_URL || "http://127.0.0.1:8081/dexvote/channel"
+        : "",
+    secret: config.relaySecret,
+    channels: () => [config.announceChannel, config.trendingChannel].filter(Boolean),
+    log,
+  });
   // Dexvra premium emoji in every HTML text/caption this process sends.
   installPremiumEmoji(Telegram, () => Config.get(), {
     log,
