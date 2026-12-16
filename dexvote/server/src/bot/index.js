@@ -244,7 +244,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     }
     kb.push([
       { text: "📊 Leaderboard", callback_data: "dv_rank" },
-      { text: "🔥 Trending", url: render.trendingUrl(cfg) },
+      { text: "🔥 Trending", url: render.channelUrl(cfg) }, // the DexVote channel (@dexvravote)
     ]);
     return html(ctx, render.launcherText({ cfg, top: rows }), { reply_markup: { inline_keyboard: kb } });
   }

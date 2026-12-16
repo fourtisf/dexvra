@@ -95,6 +95,9 @@ test("⚡ DexVote on the main bot's group /start card opens the launcher, with A
   expect(sent).toBeTruthy();
   const data = sent.payload.reply_markup.inline_keyboard.flat().map((b) => b.callback_data).filter(Boolean);
   expect(data).toEqual(expect.arrayContaining(["dv_addhere", "dv_rank"]));
+  // 🔥 Trending opens the DexVote channel.
+  const trending = sent.payload.reply_markup.inline_keyboard.flat().find((b) => /Trending/.test(b.text));
+  expect(trending.url).toBe("https://t.me/dexvravote");
 });
 
 test("an update DexVote has no handler for comes back unhandled", async () => {
