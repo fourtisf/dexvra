@@ -58,6 +58,12 @@ Read `README.md` first; it documents every behaviour.
   ✖/🔢 stay plain. Channel posts (`@dexvravote`, the configured channels) keep plain buttons: Telegram allows icons
   only in private chats and groups. If Telegram refuses an icon, the message is resent plain and icons pause 1h.
   Existing installs fetch the whole pack once at boot (`ensurePackIds`). Write buttons with the plain emoji first.
+- **Chain logos and counts:** `render.chainLabel` shows the pack's chain logo (`CHAIN_EMOJI`: 🟣 solana, 🔷 ethereum,
+  🔶 bsc, 🔵 base, 🪶 robinhood, 🔺 tron, 🌀 elysium; each is the first pack emoji uploaded under that character, see
+  `public/brand/emoji/manifest.json`), else `[chain]`. `render.countEmoji` writes vote counts in the pack's digits
+  (1️⃣…9️⃣, 🔟). The pack has no 0, so a count containing 0 (other than 10) stays a plain number.
+- **Token links:** `$SYM` links to `https://dexvra.io/token/<chain>/<address>` (`render.tokenPageUrl`, any token),
+  never DexScreener unless that page cannot be built.
 - **Not covered:** `answerCbQuery` toasts. Telegram shows plain text there.
 - **How the pack gets in:**
   - The bot imports the pack on its first start (`config.emojiPack`, env `DEXVOTE_EMOJI_PACK`).

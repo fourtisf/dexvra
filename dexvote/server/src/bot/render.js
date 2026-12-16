@@ -50,11 +50,47 @@ function medal(rank, cfg) {
   return entry ? premium(entry, def) : esc(def);
 }
 
-/** Chain tag: <code>[bsc]</code>, or the operator's emoji for that chain. */
+/**
+ * The Dexvra pack's chain logos, by the character each was uploaded under.
+ * Each is the FIRST pack emoji with that character (upload order, see
+ * public/brand/emoji/manifest.json), so `cfg.packIds[char]` is that chain's logo.
+ */
+const CHAIN_EMOJI = {
+  solana: "🟣", ethereum: "🔷", bsc: "🔶", base: "🔵", robinhood: "🪶", tron: "🔺", elysium: "🌀",
+};
+const CHAIN_ALIAS = { sol: "solana", eth: "ethereum", bnb: "bsc", trx: "tron" };
+const VS16 = /\uFE0F/g;
+
+/** A pack emoji by its character, premium when the stored pack has it; else null. */
+function packEmoji(cfg, char) {
+  const id = cfg && cfg.packIds && cfg.packIds[String(char).replace(VS16, "")];
+  return /^\d+$/.test(String(id || "")) ? `<tg-emoji emoji-id="${id}">${esc(char)}</tg-emoji>` : null;
+}
+
+/**
+ * Chain tag: the operator's emoji for that chain (/dvsettings), else the
+ * Dexvra pack's chain logo, else <code>[bsc]</code>.
+ */
 function chainLabel(cfg, chain) {
   if (!chain) return "";
-  const entry = cfg && cfg.chainEmojis && cfg.chainEmojis[String(chain).toLowerCase()];
-  return entry ? premium(entry, "⛓") : `<code>[${esc(chain)}]</code>`;
+  const c = String(chain).toLowerCase();
+  const entry = cfg && cfg.chainEmojis && cfg.chainEmojis[c];
+  if (entry) return premium(entry, "⛓");
+  const key = CHAIN_ALIAS[c] || c;
+  return (CHAIN_EMOJI[key] && packEmoji(cfg, CHAIN_EMOJI[key])) || `<code>[${esc(chain)}]</code>`;
+}
+
+/**
+ * A vote count in the pack's premium digits (1️⃣…9️⃣, 🔟). The pack has no
+ * zero, so a count with a 0 in it (other than 10) stays a plain number.
+ */
+function countEmoji(cfg, n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  if (v === 10) return packEmoji(cfg, "🔟") || fmt(v);
+  const digits = String(v);
+  if (!v || digits.includes("0")) return fmt(v);
+  const parts = [...digits].map((d) => packEmoji(cfg, `${d}\uFE0F\u20E3`));
+  return parts.every(Boolean) ? parts.join("") : fmt(v);
 }
 
 function safeUrl(u) {
@@ -66,8 +102,28 @@ function safeUrl(u) {
   }
 }
 
+/**
+ * The token's page on dexvra.io (https://dexvra.io/token/<chain>/<address>).
+ * It works for any token, listed or not. DEXVRA_SITE_URL moves it; else the
+ * origin of PUBLIC_URL.
+ */
+function tokenPageUrl(t) {
+  const address = t && (t.tokenAddress || t.address);
+  if (!t || !t.chain || !address) return "";
+  let base = String(process.env.DEXVRA_SITE_URL || "").replace(/\/+$/, "");
+  if (!base) {
+    try {
+      base = new URL(config.publicUrl).origin;
+    } catch {
+      return "";
+    }
+  }
+  return safeUrl(`${base}/token/${encodeURIComponent(String(t.chain).toLowerCase())}/${encodeURIComponent(address)}`);
+}
+
+/** $SYM linked to its Dexvra token page (DexScreener only when that cannot be built). */
 function symbolLink(t) {
-  const u = safeUrl(t.pairUrl);
+  const u = tokenPageUrl(t) || safeUrl(t.pairUrl);
   return u ? `<a href="${esc(u)}">${sym(t)}</a>` : sym(t);
 }
 
@@ -130,7 +186,7 @@ function trendingUrl(cfg) {
 
 function rankRowHtml(cfg, r, i, field = "totalVotes") {
   const chain = chainLabel(cfg, r.chain);
-  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${fmt(r[field])} ${emoji(cfg, "vote")}`;
+  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])} ${emoji(cfg, "vote")}`;
 }
 
 function top3Block(cfg, rows) {
@@ -489,6 +545,8 @@ module.exports = {
   siteUrl,
   trendingUrl,
   rankUrl,
+  tokenPageUrl,
+  countEmoji,
   channelUrl,
   top3Block,
   tokenRepl,

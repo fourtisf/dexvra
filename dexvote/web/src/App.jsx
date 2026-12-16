@@ -17,6 +17,12 @@ function siteRoot() {
   return import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
 }
 
+/** The token's page on dexvra.io (any token, listed or not). */
+function tokenPage(r) {
+  if (!r || !r.chain || !r.address) return "";
+  return `https://dexvra.io/token/${encodeURIComponent(String(r.chain).toLowerCase())}/${encodeURIComponent(r.address)}`;
+}
+
 function initialView() {
   const q = new URLSearchParams(window.location.search).get("view");
   const sp = tg?.initDataUnsafe?.start_param;
@@ -141,8 +147,8 @@ function Row({ r, score, scoreLabel, ...vote }) {
           ${r.symbol} <span className="dv-chain">{r.chain}</span> <Hot r={r} />
         </div>
         <div className="dv-row-name">
-          {r.pairUrl ? (
-            <a href={r.pairUrl} target="_blank" rel="noopener noreferrer">
+          {tokenPage(r) || r.pairUrl ? (
+            <a href={tokenPage(r) || r.pairUrl} target="_blank" rel="noopener noreferrer">
               {r.name || "Chart"} ↗
             </a>
           ) : (
