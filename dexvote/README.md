@@ -1,0 +1,248 @@
+# DexVote
+
+Community token voting: a **website** (also a Telegram **Mini App**) and the
+Telegram bot **@dexvrabot**. It follows Fourtis' **FourVote** system: the same
+activation flow, vote banners, buttons, 48h DexRank reset, 1,000-vote
+trending, Buy Votes packages, heartbeat and reminders.
+
+```
+dexvote/
+├── server/   Express API + Telegraf bot + serves the website (one Node process)
+│   ├── src/
+│   │   ├── index.js            boot: Mongo → API → bot → round watchdog
+│   │   ├── app.js              Express, security headers, static site
+│   │   ├── routes/api.js       REST API
+│   │   ├── services/           voteService (the ONE vote path), leaderboard, rounds,
+│   │   │                       trending, buyService, tokenService
+│   │   ├── bot/                index (commands), poster (banners, pin, mirror, reports),
+│   │   │                       jobs (heartbeat, reminder, Top 50 pin, dashboard, rounds),
+│   │   │                       buyVotes, banner (sharp), render (captions)
+│   │   ├── lib/                telegramAuth, chain, dexscreener, wallets (Buy Votes)
+│   │   └── models/             Token, Vote, Cooldown, Voter, Config, Round, Invoice
+│   └── test/                   jest; uses a real MongoDB
+└── web/      React + Vite: DexRank, DexTrending, Winners (website and Mini App)
+```
+
+## How it works (FourVote's system)
+
+### Activation (group admin)
+1. Add @dexvrabot to the group as **admin** (it pins the banner).
+2. Any of these, like FourVote:
+   - `/dvsetup <contract address>` (an optional chain can follow: `/dvsetup 0x… base`);
+   - paste the bare CA in the group;
+   - `/dvsetup` → **🗳 Setup New DexVote** → "👇 Paste your token address below".
+     If the group already runs DexVote, the active tokens are listed with 🗑 Delete buttons first.
+     In a DM, Setup New opens Telegram's group picker.
+3. `/dvsetup <CA>` and a pasted CA first ask **"❓ DexVote activation — Activate DexVote for this token?"**
+   with `[✅ DexVote]` `[❌ Cancel]`. Only the admin who asked can confirm.
+4. One message is edited through the steps: "🔎 looking up…" → "found $SYM on bsc. Building banner…" →
+   "✅ DexVote activated for $SYM! Members can tap Dexvote It! every 60s."
+   If the pin fails, that message says so and names the missing right.
+5. The **activation banner** (token logo + $TICKER on the banner image) is posted and pinned:
+
+```
+⚡ DexVote is now ACTIVATED for $SYM
+
+🚀 Total Dexvotes: 1,234 💎
+📊 DexRank: #7
+(56 more votes to break into DexRank!)
+
+⏱ Each user gets to dexvote every 60 seconds
+
+📊 Top 3 on DexRank
+🥇 $AAA [solana] — 5,210 ⚡ …
+[⚡ Dexvote It!]
+[⚡ Buy Votes]
+[📊 DexRank] [🔥 DexTrending]
+```
+
+`/delact` deactivates (with a confirmation) and unpins. The votes are **preserved**: activating the same
+contract again restores them.
+
+### Voting
+Tap **⚡ Dexvote It!**. Like FourVote:
+- toast **"✅ You Dexvoted!"** (or "⏱ Slow down! Try again in Ns.");
+- a **new vote banner** is posted in the group ("$SYM has received a new Dexvote!");
+- the pinned activation banner is re-captioned with the new numbers;
+- the voter gets a DM: "💎 You Have Successfully Dexvoted $SYM" with
+  `↗ Return to Group`, `⚡ Dexvote Again`, DexRank, DexTrending;
+- the banner is mirrored to `DEXVOTE_CHANNEL`, an audit line goes to `DEXVOTE_REPORTS_CHANNEL`.
+
+Votes from the website / Mini App also post the group's vote banner (no DM).
+One vote per user every 60s **per group DexVote**, like FourVote: the button, the Mini App and the website share
+that window for the same group's token; the same token running in another group is a separate DexVote.
+
+Telegram allows about 20 messages a minute in a group. Every post goes through a
+per-chat queue that spaces messages, honours 429 `retry_after`, and **merges a
+burst**: while a token's vote banner is still waiting to be sent, newer votes
+update it instead of queueing more. So a busy minute posts fewer, up-to-date
+banners instead of being rejected by Telegram.
+
+### DexRank and rounds
+- Ranked by **total votes**, one row per token (summed over groups).
+- Every **48h** (`periodDays` = 2) the round ends:
+  - the Top 10 is archived (Winners tab) and posted to the channels and to every group that was running;
+  - **only the votes reset to 0** (trending windows too). Every group keeps its DexVote and its pinned banner:
+    nobody runs `/dvsetup` again, the banner's numbers refresh by themselves;
+  - the board is seeded with DexScreener's top boosted tokens (FourVote seeded its top gainers).
+- Activating a token in a new group starts from the votes it already has in its highest-vote group
+  (FourVote's seed); re-activating in the same group keeps that group's votes.
+
+### Trending
+Every **1,000 votes** (`trendingThreshold`) a token trends for **24h**:
+- "🔥 $SYM is now TRENDING for 24h!" goes to `DEXVOTE_TRENDING_CHANNEL`;
+- "🔥 $SYM is TRENDING!" is posted and pinned in the group;
+- the website shows a 🔥 Trending badge.
+
+Each crossing is claimed once, whether it came from votes or a bought package.
+
+### Buy Votes
+A group admin taps **⚡ Buy Votes**:
+1. The package picker arrives in their **DM**, and the group sees a callout.
+   The wallet address never appears in the group.
+2. Packages are 100 / 300 / 500 / 1000 votes. FourVote's prices are the defaults:
+
+   | chain | 100 | 300 | 500 | 1000 |
+   |---|---|---|---|---|
+   | solana | 0.2 SOL | 0.6 | 1 | 2 |
+   | bsc | 0.075 BNB | 0.225 | 0.375 | 0.75 |
+   | ethereum / base / robinhood | 0.015 ETH | 0.045 | 0.075 | 0.15 |
+   | monad | 0.015 MON | 0.045 | 0.075 | 0.15 |
+   | tron | 212.5 TRX | 637.5 | 1062.5 | 2125 |
+
+3. A **new temporary wallet per order** shows the exact amount. Tap **✅ Confirm Payment** and the bot checks for 5 minutes.
+   A watcher keeps checking every 20s for 24h, so a late payment is still credited.
+4. When paid:
+   - "✨ +N votes just landed for $SYM!" in the group;
+   - the pin is refreshed;
+   - the trending check runs;
+   - the buyer gets a DM;
+   - the funds are swept to the treasury.
+
+Rules:
+- The votes are credited exactly once per order, even if the confirm poll and the watcher race.
+- Private keys are encrypted at rest (AES-256-GCM, `WALLET_ENC_KEY`).
+- Funds only ever go to `TREASURY_EVM` / `TREASURY_SOLANA` / `TREASURY_TRON`.
+- A failed sweep is retried every 10 minutes and listed by `/dvinvoices`.
+- Operators (`ADMIN_IDS`) get packages free.
+- Supported chains, as FourVote: **solana, bsc, ethereum, base, tron, monad, robinhood**. Other chains get "aren't enabled yet".
+
+### Heartbeat and reminder
+- **Heartbeat:** a group with no vote for 5 minutes (`heartbeatMinutes`) gets the activation banner again.
+- **Reminder:** after 60 minutes (`reminderMinutes`): "⚡ $SYM is waiting for your dexvote!"
+- A group that removed the bot is muted until the bot is added again.
+
+### Channels (all optional; the bot must be admin)
+| env | like FourVote's | gets |
+|---|---|---|
+| `DEXVOTE_CHANNEL` | @fourvoted | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
+| `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts; the 🔥 DexTrending button opens it |
+| `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
+
+### Banners
+Drawn with sharp: the token logo (a monogram when it has none) and `$TICKER` on a base image.
+There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
+- Upload, test and position them in `/dvsettings` → 🎬 Banners & Media.
+- Static images for now; GIF/MP4 banners come later.
+
+### Admin panel — `/dvsettings` (FourVote's `/fvsettings`)
+For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's panel edits, except GIF/MP4 banners (coming later):
+
+| Section | What it does |
+|---|---|
+| 🪙 **Tokens** | add a token manually (votable on the website), edit a token's votes, list all, reset votes, pause/resume, delete, reset the period for all tokens, unpause all |
+| 🎬 **Banners & Media** | upload the activation / vote / reminder / trending base image, 🔬 test each one, reset to built-in, 🧹 regenerate all, 🎨 logo overlay (logo size/position, ticker size/position) |
+| ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), premium emoji per slot (⚡ 📊 🚀 ⏱ 🔥 💎 ⏳), rank emojis 1–20, chain emojis, DexTrending link, brand name and handle |
+| ⏱ **Behaviour & Timing** | cooldown, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
+| 💰 **Buy Votes Pricing** | price of every package on every chain |
+| 🛡 **Moderation & Stats** | stats dashboard, ban / unban |
+
+**Templates** use the same placeholders as FourVote (`{symbolLink}`, `{totalVotes}`, `{rank}`, `{breakIn}`, `{cooldownSec}`, `{top3}`, `{brandHandle}`, …).
+- Send the new wording as a normal message; bold, links and premium emoji are kept.
+- After saving, the bot shows a preview with sample data.
+- A template Telegram cannot display is rolled back, not saved.
+- `/clear` returns to the built-in text.
+- 18 templates: activation, vote, vote-success DM, cooldown, launcher, `/dexrank`, `/dextrending`, setup wizard, paste-CA prompt, activation confirm, active-token list, reminder, trending channel, trending group, Buy Votes invoice, owner bypass, group callout, "+N votes landed".
+
+Inputs are only read from the operator who tapped the button, in that DM, for 10 minutes. `/cancel` stops.
+
+Premium emoji render for everyone only if the bot is allowed to send that emoji. Otherwise Telegram shows the emoji's normal character, with no error.
+
+Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`, `/dvranks`, `/dvchains`, `/dvstats`.
+
+### Bot commands
+| Command | Who | Where |
+|---|---|---|
+| `/dexvote` (launcher: Top 3, Mini App, ⚡ Dexvote $SYM!, Leaderboard, Trending) | everyone | anywhere |
+| `/dvsetup [CA] [chain]` | group admin | group (or DM: group picker) |
+| `/delact` | group admin | group |
+| `/dexrank` (Top 50), `/dextrending` (last 24h) | everyone | anywhere |
+| `/start`, `/help` | everyone | anywhere |
+| `/dvsettings` + shortcuts above, `/dvinvoices` | operator (`ADMIN_IDS`) | DM |
+| `/dvban`, `/dvunban`, `/dvpause`, `/dvresume`, `/dvset`, `/dvprice`, `/dvbanner`, `/dvnewround` | operator | DM (quick commands, same settings as the panel) |
+
+### API
+| Route | |
+|---|---|
+| `GET /api/period` | round, `secondsLeft` to the reset, cooldown, trending threshold |
+| `GET /api/leaderboard?limit=` | DexRank: one row per token, `totalVotes`, `trendingUntil` |
+| `GET /api/trending` | votes in the last 24h, plus unique voters |
+| `GET /api/rounds` | past winners |
+| `GET /api/token/:tokenKey` | one token + rank (`tokenKey` = `chain:address`) |
+| `POST /api/auth/telegram` | Login Widget payload → session token |
+| `POST /api/vote {tokenKey}` | auth: `X-Telegram-Init-Data` (Mini App) **or** `Authorization: Bearer <session>` |
+
+Errors carry a `code`:
+- `COOLDOWN` (429, with `secondsLeft`)
+- `RATE_LIMIT` (429)
+- `BANNED` (403)
+- `PAUSED` (409)
+- `NOT_FOUND` (404)
+- `NO_AUTH` / `AUTH` (401)
+
+## Setup
+
+### 1. BotFather (for @dexvrabot)
+- `/setjoingroups` → Enable.
+- `/setprivacy` → **Disable**. The bot must read a pasted CA. Commands work either way.
+- `/setdomain` → your website domain. This is required for the **Telegram Login** button on the website.
+- `/newapp` (recommended) → a Mini App with URL `https://<your domain>/` and a short name, e.g. `rank`.
+  Then set `MINIAPP_SHORT_NAME=rank`, so DexRank opens inside Telegram, including from groups.
+
+### 2. Server
+Requires Node 20+ and MongoDB 6+. The banner text needs a system font (DejaVu is on most Linux servers).
+
+```bash
+cd dexvote
+npm run install:all
+cp server/.env.example server/.env    # fill it in (see below)
+npm run build                         # builds web/dist, served by the server
+npm test                              # needs MongoDB on 127.0.0.1:27017 (or TEST_MONGO_URI)
+pm2 start ecosystem.config.js         # ONE instance only (long polling)
+```
+
+What `server/.env` needs:
+- **always:** `BOT_TOKEN`, `MONGO_URI`, `PUBLIC_URL`, `SESSION_SECRET`, `ADMIN_IDS`;
+- **channels:** `DEXVOTE_CHANNEL`, `DEXVOTE_TRENDING_CHANNEL`, `DEXVOTE_REPORTS_CHANNEL`;
+- **Buy Votes:** `WALLET_ENC_KEY`, `TREASURY_EVM` (ethereum, bsc, base, monad, robinhood), `TREASURY_SOLANA`, `TREASURY_TRON`, and private RPCs (`RPC_*`) for production.
+  **Back up `WALLET_ENC_KEY`**: without it, an unswept invoice wallet cannot be opened.
+
+Put nginx and TLS in front (`deploy/nginx.conf`). The Mini App and Telegram Login both need **https**.
+
+For local development, run `npm --prefix server run dev` and `npm --prefix web run dev`. Vite proxies `/api` to `:8080`.
+
+## Where DexVote still differs from FourVote
+
+| FourVote | DexVote | Why |
+|---|---|---|
+| API cooldown in a process `Map` (forgotten on restart), bot cooldown in Redis | one `Cooldown` collection, claimed atomically | same rule, but a restart or a second surface cannot open a second window |
+| round end deletes every token; groups must activate again | only the votes reset; activations stay | the group owner should not have to set it up again every 48h |
+| a vote banner sent as fast as votes come | the same per-vote banner, through a queue that respects Telegram's ~20 messages/minute per group | above that limit Telegram rejects the post |
+| base58 addresses could be lower-cased | EVM lower-cased, base58 kept as-is | base58 is case-sensitive |
+
+**Not included:**
+- **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
+  public ranking that projects pay to climb. DexVote does not fake votes.
+- **GIF/MP4 banners**: later.
+- FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
+  DexVote has no listing site; a token only needs a DexScreener pair.

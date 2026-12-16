@@ -1,0 +1,314 @@
+"use strict";
+/**
+ * Everything the bot posts as a consequence of votes — FourVote's
+ * voteHandler + activationPin + globalBroadcast + reportsChannel +
+ * trendingTrigger, in one place:
+ *
+ *   activate → activation banner, pinned
+ *   vote     → a NEW vote banner in the group, mirror to DEXVOTE_CHANNEL,
+ *              audit to DEXVOTE_REPORTS_CHANNEL, re-caption the pinned
+ *              activation banner, trending post when a threshold is crossed
+ *
+ * Telegram allows ~20 messages a minute in one group. Every send goes
+ * through a per-chat queue that spaces messages, honours 429 retry_after,
+ * and COALESCES: while a token's vote banner is still waiting, newer votes
+ * replace it instead of queueing a second one — so a vote burst produces
+ * fewer, up-to-date banners rather than a flood that Telegram would
+ * reject anyway.
+ */
+const fs = require("fs");
+const config = require("../config");
+const { Token, Config } = require("../models");
+const { isTelegramGroup } = require("../models/Token");
+const { rankRows, standing } = require("../services/leaderboard");
+const { buildBanner } = require("./banner");
+const render = require("./render");
+
+const CAPTION_DEBOUNCE_MS = 3000;
+
+const errText = (e) => String((e && (e.description || e.message)) || e || "");
+const retryAfter = (e) => Number(e && e.parameters && e.parameters.retry_after) || 0;
+const isNotModified = (e) => /message is not modified/i.test(errText(e));
+const isGone = (e) =>
+  /message to edit not found|MESSAGE_ID_INVALID|chat not found|bot was kicked|not enough rights|have no rights|CHAT_WRITE_FORBIDDEN|bot is not a member/i.test(
+    errText(e)
+  );
+const isMediaRefused = (e) => /PHOTO|IMAGE|wrong file|failed to get HTTP URL|file is too big|wrong type/i.test(errText(e));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Per-chat FIFO with spacing, 429 handling and keyed coalescing. */
+function createChatQueue({ gapMs = 3000, log = console } = {}) {
+  const chats = new Map();
+  function enqueue(chatId, key, fn) {
+    const id = String(chatId);
+    let q = chats.get(id);
+    if (!q) {
+      q = { items: [], running: false };
+      chats.set(id, q);
+    }
+    return new Promise((resolve) => {
+      const existing = key ? q.items.find((i) => i.key === key) : null;
+      if (existing) {
+        // A newer state replaces the queued one; both callers get the result.
+        existing.fn = fn;
+        existing.waiters.push(resolve);
+      } else {
+        q.items.push({ key, fn, tries: 0, waiters: [resolve] });
+      }
+      if (!q.running) run(id, q);
+    });
+  }
+  async function run(id, q) {
+    q.running = true;
+    while (q.items.length) {
+      const item = q.items.shift();
+      let result = null;
+      try {
+        result = await item.fn();
+      } catch (e) {
+        const wait = retryAfter(e);
+        if (wait && item.tries < 3) {
+          item.tries += 1;
+          q.items.unshift(item);
+          await sleep(Math.min(wait, 60) * 1000);
+          continue;
+        }
+        log.warn(`[poster] ${id}: ${errText(e)}`);
+      }
+      item.waiters.forEach((w) => w(result));
+      if (q.items.length && gapMs) await sleep(gapMs);
+    }
+    q.running = false;
+    chats.delete(id);
+  }
+  const idle = () => chats.size === 0;
+  return { enqueue, idle };
+}
+
+function createPoster(telegram, { log = console, gapMs, channelGapMs } = {}) {
+  const groupQ = createChatQueue({ gapMs: gapMs == null ? 3000 : gapMs, log });
+  const channelQ = createChatQueue({ gapMs: channelGapMs == null ? 3100 : channelGapMs, log });
+  const captionTimers = new Map();
+  const listeners = { board: () => {}, summary: () => {} };
+
+  async function context(token) {
+    const cfg = await Config.get();
+    const [st, { rows }] = await Promise.all([standing(token.tokenKey, cfg), rankRows({ limit: 3 })]);
+    return { cfg, standing: st, top: rows };
+  }
+
+  /**
+   * Send the banner photo with a caption + keyboard; text when no banner can
+   * be drawn or Telegram refuses the image. Throws Telegram errors (the
+   * queue handles 429).
+   */
+  async function sendBanner(chatId, token, kind, caption, replyMarkup, cfg) {
+    const extra = { caption, parse_mode: "HTML" };
+    if (replyMarkup) extra.reply_markup = replyMarkup;
+    const file = await buildBanner(token, kind, { brand: cfg.brandName, layout: cfg.bannerLayout, log });
+    if (file) {
+      try {
+        return await telegram.sendPhoto(chatId, { source: fs.readFileSync(file) }, extra);
+      } catch (e) {
+        if (!isMediaRefused(e)) throw e;
+        log.warn(`[poster] photo refused in ${chatId}, sending text: ${errText(e)}`);
+      }
+    }
+    return telegram.sendMessage(chatId, caption, {
+      parse_mode: "HTML",
+      link_preview_options: { is_disabled: true },
+      ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+    });
+  }
+
+  /** Post the activation banner, pin it quietly, remember it. */
+  async function postActivation(token, { pin = true } = {}) {
+    const { cfg, standing: st, top } = await context(token);
+    const caption = render.activationCaption({ token, standing: st, cfg, top });
+    const msg = await sendBanner(token.groupId, token, "activation", caption, render.voteKeyboard(token, cfg), cfg);
+    if (pin) {
+      try {
+        await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true });
+        msg.pinned = true;
+      } catch (e) {
+        msg.pinned = false;
+        msg.pinError = errText(e);
+        log.warn(`[poster] could not pin in ${token.groupId}: ${errText(e)}`);
+      }
+      if (token.cardMessageId && token.cardMessageId !== msg.message_id) {
+        telegram.unpinChatMessage(token.groupId, { message_id: token.cardMessageId }).catch(() => {});
+      }
+      await Token.updateOne(
+        { _id: token._id },
+        { $set: { cardMessageId: msg.message_id, cardRefreshedAt: new Date(), lastHeartbeatAt: new Date() } }
+      );
+    }
+    return msg;
+  }
+
+  /** Re-caption the pinned activation banner with the current numbers. */
+  async function refreshActivation(tokenId) {
+    const token = await Token.findById(tokenId).lean();
+    if (!token || !token.active || !token.cardMessageId || !isTelegramGroup(token.groupId)) return;
+    const startedAt = new Date();
+    const { cfg, standing: st, top } = await context(token);
+    const text = render.activationCaption({ token, standing: st, cfg, top });
+    const markup = render.voteKeyboard(token, cfg);
+    try {
+      await telegram.editMessageCaption(token.groupId, token.cardMessageId, undefined, text, {
+        parse_mode: "HTML",
+        reply_markup: markup,
+      });
+    } catch (e) {
+      if (/no caption|there is no media|message can't be edited/i.test(errText(e))) {
+        // The activation went out as text (no banner): edit the text instead.
+        await telegram
+          .editMessageText(token.groupId, token.cardMessageId, undefined, text, {
+            parse_mode: "HTML",
+            reply_markup: markup,
+            link_preview_options: { is_disabled: true },
+          })
+          .catch((e2) => {
+            if (!isNotModified(e2)) throw e2;
+          });
+      } else if (isGone(e)) {
+        log.warn(`[poster] pinned banner gone in ${token.groupId}: ${errText(e)}`);
+        await Token.updateOne({ _id: token._id }, { $set: { cardMessageId: 0 } });
+        return;
+      } else if (!isNotModified(e)) {
+        throw e;
+      }
+    }
+    await Token.updateOne({ _id: token._id }, { $set: { cardRefreshedAt: startedAt } });
+  }
+
+  function scheduleActivationRefresh(tokenId) {
+    const k = String(tokenId);
+    if (captionTimers.has(k)) return;
+    const t = setTimeout(() => {
+      captionTimers.delete(k);
+      refreshActivation(k).catch((e) => log.warn(`[poster] refresh ${k}: ${errText(e)}`));
+    }, CAPTION_DEBOUNCE_MS);
+    if (t.unref) t.unref();
+    captionTimers.set(k, t);
+  }
+
+  /** A NEW vote banner in the group (coalesced per token while queued). */
+  function postVoteBanner(tokenRef) {
+    const tokenId = tokenRef._id;
+    return groupQ.enqueue(tokenRef.groupId, `vote:${tokenId}`, async () => {
+      // Read at SEND time, so a coalesced banner shows the latest total.
+      const token = await Token.findById(tokenId).lean();
+      if (!token || !token.active || !isTelegramGroup(token.groupId)) return null;
+      const { cfg, standing: st, top } = await context(token);
+      const caption = render.voteCaption({ token, standing: st, cfg, top });
+      const msg = await sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
+      if (config.announceChannel) mirrorToChannel(token, caption, cfg);
+      return msg;
+    });
+  }
+
+  /** Global channel mirror (FourVote's @fourvoted): no keyboard. */
+  function mirrorToChannel(token, caption, cfg) {
+    channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, () =>
+      sendBanner(config.announceChannel, token, "vote", caption, {
+        inline_keyboard: [[{ text: "📊 DexRank", url: render.leaderboardUrl("rank") }]],
+      }, cfg)
+    );
+  }
+
+  function report(token, voter, source, st) {
+    if (!config.reportsChannel) return;
+    channelQ.enqueue(config.reportsChannel, null, () =>
+      telegram.sendMessage(config.reportsChannel, render.reportVoteText({ token, voter, source, standing: st }), {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+      })
+    );
+    listeners.summary();
+  }
+
+  function reportActivation(token, activator) {
+    if (!config.reportsChannel) return;
+    channelQ.enqueue(config.reportsChannel, null, () =>
+      telegram.sendMessage(config.reportsChannel, render.reportActivationText({ token, activator }), {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+      })
+    );
+    listeners.summary();
+  }
+
+  async function dmVoter(token, voter, st, cfg) {
+    let returnUrl = null;
+    if (token.groupUsername) returnUrl = `https://t.me/${token.groupUsername}`;
+    await telegram
+      .sendMessage(voter.id, render.voteSuccessCaption({ token, standing: st, cfg }), {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        reply_markup: render.voteSuccessKeyboard(token, returnUrl, cfg),
+      })
+      .catch(() => {}); // the voter never started the bot: nothing to do
+  }
+
+  /** "$X is now TRENDING" — channel post + pinned group alert. */
+  async function announceTrending(token, by = null) {
+    const cfg = await Config.get();
+    if (config.trendingChannel) {
+      channelQ.enqueue(config.trendingChannel, null, () =>
+        sendBanner(config.trendingChannel, token, "trending", render.trendingChannelCaption({ token, cfg, by }), {
+          inline_keyboard: [[{ text: "📊 DexRank", url: render.leaderboardUrl("rank") }]],
+        }, cfg)
+      );
+    }
+    if (!isTelegramGroup(token.groupId)) return;
+    groupQ.enqueue(token.groupId, null, async () => {
+      const msg = await sendBanner(token.groupId, token, "trending", render.trendingGroupCaption({ token, cfg, by }), render.voteKeyboard(token, cfg), cfg);
+      await telegram.pinChatMessage(token.groupId, msg.message_id, { disable_notification: true }).catch(() => {});
+      return msg;
+    });
+    log.log(`[poster] ${token.tokenKey} trending at ${token.lastTrendingThreshold} votes`);
+  }
+
+  /**
+   * Everything that follows a counted vote, from any surface.
+   * @param {object} r     castVote() result
+   * @param {object} voter {id, username, first_name}
+   * @param {string} source button | miniapp | web
+   */
+  function afterVote(r, voter, source, { dm = false } = {}) {
+    const token = r.token;
+    if (isTelegramGroup(token.groupId)) {
+      postVoteBanner(token);
+      scheduleActivationRefresh(token._id);
+    }
+    report(token, voter, source, r.standing);
+    listeners.board();
+    if (dm && voter && voter.id) dmVoter(token, voter, r.standing, r.cfg || {}).catch(() => {});
+    if (r.trending) announceTrending(r.trending.token).catch((e) => log.warn(`[poster] trending: ${errText(e)}`));
+  }
+
+  function stop() {
+    captionTimers.forEach((t) => clearTimeout(t));
+    captionTimers.clear();
+  }
+
+  return {
+    context,
+    sendBanner,
+    postActivation,
+    refreshActivation,
+    scheduleActivationRefresh,
+    postVoteBanner,
+    announceTrending,
+    afterVote,
+    dmVoter,
+    reportActivation,
+    groupQ,
+    channelQ,
+    listeners,
+    stop,
+  };
+}
+
+module.exports = { createPoster, createChatQueue, isGone, isNotModified, errText };

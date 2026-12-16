@@ -1,0 +1,388 @@
+const path = require("path");
+const fs = require("fs");
+const { connectTestDb, closeTestDb } = require("./helpers");
+const { Token, Config, Cooldown, Vote, Voter, Invoice } = require("../src/models");
+
+jest.mock("../src/lib/dexscreener", () => ({
+  lookupToken: async (address) =>
+    address === "0x" + "1".repeat(40)
+      ? { chain: "bsc", address, name: "One", symbol: "ONE", logoUrl: "https://img/x.png", pairUrl: "https://dexscreener.com/bsc/p", chains: ["bsc"] }
+      : null,
+  topBoostedTokens: async () => [],
+}));
+// A banner is a file on disk; the drawing itself is covered by its own test.
+const mockBanner = path.join(require("os").tmpdir(), `dexvote-test-banner-${process.pid}.png`);
+jest.mock("../src/bot/banner", () => ({
+  buildBanner: async () => mockBanner,
+  saveBase: async () => "",
+  resetBase: () => {},
+  KINDS: ["activation", "vote", "reminder", "trending"],
+}));
+const { createBot } = require("../src/bot");
+const { createChatQueue } = require("../src/bot/poster");
+const { Telegram } = require("telegraf");
+// Telegraf builds a fresh Telegram client per update, so mock the prototype.
+let api = (m, p) => fakeApi(m, p);
+Telegram.prototype.callApi = async function (m, p) {
+  return api(m, p);
+};
+
+const CA = "0x" + "1".repeat(40);
+const GROUP = { id: -1001, type: "supergroup", title: "One Army", username: "onearmy" };
+const ADMIN = { id: 11, is_bot: false, first_name: "Dev", username: "dev" };
+const MEMBER = { id: 22, is_bot: false, first_name: "Fan", username: "fan" };
+
+let tg;
+let calls;
+let msgId = 100;
+let memberStatus = {};
+const balances = new Map();
+const wallets = {
+  unavailableReason: () => "",
+  nativeLabel: () => "BNB",
+  toBase: require("../src/lib/wallets").toBase,
+  fromBase: require("../src/lib/wallets").fromBase,
+  createWallet: () => ({ address: `0xpay${++msgId}`, encKey: "enc" }),
+  getBalance: async (c, a) => balances.get(a) || 0n,
+  sweep: async () => "0xsweep",
+};
+
+function fakeApi(method, payload) {
+  calls.push({ method, payload });
+  switch (method) {
+    case "getChatMember":
+      return { status: memberStatus[payload.user_id] || "member", user: { id: payload.user_id } };
+    case "sendMessage":
+    case "sendPhoto":
+      return { message_id: ++msgId, chat: { id: payload.chat_id }, date: 0 };
+    default:
+      return true;
+  }
+}
+
+let upd = 1;
+const msg = (from, text, chat = GROUP) => ({
+  update_id: upd++,
+  message: { message_id: upd, date: 0, chat, from, text, entities: text.startsWith("/") ? [{ type: "bot_command", offset: 0, length: text.split(" ")[0].length }] : undefined },
+});
+const cb = (from, data, chat = GROUP) => ({
+  update_id: upd++,
+  callback_query: { id: String(upd), from, chat_instance: "x", data, message: { message_id: 1, date: 0, chat, text: "card" } },
+});
+const dm = (u) => ({ id: u.id, type: "private", first_name: u.first_name });
+const sent = (method) => calls.filter((c) => c.method === method);
+const toasts = () => sent("answerCallbackQuery").map((c) => c.payload.text);
+
+async function flush() {
+  for (let i = 0; i < 100; i++) {
+    await new Promise((r) => setTimeout(r, 10));
+    if (tg.poster.groupQ.idle() && tg.poster.channelQ.idle()) return;
+  }
+}
+/** /dvsetup <CA> asks first (FourVote's "❓ activation" prompt); tap ✅ DexVote. */
+async function confirmButton() {
+  const ask = sent("sendMessage").filter((c) => /DexVote activation/.test(c.payload.text)).pop();
+  return ask.payload.reply_markup.inline_keyboard[0][0];
+}
+async function activated() {
+  await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup ${CA}`));
+  await tg.bot.handleUpdate(cb(ADMIN, (await confirmButton()).callback_data));
+  await flush();
+  return Token.findOne().lean();
+}
+
+beforeAll(async () => {
+  fs.writeFileSync(mockBanner, Buffer.from("png"));
+  await connectTestDb("bot");
+  tg = createBot("123:abc", {
+    log: { log() {}, warn() {}, error: (...a) => process.env.DEBUG_BOT && console.error(...a) },
+    posterOptions: { gapMs: 0, channelGapMs: 0 },
+    wallets,
+    pollMs: 5,
+  });
+  tg.bot.botInfo = { id: 999, is_bot: true, first_name: "DexVote", username: "dexvrabot" };
+});
+afterAll(async () => {
+  tg.stop("test");
+  fs.rmSync(mockBanner, { force: true });
+  await closeTestDb();
+});
+beforeEach(async () => {
+  calls = [];
+  api = (m, p) => fakeApi(m, p);
+  memberStatus = { [ADMIN.id]: "administrator" };
+  tg.jobs.muted.clear();
+  await Promise.all([Token, Config, Cooldown, Vote, Voter, Invoice].map((m) => m.deleteMany({})));
+});
+
+test("a non-admin cannot activate DexVote", async () => {
+  await tg.bot.handleUpdate(msg(MEMBER, `/dvsetup ${CA}`));
+  expect(sent("sendMessage")[0].payload.text).toMatch(/Only group admins can activate DexVote here/);
+  expect(await Token.countDocuments()).toBe(0);
+});
+
+test("/dvsetup <CA> asks, then posts the activation banner with FourVote's buttons and pins it", async () => {
+  await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup ${CA}`));
+  const btn = await confirmButton();
+  expect(btn.text).toBe("✅ DexVote");
+  expect(await Token.countDocuments()).toBe(0); // nothing until confirmed
+  // Only the admin who asked may confirm.
+  await tg.bot.handleUpdate(cb(MEMBER, btn.callback_data));
+  expect(toasts().pop()).toBe("Only the admin who pasted the address can confirm.");
+  await tg.bot.handleUpdate(cb(ADMIN, btn.callback_data));
+  await flush();
+  const t = await Token.findOne().lean();
+  expect(t).toMatchObject({ symbol: "ONE", groupId: String(GROUP.id), groupUsername: "onearmy", activatedBy: "11" });
+  const banner = sent("sendPhoto").find((c) => /DexVote is now ACTIVATED for/.test(c.payload.caption));
+  expect(banner.payload.photo.source).toBeInstanceOf(Buffer);
+  const kb = banner.payload.reply_markup.inline_keyboard;
+  expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${t._id}` });
+  expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${t._id}` });
+  expect(sent("pinChatMessage")[0].payload).toMatchObject({ chat_id: String(GROUP.id), disable_notification: true });
+  expect(t.cardMessageId).toBeGreaterThan(0);
+  // The prompt became the ack, edited step by step.
+  const steps = sent("editMessageText").map((c) => c.payload.text);
+  expect(steps[0]).toMatch(/looking up/);
+  expect(steps[1]).toMatch(/found <b>\$ONE<\/b> on <code>bsc<\/code>\. Building banner/);
+  expect(steps.pop()).toMatch(/✅ <b>DexVote<\/b> activated for <b>\$ONE<\/b>! Members can tap <b>Dexvote It!<\/b> every 60s\.$/);
+});
+
+test("a pin that fails says so in the ack", async () => {
+  api = (m, p) => {
+    if (m === "pinChatMessage") throw Object.assign(new Error("400"), { description: "Bad Request: not enough rights to pin a message" });
+    return fakeApi(m, p);
+  };
+  await activated();
+  expect(sent("editMessageText").pop().payload.text).toMatch(/couldn't pin the DexVote banner[\s\S]*not enough rights/);
+});
+
+test("/dvsetup alone shows the wizard; Setup New → paste prompt → the admin's CA activates, a member's does not", async () => {
+  await tg.bot.handleUpdate(msg(ADMIN, "/dvsetup"));
+  const wiz = sent("sendMessage").pop();
+  expect(wiz.payload.text).toMatch(/Welcome to DexVote Setup/);
+  expect(wiz.payload.reply_markup.inline_keyboard.map((r) => r[0].text)).toEqual(["🗳 Setup New DexVote", "📊 View DexRank", "❌ Cancel"]);
+  await tg.bot.handleUpdate(cb(ADMIN, "dv_setup_new"));
+  expect(sent("sendMessage").pop().payload.text).toMatch(/Paste your token address below/);
+  await tg.bot.handleUpdate(msg(MEMBER, CA));
+  expect(await Token.countDocuments()).toBe(0);
+  await tg.bot.handleUpdate(msg(ADMIN, CA));
+  await flush();
+  expect(await Token.countDocuments()).toBe(1);
+});
+
+test("Setup New in a group that already runs DexVote lists it with Delete buttons", async () => {
+  const t = await activated();
+  await tg.bot.handleUpdate(cb(ADMIN, "dv_setup_new"));
+  const m = sent("sendMessage").pop();
+  expect(m.payload.text).toMatch(/DexVote is active in this group for 1 token:/);
+  expect(m.payload.reply_markup.inline_keyboard.map((r) => r[0].callback_data)).toEqual([`dv_delact_${t._id}`, "dv_paste_anyway", "dv_cancel"]);
+});
+
+test("an admin pasting a bare CA is asked first; an active one is reported", async () => {
+  await tg.bot.handleUpdate(msg(MEMBER, CA));
+  expect(sent("sendMessage")).toHaveLength(0);
+  await tg.bot.handleUpdate(msg(ADMIN, CA));
+  const ask = sent("sendMessage").pop();
+  expect(ask.payload.text).toMatch(/❓ <b>DexVote activation<\/b>/);
+  const [[yes], [no]] = ask.payload.reply_markup.inline_keyboard;
+  expect(no.callback_data).toMatch(/^dv_actcncl_/);
+  await tg.bot.handleUpdate(cb(ADMIN, yes.callback_data));
+  await flush();
+  expect(await Token.countDocuments()).toBe(1);
+  await tg.bot.handleUpdate(msg(ADMIN, CA));
+  expect(sent("sendMessage").pop().payload.text).toMatch(/\$ONE<\/code> is already active in this group/);
+});
+
+test("unknown token: clear error, nothing stored", async () => {
+  await tg.bot.handleUpdate(msg(ADMIN, `/dvsetup 0x${"9".repeat(40)}`));
+  await tg.bot.handleUpdate(cb(ADMIN, (await confirmButton()).callback_data));
+  expect(sent("editMessageText").map((c) => c.payload.text).join()).toMatch(/❌ <b>DexVote<\/b>: No DexScreener pair/);
+  expect(await Token.countDocuments()).toBe(0);
+});
+
+test("⚡ Dexvote It!: toast, a NEW vote banner in the group, a DM to the voter, the pin re-captioned", async () => {
+  const t = await activated();
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await flush();
+  expect(toasts()[0]).toBe("✅ You Dexvoted!");
+  expect(toasts()[1]).toMatch(/^⏱ Slow down! Try again in \d+s\.$/);
+  expect((await Token.findById(t._id)).totalVotes).toBe(1);
+
+  const banners = sent("sendPhoto").filter((c) => c.payload.chat_id === String(GROUP.id));
+  expect(banners).toHaveLength(1);
+  expect(banners[0].payload.caption).toMatch(/has received a new Dexvote!/);
+  expect(banners[0].payload.caption).toContain("Total Dexvotes:</b></u> 1 💎");
+  expect(banners[0].payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_vote_${t._id}`);
+
+  const toVoter = sent("sendMessage").find((c) => c.payload.chat_id === "22");
+  expect(toVoter.payload.text).toMatch(/You Have Successfully Dexvoted/);
+  expect(toVoter.payload.reply_markup.inline_keyboard.map((r) => r[0].text)).toEqual(["↗ Return to Group", "⚡ Dexvote Again", "📊 DexRank"]);
+  expect(toVoter.payload.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/onearmy");
+
+  await tg.poster.refreshActivation(t._id);
+  const edit = sent("editMessageCaption").pop();
+  expect(edit.payload).toMatchObject({ chat_id: String(GROUP.id), message_id: t.cardMessageId });
+  expect(edit.payload.caption).toContain("Total Dexvotes:</b></u> 1 💎");
+});
+
+test("cooldown / paused / gone toasts follow FourVote", async () => {
+  const t = await activated();
+  calls = [];
+  await Token.updateOne({ _id: t._id }, { $set: { paused: true } });
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await Token.updateOne({ _id: t._id }, { $set: { paused: false, active: false } });
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  const a = sent("answerCallbackQuery").map((c) => [c.payload.text, !!c.payload.show_alert]);
+  expect(a).toEqual([
+    ["⏸ DexVote is paused for this token.", true],
+    ["❌ This DexVote is no longer active.", true],
+  ]);
+});
+
+test("a vote from the website posts the group banner too, but no DM", async () => {
+  const t = await activated();
+  const { castVote } = require("../src/services/voteService");
+  calls = [];
+  const r = await castVote({ tokenKey: t.tokenKey, voter: { id: "77" }, source: "web" });
+  tg.onExternalVote(r, { id: "77" }, "web");
+  await flush();
+  expect(sent("sendPhoto").filter((c) => /new Dexvote/.test(c.payload.caption))).toHaveLength(1);
+  expect(sent("sendMessage").filter((c) => c.payload.chat_id === "77")).toHaveLength(0);
+});
+
+test("the chat queue coalesces a burst into the latest state and retries a 429", async () => {
+  const q = createChatQueue({ gapMs: 0, log: { warn() {} } });
+  const ran = [];
+  let release;
+  const first = q.enqueue("c", "k", () => new Promise((r) => (release = r)).then(() => ran.push("first")));
+  const later = ["a", "b", "c"].map((x) => q.enqueue("c", "k", async () => ran.push(x) && x));
+  release();
+  await Promise.all([first, ...later]);
+  expect(ran).toEqual(["first", "c"]); // a and b were replaced while queued
+  let n = 0;
+  const err = Object.assign(new Error("429"), { parameters: { retry_after: 0.01 } });
+  const ok = await q.enqueue("c", null, async () => {
+    if (n++ === 0) throw err;
+    return "sent";
+  });
+  expect(ok).toBe("sent");
+});
+
+test("trending: crossing the threshold posts and pins the group alert", async () => {
+  const t = await activated();
+  await Config.updateOne({ _id: "dexvote" }, { $set: { trendingThreshold: 2 } });
+  await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 1 } });
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  await flush();
+  const alert = sent("sendPhoto").find((c) => /is TRENDING!/.test(c.payload.caption || ""));
+  expect(alert).toBeTruthy();
+  expect(alert.payload.caption).toContain("Boosted past <b>2</b> votes by the community");
+  expect(sent("pinChatMessage").length).toBeGreaterThan(0);
+});
+
+test("heartbeat reposts the activation banner in an idle group, once; reminder asks for votes", async () => {
+  const t = await activated();
+  const old = new Date(Date.now() - 2 * 3600e3);
+  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: old, lastHeartbeatAt: old, lastReminderAt: old } });
+  calls = [];
+  expect(await tg.jobs.postIdle("heartbeat")).toBe(1);
+  expect(sent("sendPhoto")[0].payload.caption).toMatch(/DexVote is now ACTIVATED/);
+  expect(await tg.jobs.postIdle("heartbeat")).toBe(0);
+  await Token.updateOne({ _id: t._id }, { $set: { lastHeartbeatAt: old } });
+  calls = [];
+  expect(await tg.jobs.postIdle("reminder")).toBe(1);
+  expect(sent("sendPhoto")[0].payload.caption).toMatch(/is waiting for your dexvote!/);
+});
+
+test("a group that removed the bot is muted, not retried every minute", async () => {
+  const t = await activated();
+  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: null, lastHeartbeatAt: null } });
+  api = (m, p) => {
+    if (m === "sendPhoto") throw Object.assign(new Error("403"), { description: "Forbidden: bot was kicked from the supergroup chat" });
+    return fakeApi(m, p);
+  };
+  expect(await tg.jobs.postIdle("heartbeat")).toBe(0);
+  expect(tg.jobs.muted.has(String(GROUP.id))).toBe(true);
+});
+
+test("round end: votes reset, the group keeps its DexVote (no /dvsetup), gets the final DexRank", async () => {
+  const t = await activated();
+  await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 3 } });
+  await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400e3), seedLimit: 0 } });
+  calls = [];
+  await tg.jobs.announceRounds();
+  await flush();
+  expect(await Token.findById(t._id).lean()).toMatchObject({ active: true, totalVotes: 0 });
+  const post = sent("sendMessage").find((c) => c.payload.chat_id === String(GROUP.id));
+  expect(post.payload.text).toMatch(/final DexRank[\s\S]*\$ONE/);
+  expect(post.payload.text).not.toMatch(/dvsetup/);
+  // The same pinned button keeps working in the new round.
+  await new Promise((r) => setTimeout(r, 3200)); // the pinned caption refresh is debounced 3s
+  expect(sent("editMessageCaption").some((c) => c.payload.message_id === t.cardMessageId)).toBe(true);
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_vote_${t._id}`));
+  expect(toasts()[0]).toBe("✅ You Dexvoted!");
+});
+
+test("/delact: one token → confirm right away; votes are preserved and restored on re-activation", async () => {
+  const t = await activated();
+  await Token.updateOne({ _id: t._id }, { $set: { totalVotes: 42 } });
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_delcfm_${t._id}`));
+  expect((await Token.findById(t._id)).active).toBe(true);
+  await tg.bot.handleUpdate(msg(ADMIN, "/delact"));
+  const ask = sent("sendMessage").pop();
+  expect(ask.payload.text).toMatch(/Confirm: deactivate DexVote for \$ONE\?[\s\S]*<b>42<\/b> accumulated vote/);
+  expect(ask.payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_delcfm_${t._id}`);
+  await tg.bot.handleUpdate(cb(ADMIN, `dv_delcfm_${t._id}`));
+  expect((await Token.findById(t._id)).active).toBe(false);
+  expect(sent("unpinChatMessage").length).toBeGreaterThan(0);
+  expect(sent("editMessageText").pop().payload.text).toMatch(/DexVote removed/);
+  await activated();
+  expect(await Token.findById(t._id).lean()).toMatchObject({ active: true, totalVotes: 42 });
+});
+
+test("Buy Votes: admins only, picker in DM, invoice, payment → +N votes landed in the group", async () => {
+  const t = await activated();
+  calls = [];
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_buy_${t._id}`));
+  expect(toasts()[0]).toBe("Group admins only.");
+
+  await tg.bot.handleUpdate(cb(ADMIN, `dv_buy_${t._id}`));
+  const picker = sent("sendMessage").find((c) => c.payload.chat_id === 11);
+  expect(picker.payload.text).toMatch(/Buy Votes for \$ONE/);
+  const pkgs = picker.payload.reply_markup.inline_keyboard.map((r) => r[0].text);
+  expect(pkgs).toEqual(["⚡ 100 votes — 0.075 BNB", "⚡ 300 votes — 0.225 BNB", "⚡ 500 votes — 0.375 BNB", "⚡ 1000 votes — 0.75 BNB", "✖ Cancel"]);
+  expect(sent("sendMessage").some((c) => /please open your private chat/.test(c.payload.text))).toBe(true);
+
+  calls = [];
+  await tg.bot.handleUpdate(cb(ADMIN, `dv_buypkg_${t._id}_100`, dm(ADMIN)));
+  const inv = await Invoice.findOne().lean();
+  expect(inv).toMatchObject({ packageSize: 100, amount: 0.075, status: "pending", buyerId: "11" });
+  expect(sent("editMessageText").pop().payload.text).toContain(`<code>${inv.address}</code>`);
+
+  balances.set(inv.address, BigInt(inv.amountBase));
+  calls = [];
+  await tg.bot.handleUpdate(cb(ADMIN, `dv_buypay_${inv._id}`, dm(ADMIN)));
+  for (let i = 0; i < 50 && !(await Invoice.findOne({ status: "credited", sweptAt: { $ne: null } })); i++) await flush();
+  await flush();
+  expect((await Token.findById(t._id)).totalVotes).toBe(100);
+  expect(sent("sendMessage").some((c) => c.payload.chat_id === String(GROUP.id) && /\+100 votes<\/b> just landed/.test(c.payload.text))).toBe(true);
+  expect(sent("sendMessage").some((c) => c.payload.chat_id === "11" && /Payment received!/.test(c.payload.text))).toBe(true);
+  expect(await Invoice.findById(inv._id).lean()).toMatchObject({ status: "credited", sweepTx: "0xsweep" });
+});
+
+test("operators get packages free", async () => {
+  const t = await activated();
+  const config = require("../src/config");
+  config.adminIds.push("11");
+  try {
+    await tg.bot.handleUpdate(cb(ADMIN, `dv_buypkg_${t._id}_500`, dm(ADMIN)));
+    expect((await Token.findById(t._id)).totalVotes).toBe(500);
+    expect(await Invoice.findOne({ free: true })).toBeTruthy();
+  } finally {
+    config.adminIds.pop();
+  }
+});

@@ -1,0 +1,77 @@
+"use strict";
+/**
+ * Environment configuration — read ONCE, validated, frozen.
+ *
+ * Nothing here has a secret fallback on purpose: a missing BOT_TOKEN must
+ * stop the bot (and the initData verifier) rather than run with a dummy.
+ */
+require("dotenv").config({ path: require("path").join(__dirname, "..", ".env"), quiet: true });
+
+function list(v) {
+  return String(v || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+function int(v, def, min, max) {
+  const n = parseInt(v, 10);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+
+const config = Object.freeze({
+  env: process.env.NODE_ENV || "development",
+  port: int(process.env.PORT, 8080, 1, 65535),
+  mongoUri: process.env.MONGO_URI || "mongodb://127.0.0.1:27017/dexvote",
+
+  botToken: (process.env.BOT_TOKEN || "").trim(),
+  // Without the leading "@". Used for deep links and the Login Widget.
+  botUsername: (process.env.BOT_USERNAME || "dexvrabot").replace(/^@/, ""),
+  // Set to 0 to run the API + website without the bot (e.g. a 2nd instance).
+  runBot: !/^(0|false|no|off)$/i.test(String(process.env.RUN_BOT ?? "1")),
+
+  // Public URL of the website, used for the Mini App button and links.
+  publicUrl: (process.env.PUBLIC_URL || "https://dexvote.xyz").replace(/\/+$/, ""),
+  // Telegram user ids allowed to run owner commands in @dexvrabot.
+  adminIds: list(process.env.ADMIN_IDS),
+  // FourVote's @fourvoted: every vote banner is mirrored here, and the
+  // pinned Top-50 DexRank lives here. Optional.
+  announceChannel: (process.env.DEXVOTE_CHANNEL || "").trim(),
+  // Trending posts ("$X is now TRENDING for 24h!"). Optional.
+  trendingChannel: (process.env.DEXVOTE_TRENDING_CHANNEL || "").trim(),
+  // Per-vote audit + pinned summary dashboard. Optional, private.
+  reportsChannel: (process.env.DEXVOTE_REPORTS_CHANNEL || "").trim(),
+  // Banner bases uploaded by an operator + rendered banner cache.
+  dataDir: process.env.DATA_DIR || require("path").join(__dirname, "..", "data"),
+
+  // ── Buy Votes ──
+  // 32-byte hex key encrypting each invoice wallet's private key at rest.
+  walletEncKey: (process.env.WALLET_ENC_KEY || "").trim(),
+  // Where paid funds are swept. A chain with no treasury cannot sell votes.
+  treasury: Object.freeze({
+    evm: (process.env.TREASURY_EVM || "").trim(),
+    solana: (process.env.TREASURY_SOLANA || "").trim(),
+    tron: (process.env.TREASURY_TRON || "").trim(),
+  }),
+  rpc: Object.freeze({
+    ethereum: list(process.env.RPC_ETHEREUM || "https://ethereum-rpc.publicnode.com"),
+    bsc: list(process.env.RPC_BSC || "https://bsc-rpc.publicnode.com"),
+    base: list(process.env.RPC_BASE || "https://base-rpc.publicnode.com"),
+    monad: list(process.env.RPC_MONAD || "https://rpc.monad.xyz"),
+    robinhood: list(process.env.RPC_ROBINHOOD || "https://rpc.mainnet.chain.robinhood.com"),
+    solana: list(process.env.RPC_SOLANA || "https://api.mainnet-beta.solana.com"),
+    tron: list(process.env.RPC_TRON || "https://api.trongrid.io"),
+  }),
+
+  corsOrigins: list(process.env.CORS_ORIGINS),
+  // Max age of Mini App initData / Login Widget auth, seconds.
+  authMaxAgeSec: int(process.env.AUTH_MAX_AGE_SEC, 86400, 60, 30 * 86400),
+  // Secret for the website session cookie-less token (HMAC). Required for
+  // website (non-Telegram) voting; generate with `openssl rand -hex 32`.
+  sessionSecret: (process.env.SESSION_SECRET || "").trim(),
+
+  dexscreenerBase: (process.env.DEXSCREENER_API_BASE || "https://api.dexscreener.com").replace(/\/+$/, ""),
+  webDist: process.env.WEB_DIST || require("path").join(__dirname, "..", "..", "web", "dist"),
+});
+
+module.exports = config;
