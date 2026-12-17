@@ -52,6 +52,23 @@ function parseCommand(m) {
 
 const isDexvoteCommand = (name) => COMMANDS.has(name) || /^dv[a-z0-9_]*$/.test(name);
 
+// "⚡ Activate DexVote" on the buy bot's pasted-CA card (group/setup.js). The
+// address rides in the callback data because DexVote, which handles the press,
+// cannot see this process's memory. Telegram caps callback_data at 64 bytes, so
+// a longer address (a Sui type string) simply gets no button.
+const ACTIVATE_PREFIX = "dv_actca_";
+function activateCallback(address) {
+  const data = ACTIVATE_PREFIX + String(address || "");
+  if (!address || /\s/.test(String(address)) || Buffer.byteLength(data, "utf8") > 64) return null;
+  return data;
+}
+
+/** Is the relay configured in this process's env? (the same test createDexvoteRelay makes) */
+function relayConfigured(env = process.env) {
+  const on = !/^(0|false|no|off)$/i.test(String(env.DEXVOTE_RELAY || "").trim());
+  return on && !!(env.DEXVOTE_RELAY_SECRET || env.INTERNAL_API_TOKEN);
+}
+
 function createDexvoteRelay({
   url = process.env.DEXVOTE_RELAY_URL || DEFAULT_URL,
   secret = process.env.DEXVOTE_RELAY_SECRET || process.env.INTERNAL_API_TOKEN || "",
@@ -144,4 +161,4 @@ function createDexvoteRelay({
   return { middleware, routeOf, send, setWaits, waiting, get enabled() { return enabled && !!secret; }, url };
 }
 
-module.exports = { createDexvoteRelay, parseCommand, isDexvoteCommand, COMMANDS, START_PAYLOAD, HANDOFF };
+module.exports = { createDexvoteRelay, parseCommand, isDexvoteCommand, activateCallback, relayConfigured, COMMANDS, START_PAYLOAD, HANDOFF };

@@ -918,6 +918,9 @@ const DEFAULTS = {
   buybot_activate_replaces: "⚠️ This **replaces** the token this group is watching now — **{symbol}**.\n\n",
   // Button labels for the card above, pipe separated: confirm | cancel.
   buybot_activate_buttons: "🤖 Activate buy bot|❌ Cancel",
+  // The DexVote option on the same card. Its press is relayed to DexVote
+  // (dv_ callback data), which checks the admin and activates voting.
+  buybot_activate_dexvote_button: "⚡ Activate DexVote",
   buybot_activate_cancelled: "Cancelled — nothing changed.",
   buybot_activate_stale: "That request expired. Paste the address again.",
   // The confirm behind 🗑 Remove CA. Says what STOPS and what is KEPT, because
@@ -1568,6 +1571,7 @@ const META = {
   buybot_activate_ask: { group: "Group Setup", label: "Pasted CA: activate buy bot?", ph: ["address", "requester", "current"] },
   buybot_activate_replaces: { group: "Group Setup", label: "Pasted CA: the 'this replaces' warning", ph: ["symbol"] },
   buybot_activate_buttons: { group: "Group Setup", label: "Pasted CA: buttons (activate|cancel)", ph: [] },
+  buybot_activate_dexvote_button: { group: "Group Setup", label: "Pasted CA: ⚡ Activate DexVote button", ph: [] },
   buybot_activate_cancelled: { group: "Group Setup", label: "Pasted CA: cancelled toast", ph: [] },
   buybot_activate_stale: { group: "Group Setup", label: "Pasted CA: expired request toast", ph: [] },
   group_ca: { group: "Group Setup", label: "/ca — the contract address", ph: ["label", "nameRow", "name", "symbol", "chain", "chainEmoji", "address", "links", "website", "twitter", "telegram", "chartUrl", "tradeUrl", "coinUrl"] },

@@ -427,6 +427,27 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     return askActivation(ctx, raw);
   });
 
+  // ⚡ Activate DexVote on the MAIN bot's pasted-CA card ("Activate the buy bot
+  // for this token?", bot/src/group/setup.js). The main bot owns bare CAs in
+  // groups, so this button is how a dropped CA reaches DexVote: the address is
+  // in the callback data and the press is relayed here. The card is visible to
+  // every member, so the ADMIN check happens at the tap. The ack is a NEW
+  // message: the card stays, so the buy bot can still be activated from it.
+  bot.action(/^dv_actca_(\S{20,55})$/, async (ctx) => {
+    const address = ctx.match[1];
+    if (!isGroup(ctx)) return ctx.answerCbQuery().catch(() => {});
+    if (!addressFamily(address)) return ctx.answerCbQuery("That is not a token address.", { show_alert: true }).catch(() => {});
+    if (!(await isGroupAdmin(ctx))) return ctx.answerCbQuery("Only group admins can activate DexVote.", { show_alert: true }).catch(() => {});
+    const existing = await Token.findOne({
+      groupId: String(ctx.chat.id),
+      active: true,
+      tokenAddress: { $in: [address, address.toLowerCase()] },
+    }).lean();
+    if (existing) return ctx.answerCbQuery(`DexVote is already active for ${existing.symbol ? "$" + existing.symbol : "this token"} here.`, { show_alert: true }).catch(() => {});
+    await ctx.answerCbQuery("Activating DexVote…").catch(() => {});
+    return doActivate(ctx, address, null, null);
+  });
+
   bot.action(/^dv_act(cfm|cncl)_([a-f0-9]{8})$/, async (ctx) => {
     const p = pending.get(ctx.match[2]);
     if (!p || p.expiresAt < Date.now()) {

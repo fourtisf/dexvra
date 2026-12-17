@@ -29,7 +29,8 @@ dexvote/
 1. Add @dexvrabot to the group as **admin** (it pins the banner).
 2. Any of these, like FourVote:
    - `/dvsetup <contract address>` (an optional chain can follow: `/dvsetup 0x… base`);
-   - paste the bare CA in the group;
+   - paste the bare CA in the group. With the main bot (relay mode) the buy bot answers it, and its card
+     "Activate the buy bot for this token?" has an **⚡ Activate DexVote** button (admins only);
    - `/dvsetup` → **🗳 Setup New DexVote** → "👇 Paste your token address below".
      If the group already runs DexVote, the active tokens are listed with 🗑 Delete buttons first.
      In a DM, Setup New opens Telegram's group picker.
