@@ -177,6 +177,29 @@ test("/dvsetup <CA> asks, then posts the activation banner with FourVote's butto
   expect(steps.pop()).toMatch(/✅ <b>DexVote<\/b> activated for <b>\$ONE<\/b>! Members can tap <b>Dexvote It!<\/b> every 60s\.$/);
 });
 
+test("⚡ Activate DexVote on the main bot's pasted-CA card: admins only, activates once, keeps the card", async () => {
+  const data = `dv_actca_${CA}`;
+  await tg.bot.handleUpdate(cb(MEMBER, data));
+  expect(toasts().pop()).toBe("Only group admins can activate DexVote.");
+  expect(await Token.countDocuments()).toBe(0);
+
+  await tg.bot.handleUpdate(cb(ADMIN, data));
+  await flush();
+  const t = await Token.findOne().lean();
+  expect(t).toMatchObject({ symbol: "ONE", groupId: String(GROUP.id), activatedBy: "11" });
+  expect(sent("pinChatMessage").length).toBe(1);
+  // The buy bot's card (message 1) is never edited: the ack is a new message.
+  expect(sent("editMessageText").every((c) => c.payload.message_id !== 1)).toBe(true);
+
+  // A second tap says it is already active and changes nothing.
+  await tg.bot.handleUpdate(cb(ADMIN, data));
+  expect(toasts().pop()).toMatch(/already active for \$ONE/);
+  expect(await Token.countDocuments()).toBe(1);
+
+  await tg.bot.handleUpdate(cb(ADMIN, "dv_actca_notanaddressatall_xxxxxxxx"));
+  expect(toasts().pop()).toBe("That is not a token address.");
+});
+
 test("activation posts the ACTIVATED video, pins it, then swaps in the token's own render", async () => {
   Object.assign(vid, { file: "generic.mp4", renderEnabled: true });
   const t = await activated();

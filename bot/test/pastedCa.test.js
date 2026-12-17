@@ -143,3 +143,35 @@ test("an untouched group has no token, and no default one either", async () => {
   assert.strictEqual(cfg.get(CHAT).address, undefined, "a fresh row carries no address");
   assert.deepStrictEqual(cfg.active(), [], "and nothing with no address is ever polled");
 });
+
+// ⚡ Activate DexVote on the same card. DexVote handles the press (the relay
+// forwards every dv_ callback), so the address travels in the callback data.
+test("the card offers ⚡ Activate DexVote while the relay is configured", async () => {
+  const keep = { r: process.env.DEXVOTE_RELAY, s: process.env.DEXVOTE_RELAY_SECRET };
+  process.env.DEXVOTE_RELAY_SECRET = "s3cret";
+  delete process.env.DEXVOTE_RELAY;
+  try {
+    const ctx = ctxFor(CA);
+    await setup.groupTokenReply(ctx, () => {});
+    const b = buttons(ctx.sent[0]).find((x) => /^dv_actca_/.test(x.callback_data));
+    assert.ok(b, "a DexVote button");
+    assert.strictEqual(b.callback_data, `dv_actca_${CA}`);
+    assert.match(b.text, /DexVote/);
+
+    process.env.DEXVOTE_RELAY = "0";
+    setup._pendingActivate.clear();
+    const off = ctxFor(CA);
+    await setup.groupTokenReply(off, () => {});
+    assert.ok(!buttons(off.sent[0]).some((x) => /^dv_/.test(x.callback_data)), "no DexVote button with the relay off");
+  } finally {
+    if (keep.r === undefined) delete process.env.DEXVOTE_RELAY; else process.env.DEXVOTE_RELAY = keep.r;
+    if (keep.s === undefined) delete process.env.DEXVOTE_RELAY_SECRET; else process.env.DEXVOTE_RELAY_SECRET = keep.s;
+  }
+});
+
+test("an address too long for callback_data gets no DexVote button", () => {
+  const relay = require("../src/dexvoteRelay");
+  assert.strictEqual(relay.activateCallback("0x" + "ab".repeat(40) + "::coin::COIN"), null);
+  assert.strictEqual(relay.activateCallback(""), null);
+  assert.ok(Buffer.byteLength(relay.activateCallback("So11111111111111111111111111111111111111112")) <= 64);
+});

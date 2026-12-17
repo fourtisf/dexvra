@@ -16,6 +16,14 @@ Read `README.md` first; it documents every behaviour.
   `COMMANDS` in `bot/src/dexvoteRelay.js`. Otherwise it never reaches DexVote.
   `bot/test/dexvoteRelay.test.js` fails if the main bot ever registers a command or button DexVote routes.
 - Bare CAs in groups belong to the main bot's buy bot; in relay mode DexVote ignores them.
+- **A dropped CA can still activate DexVote:** the buy bot's card ("Activate the buy bot for this token?",
+  `bot/src/group/setup.js`) carries **⚡ Activate DexVote** with callback data `dv_actca_<address>`
+  (`dexvoteRelay.activateCallback`; no button when it would pass Telegram's 64-byte limit, or with the relay off).
+  DexVote handles it (`bot.action(/^dv_actca_/)`): group admins only, "already active" answered as a toast,
+  and the activation ack is a NEW message so the buy-bot card stays usable.
+- **Channel buttons stay plain, by Telegram's rule:** a button icon (`icon_custom_emoji_id`) is drawn in a channel
+  only for a bot that owns a Fragment username. Measured by the main bot: Telegram accepts the icon and draws nothing
+  (`bot/src/channels/postButtons.js`, `POST_BUTTON_ICONS`). So 📊 DexRank under an @dexvravote post is plain.
 
 ## Website: https://dexvra.io/dexvote
 - No domain of its own: dexvra.io's `next.config.mjs` forwards `/dexvote/*` to this server (port 8080), path intact.

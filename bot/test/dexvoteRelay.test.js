@@ -61,6 +61,7 @@ test("DexVote's buttons, commands and deep links are routed to DexVote alone", (
     msg("/dvsettings", DM),
     msg("/start vote", DM),
     msg("/start dexvote"),
+    cb("dv_actca_0x1111111111111111111111111111111111111111"),
   ]) {
     assert.strictEqual(r.routeOf(u, "dexvrabot"), "dexvote", JSON.stringify(u.message ? u.message.text : u.callback_query.data));
   }

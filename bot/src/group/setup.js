@@ -13,6 +13,7 @@ const premium = require("../premium");
 const { payloadArgs } = require("../helpers/message");
 const log = require("../helpers/logger");
 const caInput = require("../helpers/caInput");
+const relay = require("../dexvoteRelay");
 
 /**
  * Reply with an admin-editable template.
@@ -398,10 +399,15 @@ async function askActivate(ctx, address, g) {
     }),
     false,
   );
-  const kb = Markup.inlineKeyboard([
-    [Markup.button.callback(yes || "🤖 Activate buy bot", `bs_act:${id}`)],
-    [Markup.button.callback(no || "❌ Cancel", `bs_actno:${id}`)],
-  ]);
+  const rows = [[Markup.button.callback(yes || "🤖 Activate buy bot", `bs_act:${id}`)]];
+  // ⚡ Activate DexVote — handled by DexVote, never here: its dv_ data is
+  // relayed (dexvoteRelay.js), and DexVote re-checks the admin at the tap.
+  // Only for a plain address (a DexScreener link is resolved by the buy bot
+  // alone) and only while the relay is configured, or the press goes nowhere.
+  const dv = looksLikeAddress(address) && relay.relayConfigured() ? relay.activateCallback(address) : null;
+  if (dv) rows.push([Markup.button.callback(tpl.t("buybot_activate_dexvote_button") || "⚡ Activate DexVote", dv)]);
+  rows.push([Markup.button.callback(no || "❌ Cancel", `bs_actno:${id}`)]);
+  const kb = Markup.inlineKeyboard(rows);
   await ctx.reply(text, { ...extra, disable_web_page_preview: true, ...kb }).catch(() => {});
 }
 
