@@ -16,6 +16,7 @@
 // Deliberately ONE placement. More ad spots on the page would read as spam —
 // extra inventory belongs in this row, not in a new strip somewhere else.
 import type React from "react";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./AppState";
 import { packBannerRows, unitsOf, slotLabel, aspectOf } from "@/lib/bannerRows";
@@ -69,7 +70,26 @@ export function HomeBannerStrip() {
   if (!current || !current.length) return null;
 
   return (
-    <div className="home-ads" aria-label="Sponsored banners">
+    <div className="home-ads mk-panel" aria-label="Sponsored banners">
+      <div className="home-ads-head">
+        <span className="mk-lbl">Sponsored</span>
+        {pages.length > 1 && (
+          <div className="home-ads-dots">
+            {pages.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                className={i === page ? "on" : ""}
+                onClick={() => setPage(i)}
+                aria-label={`Banner set ${i + 1} of ${pages.length}`}
+              />
+            ))}
+          </div>
+        )}
+        <Link href="/advertise" className="home-ads-more">
+          Advertise here →
+        </Link>
+      </div>
       <div className="home-ads-row">
         {current.map((b, i) => (
           <a
@@ -97,19 +117,6 @@ export function HomeBannerStrip() {
           </a>
         ))}
       </div>
-      {pages.length > 1 && (
-        <div className="home-ads-dots">
-          {pages.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              className={i === page ? "on" : ""}
-              onClick={() => setPage(i)}
-              aria-label={`Banner set ${i + 1} of ${pages.length}`}
-            />
-          ))}
-        </div>
-      )}
     </div>
   );
 }

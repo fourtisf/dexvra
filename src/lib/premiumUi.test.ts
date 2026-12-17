@@ -81,7 +81,15 @@ test("the one search input can be pinned into the rail — nothing above it make
 
 test("every terminal template declares the row's fifteen cells", () => {
   const cells = 15; // # · token · price · listed · txns · volume · buys/sells · 5m 1h 6h 24h · liq · mcap · dxs · star
-  const templates = [...TERM.matchAll(/\.board\.term \.row\{grid-template-columns:([^;]+);/g)].map((m) => m[1].trim().split(/\s+(?![^(]*\))/).length);
+  const tracks = (t: string) => t.trim().split(/\s+(?![^(]*\))/).length;
+  const templates = [...TERM.matchAll(/(?<!\.mk-main )\.board\.term \.row\{grid-template-columns:([^;]+);/g)].map((m) => tracks(m[1]));
+  // The home dashboard's board beside its side column (1420–1759px) shows TEN
+  // of the fifteen: it hides age, txns and buys/sells by position, and two of
+  // the four moves — and its template must declare exactly what is left.
+  const compact = [...TERM.matchAll(/\.mk-main \.board\.term \.row\{grid-template-columns:([^;]+);/g)].map((m) => tracks(m[1]));
+  assert.deepStrictEqual(compact, [10], "one compact template, ten tracks");
+  assert.match(TERM, /\.mk-main \.board\.term \.row>:is\(:nth-child\(4\),:nth-child\(5\),:nth-child\(7\)\)\{display:none\}/, "three cells hidden by position");
+  assert.strictEqual((TERM.match(/\.mk-main \.board\.term \.row[^{]*>\.t-chg:not\(\.sel\):not\(:nth-child\(\d+\)\)\{display:none\}/g) ?? []).length, 2, "…and two of the four moves, whichever timeframe is chosen");
   assert.ok(templates.length >= 2, "desktop and phone templates (vacuity guard)");
   for (const n of templates) assert.strictEqual(n, cells, `a template declares ${n} tracks for ${cells} cells`);
   const board = strip(read("src/components/TokenBoard.tsx"));

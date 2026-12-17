@@ -75,9 +75,12 @@ export const metadata: Metadata = {
  * each was a download for no glyph. Inter carries 700 because it draws the
  * headings, the figures and the primary action — Google serves Inter as one
  * variable file, so the extra weight costs no extra request.
+ *
+ * Sora is back for titles and headline figures (globals.css, DEXVRA LUMEN:
+ * the look the operator accepted for DexVote, applied to the whole site).
  */
 const FONT_CSS =
-  "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap";
+  "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap";
 
 export const viewport: Viewport = {
   themeColor: "#090C12",

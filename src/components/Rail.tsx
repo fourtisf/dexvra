@@ -98,6 +98,7 @@ export function Rail() {
       <div className="rail-search-slot" aria-hidden />
 
       <div className="rail-scroll">
+        <div className="rail-lbl rail-lbl-first">Markets</div>
         <nav className="rail-nav" aria-label="Pages">
           {PRIMARY.map((p) => (
             <Link key={p.href} href={p.href} className={pathname === p.href ? "on" : ""}>
@@ -166,12 +167,13 @@ export function Rail() {
         ))}
       </div>
 
-      <a className="rail-cta" href={BOT_URL} target="_blank" rel="noopener noreferrer">
-        <svg className="cta-ic" viewBox="0 0 24 24" aria-hidden>
-          <path d="M13.2 2 4.6 13.4h6.1L9.8 22l8.6-11.4h-6.1L13.2 2Z" />
-        </svg>
-        List your token
-      </a>
+      <div className="rail-card">
+        <b>List your token</b>
+        <p>Reach the board, the channel and X in minutes.</p>
+        <a className="rail-cta" href={BOT_URL} target="_blank" rel="noopener noreferrer">
+          Get listed
+        </a>
+      </div>
     </aside>
   );
 }
