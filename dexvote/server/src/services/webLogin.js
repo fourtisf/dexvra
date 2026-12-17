@@ -1,15 +1,15 @@
 /**
- * Website login through the bot (no Login Widget, so no BotFather /setdomain:
- * the widget answered "Bot domain invalid" on dexvra.io).
+ * Website login with a one-time code sent by the bot (no Login Widget, so no
+ * BotFather /setdomain: the widget answered "Bot domain invalid" on dexvra.io).
  *
- *   site  → start()              { code, secret }   code goes in t.me/<bot>?start=dvlogin_<code>
- *   bot   → pending(code)        is this a login somebody is waiting on?
- *   bot   → approve(code, user)  the person tapped "Yes, sign me in" in their own Telegram
- *   site  → claim(code, secret)  once: the Telegram user, to be signed into a session
+ *   site  → start()                   { code, secret }  code goes in t.me/<bot>?start=dvlogin_<code>
+ *   bot   → issue(code, user)         the 6-digit OTP the bot sends to that person's Telegram
+ *   site  → claim(code, secret, otp)  once: the Telegram user, to be signed into a session
  *
- * The SECRET never leaves the browser that started the login, so knowing the
- * link (the code) is not enough to collect the session. Held in memory: the
- * `dexvote` process is both the API and the bot, and a login lives 10 minutes.
+ * The SECRET never leaves the browser that started the login, and the OTP only
+ * reaches the Telegram account: a session needs both. Five wrong codes end the
+ * login. Held in memory: the `dexvote` process is both the API and the bot, and a
+ * login lives 10 minutes.
  */
 const crypto = require("crypto");
 
@@ -48,30 +48,42 @@ function live(code, now = Date.now()) {
   return l;
 }
 
-const pending = (code, now) => {
-  const l = live(code, now);
-  return !!l && l.status === "pending";
-};
+const MAX_TRIES = 5;
 
-function approve(code, user, now) {
+/** The bot's side: make (or remake) the OTP for this login. → "123456", or null when the login is gone. */
+function issue(code, user, now) {
   const l = live(code, now);
-  if (!l || l.status !== "pending") return false;
-  l.status = "ok";
+  if (!l) return null;
   l.user = user;
-  return true;
+  l.otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
+  l.tries = 0;
+  l.status = "sent";
+  return l.otp;
 }
 
-function deny(code) {
-  return logins.delete(String(code || ""));
-}
-
-/** → { status: "pending" } | { status: "expired" } | { status: "ok", user } (once). */
-function claim(code, secret, now) {
+/**
+ * → { status: "pending" }            nobody opened the bot yet
+ *   { status: "sent" }               the code is in their Telegram (no otp given: a status check)
+ *   { status: "wrong", left }        a wrong code; `left` tries remain
+ *   { status: "expired" }            gone: too old, too many wrong codes, or not this browser's login
+ *   { status: "ok", user }           once
+ */
+function claim(code, secret, otp, now) {
   const l = live(code, now);
   if (!l || !same(l.secret, secret || "")) return { status: "expired" };
-  if (l.status !== "ok") return { status: "pending" };
+  if (l.status !== "sent") return { status: "pending" };
+  const given = String(otp || "").replace(/\D/g, "");
+  if (!given) return { status: "sent" };
+  if (!same(l.otp, given)) {
+    l.tries += 1;
+    if (l.tries >= MAX_TRIES) {
+      logins.delete(String(code));
+      return { status: "expired" };
+    }
+    return { status: "wrong", left: MAX_TRIES - l.tries };
+  }
   logins.delete(String(code));
   return { status: "ok", user: l.user };
 }
 
-module.exports = { start, pending, approve, deny, claim, TTL_MS, _reset: () => logins.clear() };
+module.exports = { start, issue, claim, TTL_MS, MAX_TRIES, _reset: () => logins.clear() };

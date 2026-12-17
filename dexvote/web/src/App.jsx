@@ -75,50 +75,72 @@ function tokenPage(r) {
 // One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
 const initialView = () => "round";
 
-/* ── Log in / sign up through the bot. The site asks the server for a one-time
-   link, the person confirms it in their own Telegram, and the site collects the
-   session (no Login Widget: that one needs a domain set in BotFather). ── */
+/* ── Log in / sign up with a one-time code. The site asks the server for a login,
+   the bot sends a 6-digit code to the person's Telegram, they type it here and
+   the site gets the session (no Login Widget: that one needs a domain set in BotFather). ── */
 function LoginBox({ mode, onDone, onClose, onMode }) {
   const [link, setLink] = useState(null);
-  const [opened, setOpened] = useState(false);
+  const [sent, setSent] = useState(false); // the bot has sent the code
+  const [otp, setOtp] = useState("");
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [dead, setDead] = useState(""); // the login is over: start again
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let dead = false;
+    let gone = false;
     setLink(null);
-    setOpened(false);
+    setSent(false);
+    setOtp("");
     setErr("");
+    setDead("");
     api
       .linkStart()
-      .then((l) => !dead && setLink(l))
-      .catch((e) => !dead && setErr(e.message || "Could not start the sign-in. Try again."));
+      .then((l) => !gone && setLink(l))
+      .catch((e) => !gone && setDead(e.message || "Could not start the sign-in."));
     return () => {
-      dead = true;
+      gone = true;
     };
   }, [attempt]);
 
+  // Has the bot sent the code yet? (a status check: it carries no code)
   useEffect(() => {
-    if (!link) return;
-    let dead = false;
+    if (!link || sent) return;
+    let gone = false;
     const id = setInterval(async () => {
       try {
         const r = await api.linkClaim(link.code, link.secret);
-        if (dead) return;
-        if (r.status === "ok") onDone({ token: r.token, user: r.user });
-        else if (r.status === "expired") {
-          setLink(null);
-          setErr("This sign-in expired. Start again.");
-        }
+        if (gone) return;
+        if (r.status === "sent") setSent(true);
+        else if (r.status === "expired") setDead("This sign-in expired.");
       } catch {
-        /* a failed poll is tried again */
+        /* a failed check is tried again */
       }
     }, 2000);
     return () => {
-      dead = true;
+      gone = true;
       clearInterval(id);
     };
-  }, [link, onDone]);
+  }, [link, sent]);
+
+  const verify = async (e) => {
+    e.preventDefault();
+    if (!link || otp.length !== 6 || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await api.linkClaim(link.code, link.secret, otp);
+      if (r.status === "ok") return onDone({ token: r.token, user: r.user });
+      if (r.status === "wrong") setErr(`Wrong code. ${r.left} ${r.left === 1 ? "try" : "tries"} left.`);
+      else if (r.status === "pending") setErr("Open Telegram first: the bot sends you the code.");
+      else setDead("This sign-in expired.");
+      setOtp("");
+    } catch (x) {
+      setErr(x.message || "Network error. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const signup = mode === "signup";
   return (
@@ -128,31 +150,42 @@ function LoginBox({ mode, onDone, onClose, onMode }) {
         <h3>{signup ? "Create your account" : "Log in"}</h3>
         <p>
           {signup
-            ? "Your DexVote account is your Telegram account: no password, no email. Confirm once in Telegram and you can vote."
-            : "Log in with your Telegram account. Confirm in Telegram and you are in."}
+            ? "Your DexVote account is your Telegram account: no password, no email. We send a one-time code to your Telegram."
+            : "We send a one-time code to your Telegram. Type it here and you are in."}
         </p>
-        {err ? (
+        {dead ? (
           <>
-            <p className="dv-login-err">{err}</p>
+            <p className="dv-login-err">{dead}</p>
             <button className="dv-cta" onClick={() => setAttempt((n) => n + 1)}>
-              Try again
+              Start again
             </button>
           </>
         ) : (
-          <a
-            className={`dv-cta${link ? "" : " is-waiting"}`}
-            href={link ? link.url : undefined}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => link && setOpened(true)}
-          >
-            {link ? (signup ? "Sign up with Telegram" : "Log in with Telegram") : "Preparing…"}
-          </a>
-        )}
-        {opened && !err && (
-          <p className="dv-login-wait">
-            <i /> Waiting for you to press “Yes, sign me in” in Telegram…
-          </p>
+          <>
+            <div className="dv-step">
+              <span>1</span>
+              <a className={`dv-cta${link ? "" : " is-waiting"}${sent ? " is-done" : ""}`} href={link ? link.url : undefined} target="_blank" rel="noopener noreferrer">
+                {!link ? "Preparing…" : sent ? "Code sent to your Telegram" : "Get my code in Telegram"}
+              </a>
+            </div>
+            <form className="dv-step" onSubmit={verify}>
+              <span>2</span>
+              <input
+                className="dv-otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="6-digit code"
+                aria-label="6-digit code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              />
+              <button className="dv-cta dv-verify" type="submit" disabled={otp.length !== 6 || busy}>
+                {busy ? "Checking…" : signup ? "Sign up" : "Log in"}
+              </button>
+            </form>
+            {err && <p className="dv-login-err">{err}</p>}
+          </>
         )}
         <p className="dv-login-switch">
           {signup ? "Already have an account?" : "New here?"}{" "}

@@ -159,8 +159,8 @@ router.post(
 );
 
 // Website login through the bot (services/webLogin.js): no Login Widget, so no
-// BotFather domain. The site starts a login, the person confirms it in their own
-// Telegram, the site collects the session with the secret only it holds.
+// BotFather domain. The site starts a login, the bot sends that person a 6-digit
+// code in Telegram, and the site trades the code (plus the secret only it holds) for a session.
 const webLoginOn = () => Boolean(config.sessionSecret && config.botToken && config.botUsername);
 router.post(
   "/auth/link",
@@ -175,9 +175,9 @@ router.post(
   "/auth/link/claim",
   rateLimit({ windowMs: 60000, limit: 120, standardHeaders: true, legacyHeaders: false }),
   (req, res) => {
-    const { code, secret } = req.body || {};
-    const r = webLogin.claim(code, secret);
-    if (r.status !== "ok") return res.json({ ok: true, status: r.status });
+    const { code, secret, otp } = req.body || {};
+    const r = webLogin.claim(code, secret, otp);
+    if (r.status !== "ok") return res.json({ ok: true, ...r });
     res.json({ ok: true, status: "ok", user: r.user, token: tgAuth.signSession(r.user, { secret: config.sessionSecret }) });
   }
 );

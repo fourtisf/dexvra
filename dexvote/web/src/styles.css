@@ -205,9 +205,15 @@ button { font: inherit; cursor: pointer; }
 .dv-modal-box .dv-cta:hover { filter: brightness(1.1); }
 .dv-modal-box .dv-cta.is-waiting { opacity: .55; pointer-events: none; }
 .dv-modal-box .dv-login-err { color: #fda4af; }
-.dv-modal-box .dv-login-wait { margin: 14px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; }
-.dv-login-wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); animation: dv-pulse 1.2s ease-in-out infinite; flex: none; }
-@keyframes dv-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.dv-modal-box .dv-cta.is-done { background: rgba(61, 245, 159, 0.1); color: #3df59f; border: 1px solid rgba(61, 245, 159, 0.35); }
+.dv-modal-box .dv-cta:disabled { opacity: .45; cursor: default; filter: none; }
+.dv-step { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.dv-step > span { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-family: var(--fm); font-size: 11px; font-weight: 700; color: var(--muted); }
+.dv-otp { flex: 1; min-width: 0; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); border-radius: 999px; padding: 11px 16px; color: var(--text); font-family: var(--fm); font-size: 16px; font-weight: 700; letter-spacing: 0.22em; text-align: center; outline: none; }
+.dv-otp::placeholder { letter-spacing: 0; font-family: var(--fb); font-weight: 500; font-size: 13.5px; color: var(--dim); }
+.dv-otp:focus { border-color: var(--cyan); }
+.dv-modal-box .dv-cta.dv-verify { width: auto; flex: none; padding: 12px 20px; }
+.dv-modal-box .dv-login-err { margin: 12px 0 0; }
 .dv-modal-box .dv-login-switch { margin: 16px 0 0; font-size: 13px; }
 .dv-login-switch button { border: 0; background: none; padding: 0; color: var(--cyan); font-weight: 600; font-size: inherit; }
 .dv-user { display: inline-flex; align-items: center; gap: 8px; }

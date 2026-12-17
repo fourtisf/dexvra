@@ -1,5 +1,5 @@
-// Website login through the bot: the site starts a login, the person confirms it
-// in Telegram (relayed /start dvlogin_<code> + a button), the site claims the session.
+// Website login with a one-time code: the site starts a login, the bot sends a 6-digit
+// code to that person's Telegram (relayed /start dvlogin_<code>), the site trades it for a session.
 const request = require("supertest");
 const { connectTestDb, closeTestDb } = require("./helpers");
 
@@ -31,10 +31,6 @@ const startMsg = (payload, chat = DM, from = USER) => ({
   update_id: upd++,
   message: { message_id: upd, date: 0, chat, from, text: `/start ${payload}`, entities: [{ type: "bot_command", offset: 0, length: 6 }] },
 });
-const tap = (data, from = USER) => ({
-  update_id: upd++,
-  callback_query: { id: String(upd), from, chat_instance: "1", data, message: { message_id: 7, date: 0, chat: DM, text: "x" } },
-});
 
 let tg;
 let app;
@@ -53,47 +49,58 @@ beforeEach(() => {
 });
 
 const begin = async () => (await request(app).post("/api/auth/link").expect(200)).body;
-const claim = async (code, secret) => (await request(app).post("/api/auth/link/claim").send({ code, secret }).expect(200)).body;
+const claim = async (code, secret, otp) => (await request(app).post("/api/auth/link/claim").send({ code, secret, otp }).expect(200)).body;
+/** Press Start in the bot; → the 6-digit code it sent. */
+async function codeFromBot(code, chat = DM, from = USER) {
+  calls.length = 0;
+  await tg.handleRelayed(startMsg(`dvlogin_${code}`, chat, from));
+  const sent = calls.find((c) => c.method === "sendMessage");
+  const m = sent && /<code>(\d{6})<\/code>/.exec(sent.payload.text);
+  return { sent, otp: m && m[1] };
+}
+const other = (otp) => String((Number(otp) + 1) % 1000000).padStart(6, "0");
 
-test("log in: start on the site, confirm in Telegram, claim a session once", async () => {
+test("log in: start on the site, get the code in Telegram, type it, claim a session once", async () => {
   const l = await begin();
   expect(l.url).toBe(`https://t.me/dexvrabot?start=dvlogin_${l.code}`);
   // The main bot must forward this /start to DexVote.
   expect(START_PAYLOAD.test(`dvlogin_${l.code}`)).toBe(true);
   expect(await claim(l.code, l.secret)).toMatchObject({ status: "pending" });
 
-  // Pressing Start only ASKS: nothing is signed in yet.
-  await tg.handleRelayed(startMsg(`dvlogin_${l.code}`));
-  const ask = calls.find((c) => c.method === "sendMessage");
-  expect(ask.payload.text).toMatch(/Sign in to DexVote/);
-  expect(JSON.stringify(ask.payload.reply_markup)).toContain(`dv_login_ok_${l.code}`);
-  expect(await claim(l.code, l.secret)).toMatchObject({ status: "pending" });
+  const { sent, otp } = await codeFromBot(l.code);
+  expect(sent.payload.chat_id).toBe(USER.id); // to that person's own chat
+  expect(otp).toMatch(/^\d{6}$/);
+  // Pressing Start signs nobody in: the site only learns the code was sent.
+  expect(await claim(l.code, l.secret)).toEqual({ ok: true, status: "sent" });
+  // A wrong code is refused and counted; the code alone (no browser secret) is worth nothing.
+  expect(await claim(l.code, l.secret, other(otp))).toMatchObject({ status: "wrong", left: webLogin.MAX_TRIES - 1 });
+  expect(await claim(l.code, "wrong", otp)).toMatchObject({ status: "expired" });
 
-  await tg.handleRelayed(tap(`dv_login_ok_${l.code}`));
-  // Without the browser's secret the session cannot be collected.
-  expect(await claim(l.code, "wrong")).toMatchObject({ status: "expired" });
-  const done = await claim(l.code, l.secret);
+  const done = await claim(l.code, l.secret, ` ${otp.slice(0, 3)} ${otp.slice(3)} `); // typed with spaces
   expect(done).toMatchObject({ status: "ok", user: { id: "42", username: "ana", first_name: "Ana" } });
   expect(tgAuth.verifySession(done.token, { secret: process.env.SESSION_SECRET })).toMatchObject({ id: "42" });
   // The session works for a signed-in call, and the login is single-use.
   const me = await request(app).get("/api/me/cooldowns?keys=").set("Authorization", `Bearer ${done.token}`).expect(200);
   expect(me.body.user).toMatchObject({ id: "42" });
-  expect(await claim(l.code, l.secret)).toMatchObject({ status: "expired" });
+  expect(await claim(l.code, l.secret, otp)).toMatchObject({ status: "expired" });
 });
 
-test("Cancel, an expired link and a group never sign anybody in", async () => {
+test("five wrong codes end the login, even for the right code after", async () => {
   const l = await begin();
-  await tg.handleRelayed(tap(`dv_login_no_${l.code}`));
-  await tg.handleRelayed(tap(`dv_login_ok_${l.code}`));
-  expect(await claim(l.code, l.secret)).toMatchObject({ status: "expired" });
+  const { otp } = await codeFromBot(l.code);
+  for (let i = 1; i < webLogin.MAX_TRIES; i++) expect(await claim(l.code, l.secret, other(otp))).toMatchObject({ status: "wrong" });
+  expect(await claim(l.code, l.secret, other(otp))).toMatchObject({ status: "expired" });
+  expect(await claim(l.code, l.secret, otp)).toMatchObject({ status: "expired" });
+});
 
+test("an expired link and a group never get a code", async () => {
   const old = webLogin.start(Date.now() - webLogin.TTL_MS - 1000);
-  await tg.handleRelayed(startMsg(`dvlogin_${old.code}`));
-  expect(calls.filter((c) => c.method === "sendMessage").pop().payload.text).toMatch(/expired/);
-  expect(webLogin.approve(old.code, { id: "1" })).toBe(false);
+  const gone = await codeFromBot(old.code);
+  expect(gone.otp).toBeNull();
+  expect(gone.sent.payload.text).toMatch(/expired/);
 
   const g = await begin();
-  calls.length = 0;
-  await tg.handleRelayed(startMsg(`dvlogin_${g.code}`, { id: -1001, type: "supergroup", title: "G" }));
-  expect(calls.some((c) => c.method === "sendMessage" && /Sign in to DexVote/.test(c.payload.text))).toBe(false);
+  const inGroup = await codeFromBot(g.code, { id: -1001, type: "supergroup", title: "G" });
+  expect(inGroup.sent).toBeUndefined();
+  expect(await claim(g.code, g.secret)).toMatchObject({ status: "pending" });
 });

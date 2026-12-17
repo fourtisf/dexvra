@@ -59,5 +59,5 @@ export const api = {
   vote: (tokenKey) => call("/vote", { method: "POST", body: { tokenKey } }),
   login: (widgetData) => call("/auth/telegram", { method: "POST", body: widgetData }),
   linkStart: () => call("/auth/link", { method: "POST" }),
-  linkClaim: (code, secret) => call("/auth/link/claim", { method: "POST", body: { code, secret } }),
+  linkClaim: (code, secret, otp) => call("/auth/link/claim", { method: "POST", body: { code, secret, otp } }),
 };
