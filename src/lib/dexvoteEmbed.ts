@@ -30,7 +30,7 @@ export function pageUrl(view: string | null): string {
   return view && view !== "round" ? `/dexvote?view=${encodeURIComponent(view)}` : "/dexvote";
 }
 
-export type DexVoteMessage = { type: "height"; height: number } | { type: "view"; view: string };
+export type DexVoteMessage = { type: "height"; height: number } | { type: "view"; view: string } | { type: "login"; mode: "login" | "signup" };
 
 /** A message from the frame, trusted only from our own origin and in our own shape. */
 export function readMessage(origin: string, expected: string, data: unknown): DexVoteMessage | null {
@@ -43,5 +43,7 @@ export function readMessage(origin: string, expected: string, data: unknown): De
   if (d.type === "view" && typeof d.view === "string" && /^[a-z]{1,16}$/.test(d.view)) {
     return { type: "view", view: d.view };
   }
+  // The app has no login box of its own: it asks the page for the site's.
+  if (d.type === "login") return { type: "login", mode: d.mode === "signup" ? "signup" : "login" };
   return null;
 }

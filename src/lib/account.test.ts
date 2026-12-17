@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accountName, looksLikeEmail, parseSession, SESSION_KEY } from "./account.ts";
+import { accountName, looksLikeEmail, parseSession, passwordProblem, PASSWORD_MIN, SESSION_KEY } from "./account.ts";
 import { readFileSync } from "node:fs";
 
 test("a stored session is read; anything else is no session", () => {
@@ -26,4 +26,13 @@ test("email shape", () => {
 test("the site and the framed DexVote app share ONE session key", () => {
   const app = readFileSync(new URL("../../dexvote/web/src/api.js", import.meta.url), "utf8");
   assert.ok(app.includes(`const SESSION_KEY = "${SESSION_KEY}"`));
+});
+
+test("the password rule is the server's rule", () => {
+  assert.equal(passwordProblem("12345678"), "");
+  assert.ok(passwordProblem("1234567").includes("8"));
+  assert.ok(passwordProblem("x".repeat(129)).includes("128"));
+  const srv = readFileSync(new URL("../../dexvote/server/src/services/passwords.js", import.meta.url), "utf8");
+  assert.ok(srv.includes(`const MIN = ${PASSWORD_MIN};`));
+  assert.ok(srv.includes("const MAX = 128;"));
 });

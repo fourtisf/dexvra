@@ -35,3 +35,17 @@ export function accountName(u: AccountUser): string {
 }
 
 export const looksLikeEmail = (s: string): boolean => /^\S+@\S+\.\S+$/.test(s.trim());
+
+export type LoginMode = "login" | "signup";
+
+/** The framed DexVote app asks the page to open the account box with this window event (detail: LoginMode). */
+export const OPEN_LOGIN_EVENT = "dexvra:open-login";
+
+export const PASSWORD_MIN = 8;
+/** "" when the password can be used, else what is wrong with it. The server has the same rule and the last word. */
+export function passwordProblem(pw: string): string {
+  if (!pw) return " ";
+  if (pw.length < PASSWORD_MIN) return `Use at least ${PASSWORD_MIN} characters for the password.`;
+  if (pw.length > 128) return "Use at most 128 characters for the password.";
+  return "";
+}

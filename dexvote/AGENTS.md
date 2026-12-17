@@ -56,23 +56,29 @@ Read `README.md` first; it documents every behaviour.
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
   pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
-- **Log in / Sign up (website): by EMAIL, with a one-time code** (operator's choice, 2026-12-17; it replaced the code
-  sent by the bot). `POST /api/auth/email {email}` mails a 6-digit code (`services/mailer.js`, any SMTP provider:
-  `SMTP_URL` or `SMTP_HOST/PORT/USER/PASS`, plus `MAIL_FROM`) and returns a login code + a secret only that browser
-  holds; `POST /api/auth/link/claim` trades code + secret + OTP for the usual session token, once; 5 wrong codes end
-  the login (`services/webLogin.js`, in memory, 10 min). **Without SMTP settings the API answers 503 "not set up
-  yet"**; a mail that could not be sent is an error, never "sent". No passwords. Log in and Sign up are the same flow.
-  - The address is NOT stored: the voter id is `em_` + HMAC(SESSION_SECRET, normalised address), the public name is
-    masked (`al•••`), because vote banners are public. Changing `SESSION_SECRET` makes every email account a new voter.
-  - One mailbox = one voter as far as an email can say: case, `+tags` and Gmail dots are folded, throwaway-mail domains
-    refused, one address mailed at most once a minute and 6 times an hour (`services/emailLogin.js`,
+- **Accounts (website): email + password** (operator's choice, 2026-12-17: first a bot code, then an email code, then
+  "create account must ask for a password"). The address is proved ONCE with a mailed 6-digit code.
+  - **Create account / reset password:** `POST /api/auth/email {email, password, mode: "signup"|"reset"}` mails the
+    code (`services/mailer.js`, any SMTP provider: `SMTP_URL` or `SMTP_HOST/PORT/USER/PASS`, plus `MAIL_FROM`) and
+    returns a login code + a secret only that browser holds; `POST /api/auth/link/claim` trades code + secret + OTP
+    for the session and only THEN writes the account (`models/Account.js`: the id and a scrypt hash). 5 wrong codes end
+    it (`services/webLogin.js`, in memory, 10 min). Sign-up for an email that has an account is 409; a reset without
+    one is 404. **Without SMTP settings these answer 503**; a mail that could not be sent is an error, never "sent".
+  - **Log in:** `POST /api/auth/login {email, password}`. ONE answer for a wrong password and an unknown email; five
+    wrong passwords lock the account 15 min (`services/passwords.js`); a reset opens it. Works without SMTP.
+  - The address is NOT stored: the account/voter id is `em_` + HMAC(SESSION_SECRET, normalised address), the public
+    name is masked (`al•••`), because vote banners are public. **Changing `SESSION_SECRET` orphans every account.**
+  - One mailbox = one account as far as an email can say: case, `+tags` and Gmail dots are folded, throwaway-mail
+    domains refused, one address mailed at most once a minute and 6 times an hour (`services/emailLogin.js`,
     `test/emailLogin.test.js`). An email is still weaker than a Telegram id: watch the reports channel for abuse.
-  - **dexvra.io's header has the same Log in**, beside Connect Wallet (`src/components/AccountLogin.tsx`,
-    `src/lib/account.ts`): it calls this API at `/dexvote/api` and keeps the session under the SAME localStorage key
-    (`dexvote.session`), and both sides listen for `storage`, so a login or logout on either side reaches the other.
+  - **The ONE account box is dexvra.io's**, in its header beside Connect Wallet (`src/components/AccountLogin.tsx`,
+    `src/lib/account.ts`): Log in / Create account tabs, Forgot password. It calls this API at `/dexvote/api` and keeps
+    the session under the localStorage key this app reads (`dexvote.session`); both sides listen for `storage`.
+    **This app has no login box of its own:** framed, its Log in / Sign up buttons (and a vote without a session) ask
+    the page to open that box (`tellShell({type: "login"})` → `OPEN_LOGIN_EVENT`); alone in a browser it goes to the
+    page that frames it. The password rule (8–128) is the same on both sides (`src/lib/account.test.ts` reads both).
   - The Mini App still signs in by Telegram itself; the bot's `/start dvlogin_` code and `/api/auth/link` still exist
-    server-side but the website no longer uses them. Framed by dexvra.io, the login box and toasts follow the reader's
-    screen (`embed.js` `trackViewport`).
+    server-side but the website no longer uses them.
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
   `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in

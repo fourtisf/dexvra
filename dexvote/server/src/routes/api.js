@@ -2,7 +2,8 @@
 const express = require("express");
 const rateLimit = require("express-rate-limit");
 const config = require("../config");
-const { Config, Round, Token } = require("../models");
+const { Config, Round, Token, Account } = require("../models");
+const passwords = require("../services/passwords");
 const { rankRows, standing, trending24h } = require("../services/leaderboard");
 const webLogin = require("../services/webLogin");
 const mailer = require("../services/mailer");
@@ -176,27 +177,42 @@ router.post(
 router.post(
   "/auth/link/claim",
   rateLimit({ windowMs: 60000, limit: 120, standardHeaders: true, legacyHeaders: false }),
-  (req, res) => {
+  wrap(async (req, res) => {
     const { code, secret, otp } = req.body || {};
     const r = webLogin.claim(code, secret, otp);
     if (r.status !== "ok") return res.json({ ok: true, ...r });
+    // An email code that proves the address also carries what it was sent FOR: a new account, or a new password.
+    if (r.extra && r.extra.passHash) {
+      await Account.updateOne({ _id: r.user.id }, { $set: { passHash: r.extra.passHash, name: r.user.first_name || "" } }, { upsert: true });
+      passwords.passed(r.user.id);
+    }
     res.json({ ok: true, status: "ok", user: r.user, token: tgAuth.signSession(r.user, { secret: config.sessionSecret }) });
-  }
+  })
 );
 
-// Website login by email: a 6-digit code is mailed to the address; the site trades it
-// (plus the secret only that browser holds) for a session at /auth/link/claim, like the bot code.
+// Website accounts: email + password. The address is proved once with a 6-digit code:
+//   POST /auth/email {email, password, mode: "signup"|"reset"}  mails the code; the account is made (or its password
+//        changed) when the site trades code + secret + OTP at /auth/link/claim
+//   POST /auth/login {email, password}                           the session, for an account that exists
 router.post(
   "/auth/email",
   rateLimit({ windowMs: 60000, limit: 6, standardHeaders: true, legacyHeaders: false }),
   wrap(async (req, res) => {
-    if (!config.sessionSecret || !mailer.enabled()) return res.status(503).json({ ok: false, code: "EMAIL_OFF", error: "Email login is not set up yet." });
-    const email = emailLogin.normalize(req.body && req.body.email);
+    if (!config.sessionSecret || !mailer.enabled()) return res.status(503).json({ ok: false, code: "EMAIL_OFF", error: "Accounts are not set up yet." });
+    const b = req.body || {};
+    const mode = b.mode === "reset" ? "reset" : "signup";
+    const email = emailLogin.normalize(b.email);
     if (!email) return res.status(400).json({ ok: false, code: "BAD_EMAIL", error: "Enter a valid email address." });
+    const bad = passwords.problem(b.password);
+    if (bad) return res.status(400).json({ ok: false, code: "BAD_PASSWORD", error: bad });
+    const user = emailLogin.userOf(email, config.sessionSecret);
+    const exists = await Account.exists({ _id: user.id });
+    if (mode === "signup" && exists) return res.status(409).json({ ok: false, code: "EXISTS", error: "This email already has an account. Log in instead." });
+    if (mode === "reset" && !exists) return res.status(404).json({ ok: false, code: "NO_ACCOUNT", error: "No account with this email. Create one first." });
     const may = emailLogin.maySend(email);
     if (!may.ok) return res.status(429).json({ ok: false, code: "WAIT", secondsLeft: may.wait, error: `A code was just sent. Try again in ${may.wait}s.` });
     const l = webLogin.start();
-    const otp = webLogin.issue(l.code, emailLogin.userOf(email, config.sessionSecret));
+    const otp = webLogin.issue(l.code, user, undefined, { passHash: await passwords.hash(b.password) });
     try {
       await mailer.sendOtp(email, otp);
     } catch (e) {
@@ -205,6 +221,29 @@ router.post(
       return res.status(502).json({ ok: false, code: "SEND_FAILED", error: "We could not send the email. Try again in a moment." });
     }
     res.json({ ok: true, ...l, to: emailLogin.mask(email) });
+  })
+);
+
+router.post(
+  "/auth/login",
+  rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false }),
+  wrap(async (req, res) => {
+    if (!config.sessionSecret) return res.status(503).json({ ok: false, code: "EMAIL_OFF", error: "Accounts are not set up yet." });
+    const b = req.body || {};
+    const email = emailLogin.normalize(b.email);
+    // One answer for "no such account" and "wrong password": the form must not say which emails have accounts.
+    const wrong = () => res.status(401).json({ ok: false, code: "WRONG", error: "Wrong email or password." });
+    if (!email || typeof b.password !== "string" || !b.password) return wrong();
+    const user = emailLogin.userOf(email, config.sessionSecret);
+    const wait = passwords.lockedFor(user.id);
+    if (wait) return res.status(429).json({ ok: false, code: "LOCKED", secondsLeft: wait, error: `Too many wrong passwords. Try again in ${Math.ceil(wait / 60)} min, or reset your password.` });
+    const acc = await Account.findById(user.id).lean();
+    if (!acc || !(await passwords.verify(b.password, acc.passHash))) {
+      if (acc) passwords.failed(user.id);
+      return wrong();
+    }
+    passwords.passed(user.id);
+    res.json({ ok: true, user, token: tgAuth.signSession(user, { secret: config.sessionSecret }) });
   })
 );
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { appSrc, DEXVOTE_APP_PATH, isTelegramLaunch, pageUrl, readMessage } from "@/lib/dexvoteEmbed";
+import { OPEN_LOGIN_EVENT } from "@/lib/account";
 
 /**
  * DexVote inside dexvra.io: the site's own rail and header around it, the app
@@ -28,6 +29,7 @@ export function DexVoteFrame() {
       const m = readMessage(e.origin, window.location.origin, e.data);
       if (!m) return;
       if (m.type === "height") setHeight(m.height);
+      else if (m.type === "login") window.dispatchEvent(new CustomEvent(OPEN_LOGIN_EVENT, { detail: m.mode }));
       else window.history.replaceState(null, "", pageUrl(m.view));
     };
     window.addEventListener("message", onMessage);

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, liveUrl, tg, inTelegram, getSession, setSession } from "./api.js";
-import { embedded, appPath, tellShell } from "./embed.js";
+import { embedded, appPath, shellPath, tellShell } from "./embed.js";
 
 // Fallback poll; the live stream (/api/live) reloads the board the moment it changes.
 const REFRESH_MS = 5000;
@@ -74,152 +74,6 @@ function tokenPage(r) {
 
 // One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
 const initialView = () => "round";
-
-/* ── Log in / sign up by email. Two short screens: the address, then the 6-digit
-   code that was mailed to it. No password; the same flow makes and opens an account. ── */
-function LoginBox({ mode, onDone, onClose, onMode }) {
-  const [email, setEmail] = useState("");
-  const [login, setLogin] = useState(null); // { code, secret, to } once the code is on its way
-  const [otp, setOtp] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [wait, setWait] = useState(0); // seconds until "Resend" is offered
-
-  useEffect(() => {
-    if (wait <= 0) return undefined;
-    const t = setTimeout(() => setWait((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [wait]);
-
-  const send = async (e) => {
-    if (e) e.preventDefault();
-    if (busy || !email.trim()) return;
-    setBusy(true);
-    setErr("");
-    try {
-      const l = await api.emailStart(email.trim());
-      setLogin(l);
-      setOtp("");
-      setWait(60);
-    } catch (x) {
-      if (x.code === "WAIT" && x.secondsLeft) setWait(x.secondsLeft);
-      setErr(x.message || "Network error. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verify = async (e) => {
-    e.preventDefault();
-    if (!login || otp.length !== 6 || busy) return;
-    setBusy(true);
-    setErr("");
-    try {
-      const r = await api.linkClaim(login.code, login.secret, otp);
-      if (r.status === "ok") return onDone({ token: r.token, user: r.user });
-      if (r.status === "wrong") setErr(`Wrong code. ${r.left} ${r.left === 1 ? "try" : "tries"} left.`);
-      else {
-        setLogin(null);
-        setErr("That code expired. Send a new one.");
-      }
-      setOtp("");
-    } catch (x) {
-      setErr(x.message || "Network error. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signup = mode === "signup";
-  return (
-    <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dv-modal-box dv-login" role="dialog" aria-modal="true" aria-label={signup ? "Sign up" : "Log in"}>
-        <button className="dv-x" onClick={onClose} aria-label="Close">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </button>
-        <div className="dv-login-mark">
-          <Diamond size={24} />
-        </div>
-        {!login ? (
-          <form onSubmit={send}>
-            <h3>{signup ? "Create your account" : "Welcome back"}</h3>
-            <p className="dv-login-sub">{signup ? "Enter your email. We send you a 6-digit code, no password needed." : "Enter your email and we send you a 6-digit code."}</p>
-            <label className="dv-field">
-              <span>Email</span>
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoFocus
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => {
-                  setErr("");
-                  setEmail(e.target.value);
-                }}
-              />
-            </label>
-            {err && <p className="dv-login-err">{err}</p>}
-            <button className="dv-cta" type="submit" disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}>
-              {busy ? "Sending…" : "Continue"}
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={verify}>
-            <h3>Check your email</h3>
-            <p className="dv-login-sub">
-              We sent a 6-digit code to <b>{login.to}</b>.
-            </p>
-            <label className={`dv-otp-row${err ? " bad" : ""}`}>
-              <input
-                className="dv-otp-input"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                aria-label="6-digit code"
-                autoFocus
-                maxLength={6}
-                value={otp}
-                onChange={(e) => {
-                  setErr("");
-                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                }}
-              />
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <span key={i} className={`dv-otp-cell${i === Math.min(otp.length, 5) ? " cur" : ""}`}>
-                  {otp[i] || ""}
-                </span>
-              ))}
-            </label>
-            {err && <p className="dv-login-err">{err}</p>}
-            <button className="dv-cta" type="submit" disabled={otp.length !== 6 || busy}>
-              {busy ? "Checking…" : signup ? "Create account" : "Log in"}
-            </button>
-            <div className="dv-login-row">
-              <button type="button" onClick={() => send()} disabled={wait > 0 || busy}>
-                {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setLogin(null);
-                  setErr("");
-                }}
-              >
-                Use another email
-              </button>
-            </div>
-          </form>
-        )}
-        <p className="dv-login-switch">
-          {signup ? "Already have an account?" : "New to DexVote?"}{" "}
-          <button onClick={() => onMode(signup ? "login" : "signup")}>{signup ? "Log in" : "Sign up"}</button>
-        </p>
-      </div>
-    </div>
-  );
-}
 
 function Countdown({ secondsLeft, onEnd }) {
   const base = useRef({ snap: secondsLeft, at: Date.now() });
@@ -402,7 +256,13 @@ export default function App() {
     window.addEventListener("storage", on);
     return () => window.removeEventListener("storage", on);
   }, []);
-  const [showLogin, setShowLogin] = useState(""); // "", "login" or "signup"
+  // The account box is dexvra.io's (email + password, in its header): framed, ask the page to open it;
+  // alone in a browser, go to the page that frames us.
+  const setShowLogin = (mode) => {
+    if (!mode) return;
+    if (embedded) tellShell({ type: "login", mode });
+    else window.location.assign(shellPath);
+  };
   const [, tick] = useState(0);
 
   const say = useCallback((text, kind = "info") => {
@@ -442,16 +302,6 @@ export default function App() {
       })
       .catch((e) => say(e.message || "Login failed", "err"));
   }, [say]);
-
-  const onSignedIn = useCallback(
-    (s) => {
-      setSession(s);
-      setSess(s);
-      setShowLogin("");
-      say(`Signed in as ${s.user.username ? "@" + s.user.username : s.user.first_name}`, "ok");
-    },
-    [say]
-  );
 
   useEffect(() => {
     tellShell({ type: "view", view });
@@ -740,9 +590,6 @@ export default function App() {
         </footer>
       )}
 
-      {showLogin && !inTelegram && (
-        <LoginBox mode={showLogin} onMode={setShowLogin} onClose={() => setShowLogin("")} onDone={onSignedIn} />
-      )}
 
       {toast && <div className={`dv-toast ${toast.kind}`}>{toast.text}</div>}
     </div>

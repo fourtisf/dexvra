@@ -7,4 +7,5 @@ module.exports = {
   Config: require("./Config"),
   Round: require("./Round"),
   Invoice: require("./Invoice"),
+  Account: require("./Account"),
 };
