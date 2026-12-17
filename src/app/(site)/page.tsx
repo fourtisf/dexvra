@@ -82,6 +82,9 @@ export default function HomePage() {
               : "Loading listings…"}
           </p>
         </div>
+        {/* DexVote, small, beside the title (operator, 2026-12-17: "taro di atas
+            yang di samping market aja kecil taronya"). */}
+        <DexVoteMini />
       </header>
       <MarketStats className="home-stats" />
       <ChainFilter counts={counts} value={active} onChange={setChain} total={tokens.length} />
@@ -90,10 +93,7 @@ export default function HomePage() {
 
       {/* A search is a lookup, not a ranking — the spotlight steps aside for it
           like the movers do. */}
-      <div className="mk-side">
-        {!q && <Spotlight tokens={spot} loading={!data} />}
-        <DexVoteMini />
-      </div>
+      {!q && <Spotlight tokens={spot} loading={!data} />}
 
       {!q && <MarketMovers tokens={onChain} updatedAt={data?.updatedAt} loading={!data} />}
 

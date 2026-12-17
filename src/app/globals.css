@@ -3324,3 +3324,34 @@ body{background:var(--x-bg)}
    table is last at the page's whole width. Its ten-cell form covers
    900–1419px; from 1420px all fifteen cells fit. */
 .mk>.mk-main{margin-top:6px}
+
+/* ── DexVote beside the title (2026-12-17, "taro di atas yang di samping
+   market aja kecil taronya") ──────────────────────────────────────────────
+   One slim strip on the right of "Markets": the label, the round's top six as
+   chips (coin, ticker, votes), and a Vote link. On a narrow screen it drops
+   under the title and the chips scroll sideways. */
+.mk-head{flex-wrap:wrap;align-items:center}
+.dvc{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:5px 6px 5px 12px;border-radius:13px;
+  border:1px solid var(--lm-hair);background:linear-gradient(90deg,rgba(34,211,238,.07),rgba(255,255,255,.015) 45%),var(--x-panel);
+  box-shadow:var(--lm-top)}
+.dvc-lbl{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--text);text-decoration:none;
+  font-family:var(--fd);font-size:13px;font-weight:600;letter-spacing:-.01em}
+.dvc-dot{width:7px;height:7px;border-radius:50%;background:#22D3EE;box-shadow:0 0 0 3px rgba(34,211,238,.16)}
+.dvc-list{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.dvc-list::-webkit-scrollbar{display:none}
+.dvc-chip{display:inline-flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 10px 0 5px;border-radius:9px;
+  border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025);color:var(--text);text-decoration:none;
+  transition:border-color .15s,background-color .15s}
+.dvc-chip:hover{border-color:rgba(34,211,238,.35);background:rgba(255,255,255,.05)}
+.dvc-chip .cbadge{display:none}
+.dvc-chip b{font-size:12.5px;font-weight:600;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dvc-chip span{font-family:var(--fd);font-size:12.5px;font-weight:600;color:#67E3F9;font-variant-numeric:tabular-nums}
+.dvc-lead{border-color:rgba(34,211,238,.3);background:rgba(34,211,238,.08)}
+.dvc-zero span{color:var(--faint)}
+.dvc-empty{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.dvc-cta{display:inline-flex;align-items:center;gap:5px;flex:none;height:32px;padding:0 12px;border-radius:9px;
+  background:#22D3EE;color:#04121A;font-size:12.5px;font-weight:600;text-decoration:none;transition:background-color .15s}
+.dvc-cta:hover{background:#67E3F9}
+@media (prefers-reduced-motion:no-preference){.dvc-dot{animation:dvcPulse 2.4s ease-in-out infinite}}
+@keyframes dvcPulse{50%{box-shadow:0 0 0 6px rgba(34,211,238,0)}}
+@media (max-width:900px){.dvc{width:100%}.dvc-list{flex:1}}

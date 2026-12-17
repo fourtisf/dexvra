@@ -10,15 +10,15 @@ type Row = { tokenKey: string; chain: string; symbol: string; name: string; logo
 const SHOWN = 6;
 
 /**
- * The home page's DexVote card: this round's leaders, from the same
- * `/leaderboard` rows DexVote's own page and the channel pin read.
+ * The home page's DexVote strip: this round's leaders, small, beside the
+ * "Markets" title (operator, 2026-12-17: "taro di atas yang di samping market
+ * aja kecil taronya"). Same `/leaderboard` rows DexVote's own page and the
+ * channel pin read.
  *
- * Votes are REAL counts: the six rows are the board's own top six, in its
- * order, each with the number it has this round. A token nobody has voted for
- * yet reads 0 with an empty bar (operator, 2026-12-17: "tampilkan 6"; it used
- * to hide those, which left three rows on a quiet round). A round with no
- * votes at all still shows the invitation, and a DexVote that did not answer
- * shows nothing.
+ * Votes are REAL counts: the six chips are the board's own top six, in its
+ * order, each with the number it has this round; a token nobody has voted for
+ * yet reads 0, muted. A round with no votes at all shows one line inviting a
+ * vote, and a DexVote that did not answer shows nothing.
  */
 export function DexVoteMini() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -42,48 +42,38 @@ export function DexVoteMini() {
 
   if (!rows) return null;
   const shown = rows.slice(0, SHOWN);
-  const top = Math.max(0, ...shown.map((r) => r.periodVotes));
   const total = shown.reduce((n, r) => n + r.periodVotes, 0);
 
   return (
-    <div className="mk-panel dvm">
-      <div className="dvm-head">
-        <div>
-          <h2>DexVote</h2>
-          <p>This round&apos;s community votes</p>
-        </div>
-        <Link href="/dexvote" className="dvm-cta">
-          Vote now
-        </Link>
-      </div>
+    <div className="dvc" aria-label="DexVote, this round">
+      <Link href="/dexvote" className="dvc-lbl">
+        <span className="dvc-dot" aria-hidden />
+        DexVote
+      </Link>
       {total === 0 ? (
-        <p className="dvm-empty">No votes yet this round. Be the first to vote your token up.</p>
+        <span className="dvc-empty">No votes yet this round</span>
       ) : (
-        <div className="dvm-list">
+        <div className="dvc-list">
           {shown.map((r, i) => (
             <Link
               href="/dexvote"
-              className={`dvm-row ${i === 0 ? "dvm-lead" : ""} ${r.periodVotes === 0 ? "dvm-zero" : ""}`}
+              className={`dvc-chip ${i === 0 ? "dvc-lead" : ""} ${r.periodVotes === 0 ? "dvc-zero" : ""}`}
               key={r.tokenKey}
-              title={`${r.symbol} — ${r.name}`}
+              title={`#${i + 1} ${r.symbol} — ${r.name}: ${r.periodVotes} ${r.periodVotes === 1 ? "vote" : "votes"} this round`}
             >
-              <span className="dvm-rank">{i + 1}</span>
-              <Coin token={{ emoji: "", gradient: ["#22D3EE", "#2563EB", "#12B9E0"], logoUrl: r.logoUrl ?? null, chain: r.chain, symbol: r.symbol }} size={36} fontSize={13} />
-              <span className="dvm-id">
-                <b>{r.symbol}</b>
-                <small>{r.name}</small>
-              </span>
-              <span className="dvm-n">
-                <b>{r.periodVotes.toLocaleString("en-US")}</b>
-                <small>{r.periodVotes === 1 ? "vote" : "votes"}</small>
-              </span>
-              <span className="dvm-bar">
-                {r.periodVotes > 0 && <i style={{ width: `${Math.max(4, (r.periodVotes / top) * 100)}%` }} />}
-              </span>
+              <Coin token={{ emoji: "", gradient: ["#22D3EE", "#2563EB", "#12B9E0"], logoUrl: r.logoUrl ?? null, chain: r.chain, symbol: r.symbol }} size={22} fontSize={9} />
+              <b>{r.symbol}</b>
+              <span>{r.periodVotes.toLocaleString("en-US")}</span>
             </Link>
           ))}
         </div>
       )}
+      <Link href="/dexvote" className="dvc-cta">
+        Vote
+        <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M5 12h13M13 6l6 6-6 6" />
+        </svg>
+      </Link>
     </div>
   );
 }
