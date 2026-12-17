@@ -9,6 +9,7 @@ import {
   TELEGRAM_TRENDING_URL,
   TELEGRAM_URL,
   X_HANDLE,
+  X_LISTING_HANDLE,
   X_LISTING_URL,
   X_URL,
   YOUTUBE_HANDLE,
@@ -62,8 +63,8 @@ const COLS: { title: string; items: Item[] }[] = [
   {
     title: "Social",
     items: [
-      { label: "X", href: X_URL, ext: true },
-      { label: "Listing alerts on X", href: X_LISTING_URL, ext: true },
+      { label: `X ${X_HANDLE}`, href: X_URL, ext: true },
+      { label: `X ${X_LISTING_HANDLE}`, href: X_LISTING_URL, ext: true },
       { label: "YouTube", href: YOUTUBE_URL, ext: true },
       { label: "Instagram", href: INSTAGRAM_URL, ext: true },
     ],

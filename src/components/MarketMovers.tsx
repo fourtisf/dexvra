@@ -7,7 +7,6 @@ import { fmtAge, fmtCap } from "@/lib/format";
 import { changeReading, freshness, movers, tradedEnough, type MoverKind } from "@/lib/home";
 import { useApp } from "./AppState";
 import { Coin } from "./Coin";
-import { Spark } from "./Spark";
 
 const FRAMES: PeriodKey[] = ["1h", "6h", "24h"];
 
@@ -85,7 +84,6 @@ function MvSkeleton() {
             <span className="sk sk-line" style={{ width: "52%" }} />
             <span className="sk sk-line thin" style={{ width: "74%" }} />
           </span>
-          <span className="sk sk-spark" />
           <span className="sk sk-pill" />
         </div>
       ))}
@@ -100,15 +98,16 @@ function MoverRow({ t, i, frame, kind }: { t: BoardToken; i: number; frame: Peri
   return (
     <button className="mv-row" onClick={() => openDetail(t)} title={`${t.symbol} — ${t.name}`}>
       <span className="mv-rank">{i + 1}</span>
-      <Coin token={t} size={28} fontSize={13} />
+      <Coin token={t} size={36} fontSize={14} />
       <span className="mv-id">
         <span className="mv-sym">{t.symbol}</span>
         <span className="mv-nm">{t.name}</span>
       </span>
-      {kind === "fresh" ? (
+      {/* No sparkline (2026-12-17): its points are synthesised from the ticker
+          and the 24h change, so it repeated the percentage beside it as a
+          drawing. The row is who, how old (new listings), and the reading. */}
+      {kind === "fresh" && (
         <span className="mv-age" title="Listed on Dexvra">{fmtAge(t.listedMinutesAgo)} ago</span>
-      ) : (
-        <Spark points={t.trend} up={up} />
       )}
       {chg == null ? (
         <span className="mv-pct none" title="No market reading yet — too new for the indexers">

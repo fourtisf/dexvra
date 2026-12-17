@@ -3204,3 +3204,27 @@ body{background:var(--x-bg)}
 .sfoot-bar a:hover{color:#22D3EE}
 @media (max-width:1100px){.sfoot-top{grid-template-columns:repeat(4,minmax(0,1fr))}.sfoot-brand{grid-column:1/-1}}
 @media (max-width:640px){.sfoot{margin-top:32px;padding-top:28px}.sfoot-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}}
+
+/* ── Market Movers, cleaner (2026-12-17, "premium and clean") ─────────────
+   Bigger coin with its chain mark, hairlines between rows, no sparkline, and
+   the reading in one quiet tinted chip of a fixed width so the three cards'
+   right edges line up. Five whole rows show; the rest scroll, bar hidden. */
+.mv-list{height:306px;padding:6px 16px 0;gap:0}
+.mv-row{height:60px;padding:0;gap:12px;border-radius:0;grid-template-columns:18px 36px minmax(0,1fr) auto;
+  border-top:1px solid rgba(255,255,255,.05)}
+.mv-row:has(.mv-age){grid-template-columns:18px 36px minmax(0,1fr) auto auto}
+.mv-row:first-child{border-top:0}
+.mv-row:hover{background:none}
+.mv-row:hover .mv-sym{color:#22D3EE}
+.mv-row .cbadge{display:flex}
+.mv-rank{text-align:left;color:var(--faint)}
+.mv-row:nth-child(-n+3) .mv-rank{color:#E6EAF0}
+.mv-sym{font-size:14px;transition:color .15s}
+.mv-nm{font-size:12px}
+.mv-pct{min-width:84px;height:30px;padding:0 10px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;
+  border-radius:9px;font-family:var(--fd);font-size:13px;font-weight:600;border:1px solid transparent}
+.mv-pct.up{background:rgba(52,211,153,.09)!important;border-color:rgba(52,211,153,.16)}
+.mv-pct.dn{background:rgba(248,113,133,.09)!important;border-color:rgba(248,113,133,.16)}
+.mv-pct.none{background:rgba(255,255,255,.03)!important;border-color:rgba(255,255,255,.06)}
+.mv-skr{height:60px;padding:0}
+@media (max-width:760px){.mv-list{height:306px}}
