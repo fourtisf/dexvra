@@ -10,7 +10,6 @@ import { MarketStats } from "@/components/MarketStats";
 import { Spotlight } from "@/components/Spotlight";
 import { DexVoteMini } from "@/components/DexVoteMini";
 import { StdBoard, type SortKey } from "@/components/TokenBoard";
-import { TopCoinsBoard } from "@/components/TopCoins";
 import { useChainParam } from "@/components/useChainParam";
 import { HOME_BOARD_ROWS, HOME_TRENDING_MAX, chainCounts, inChain, resolveChain, spotlight } from "@/lib/home";
 import { chainOf } from "@/config/chains";
@@ -154,11 +153,10 @@ export default function HomePage() {
 
       {!q && <MarketMovers tokens={onChain} updatedAt={data?.updatedAt} loading={!data} />}
 
+      {/* Top Coins is off this page (operator, 2026-12-17: "hapuss top coin juga
+          kan d atas udh ada"): the board's own Top and Volume tabs rank the
+          same listings. The component stays in the repo, unused. */}
       <PulseStrip />
-
-      <div className="sec-block">
-        <TopCoinsBoard tokens={list} period={period} loading={!data} />
-      </div>
     </section>
   );
 }
