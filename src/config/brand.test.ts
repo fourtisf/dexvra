@@ -90,24 +90,29 @@ test("the bot tweets from the same account the site links to", () => {
 });
 
 test("the footer's social links have a real href and open safely", () => {
-  const src = read("src/app/(site)/layout.tsx");
+  // The foot is its own component now (SiteFooter): its links are a table of
+  // { label, href } drawn by two anchors, one for the columns and one for the
+  // follow icons.
+  assert.match(read("src/app/(site)/layout.tsx"), /<SiteFooter \/>/, "the layout renders the foot");
+  const src = read("src/components/SiteFooter.tsx");
   for (const v of ["TELEGRAM_URL", "X_URL", "X_LISTING_URL", "BOT_URL", "TELEGRAM_TRENDING_URL", "YOUTUBE_URL", "INSTAGRAM_URL"]) {
-    assert.ok(src.includes(`href={${v}}`), `the footer must link ${v}`);
+    assert.ok(src.includes(`href: ${v}`), `the footer must link ${v}`);
   }
   // target=_blank without noopener hands the opened tab a window.opener handle.
   const anchors = src.match(/<a [^>]*target="_blank"[^>]*>/g) || [];
-  assert.ok(anchors.length >= 4);
+  assert.ok(anchors.length >= 2);
   for (const a of anchors) assert.match(a, /rel="noopener noreferrer"/, a);
 });
 
 test("nothing that is not a link still looks like one", () => {
   // Docs and API have no page yet. They stay as plain text rather than as
   // anchors that do nothing when clicked.
-  const src = read("src/app/(site)/layout.tsx");
-  assert.ok(!/<a>\s*(Docs|API|X|Telegram)\s*<\/a>/.test(src), "an <a> with no href is a lie");
-  assert.match(src, /foot-soon">Docs</);
-  assert.match(src, /foot-soon">API</);
-  assert.match(read("src/app/globals.css"), /\.foot \.foot-soon\{/, "…and it is styled as inert");
+  // (2026-12-17: the greyed "Docs" and "API" words are gone from the foot
+  // altogether; they come back as links when the pages exist.)
+  const src = read("src/components/SiteFooter.tsx");
+  assert.ok(!/<a>/.test(src), "an <a> with no href is a lie");
+  assert.ok(!/label: "(Docs|API)"/.test(src), "no entry without a page behind it");
+  for (const m of src.matchAll(/\{ label: "[^}]*\}/g)) assert.match(m[0], /href: \S/, `${m[0]} has a destination`);
 });
 
 test("the sidebar carries the community links too", () => {
@@ -190,7 +195,7 @@ test("the page is reachable — a page nobody can find is not a page", () => {
   // channel … hapus aja ini") — the footer's socials are the real
   // destinations and /community stays reachable through the ⋮ menu. This
   // asserts the removal so it cannot quietly creep back as a "fix".
-  assert.ok(!/href="\/community"/.test(read("src/app/(site)/layout.tsx")), "the footer link stays removed");
+  assert.ok(!/"\/community"/.test(read("src/components/SiteFooter.tsx")), "the footer link stays removed");
 });
 
 test("the page warns about impersonation, because a listing site attracts it", () => {
@@ -262,13 +267,13 @@ test("the support address is one well-formed mailbox on the brand domain", async
   assert.strictEqual(SUPPORT_MAILTO, `mailto:${SUPPORT_EMAIL}`);
   // The address lives in socials.ts and nowhere else. A second literal is the
   // copy that goes stale when the mailbox moves.
-  for (const f of ["src/app/(site)/layout.tsx", "src/app/(site)/community/page.tsx", "src/lib/seo.ts", "src/config/brand.ts"]) {
+  for (const f of ["src/app/(site)/layout.tsx", "src/components/SiteFooter.tsx", "src/app/(site)/community/page.tsx", "src/lib/seo.ts", "src/config/brand.ts"]) {
     assert.ok(!read(f).includes("supported@"), `${f} hardcodes the address instead of reading SUPPORT_EMAIL`);
   }
 });
 
 test("the footer links the support address, and the address itself is the label", () => {
-  const src = read("src/app/(site)/layout.tsx");
+  const src = read("src/components/SiteFooter.tsx");
   // A mailto whose label is the word "Support" is useless on a phone with no
   // mail client and on a locked-down desk; the address as the label can at
   // least be read and copied.
@@ -323,10 +328,10 @@ test("the YouTube channel is one account, linked from every place a reader looks
   assert.strictEqual(yt!.kind, "youtube");
   assert.strictEqual(yt!.url, YOUTUBE_URL);
   // one definition: no surface spells the URL itself
-  for (const f of ["src/app/(site)/layout.tsx", "src/app/(site)/community/page.tsx", "src/components/Rail.tsx", "src/lib/seo.ts"]) {
+  for (const f of ["src/app/(site)/layout.tsx", "src/components/SiteFooter.tsx", "src/app/(site)/community/page.tsx", "src/components/Rail.tsx", "src/lib/seo.ts"]) {
     assert.ok(!read(f).includes("youtube.com"), `${f} hardcodes the YouTube URL instead of reading YOUTUBE_URL`);
   }
-  assert.match(read("src/app/(site)/layout.tsx"), /<a href=\{YOUTUBE_URL\} target="_blank" rel="noopener noreferrer">YouTube<\/a>/, "the footer links the channel");
+  assert.match(read("src/components/SiteFooter.tsx"), /\{ label: "YouTube", href: YOUTUBE_URL, ext: true \}/, "the footer links the channel");
   const rail = read("src/components/Rail.tsx");
   assert.match(rail, /kind: "youtube", href: YOUTUBE_URL/, "the desktop rail links the channel");
   assert.match(rail, /target="_blank" rel="noopener noreferrer"/);
@@ -356,10 +361,10 @@ test("the Instagram account is linked from the same places as YouTube", async ()
   assert.strictEqual(INSTAGRAM_HANDLE, "@dexvraio");
   const ig = SOCIALS.find((s) => s.key === "instagram");
   assert.ok(ig && ig.kind === "instagram" && ig.url === INSTAGRAM_URL, "the account is in SOCIALS");
-  for (const f of ["src/app/(site)/layout.tsx", "src/app/(site)/community/page.tsx", "src/components/Rail.tsx", "src/lib/seo.ts"]) {
+  for (const f of ["src/app/(site)/layout.tsx", "src/components/SiteFooter.tsx", "src/app/(site)/community/page.tsx", "src/components/Rail.tsx", "src/lib/seo.ts"]) {
     assert.ok(!read(f).includes("instagram.com"), `${f} hardcodes the Instagram URL instead of reading INSTAGRAM_URL`);
   }
-  assert.match(read("src/app/(site)/layout.tsx"), /<a href=\{INSTAGRAM_URL\} target="_blank" rel="noopener noreferrer">Instagram<\/a>/);
+  assert.match(read("src/components/SiteFooter.tsx"), /\{ label: "Instagram", href: INSTAGRAM_URL, ext: true \}/);
   assert.match(read("src/components/Rail.tsx"), /kind: "instagram", href: INSTAGRAM_URL/);
   assert.match(read("src/components/SocialIcon.tsx"), /kind === "instagram"/);
   const css = read("src/app/globals.css");

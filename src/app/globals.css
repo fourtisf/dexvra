@@ -3151,3 +3151,56 @@ body{background:var(--x-bg)}
   .rail-card b{display:none}
   .rail-soc{margin:4px 0}
 }
+
+/* ============================================================
+   MARKET MOVERS + SITE FOOT (2026-12-17, "perbaiki tampilan ini … buat
+   profesional")
+
+   Movers: the three cards keep their fixed-height scroller (ten rows behind a
+   short card), but it now shows SIX WHOLE rows, hides the scrollbar and fades
+   its last row, where it used to cut a row in half beside a visible bar. No
+   coloured stripe on top; the badge alone carries the accent. No emoji.
+
+   Foot: brand and follow links, four columns, then the legal line.
+   ============================================================ */
+.movers .sec-head{margin-bottom:2px}
+.mv-grid{gap:18px}
+.mv-card{border-radius:var(--lm-r)}
+.mv-card::before{content:none}
+.mv-head{padding:16px 18px 14px;gap:10px}
+.mv-badge{width:28px;height:28px;border-radius:9px}
+.mv-all{font-family:inherit;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--muted)}
+.mv-all:hover{color:#22D3EE}
+.mv-list{height:308px;padding:8px;gap:2px;overflow-y:auto;scrollbar-width:none;
+  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 34px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 34px),transparent)}
+.mv-list::-webkit-scrollbar{display:none}
+.mv-row{flex:none;height:47px;padding:0 10px;gap:11px;grid-template-columns:16px 30px minmax(0,1fr) auto 74px;border-radius:10px}
+.mv-rank{font-family:var(--fd);font-size:12px;font-weight:600}
+.mv-sym{font-size:13.5px}
+.mv-nm{font-size:11.5px}
+.mv-age{font-family:inherit;font-size:11.5px;font-weight:500;color:var(--faint)}
+.mv-pct{min-width:0;padding:0;font-size:12.5px;text-align:right;background:none!important}
+.mv-pct.none{color:var(--faint)}
+.mv-empty{font-size:13px}
+@media (max-width:760px){.mv-list{height:308px}}
+
+.sfoot{margin-top:48px;border-top:1px solid var(--lm-hair);padding:36px 4px 8px;font-size:13.5px}
+.sfoot-top{display:grid;grid-template-columns:minmax(220px,1.5fr) repeat(4,minmax(0,1fr));gap:36px 32px}
+.sfoot-logo{display:inline-flex;align-items:center;gap:10px;color:var(--text);text-decoration:none;font-family:var(--fd);font-size:19px;font-weight:700;letter-spacing:-.03em}
+.sfoot-brand p{margin:14px 0 18px;max-width:300px;color:var(--muted);line-height:1.55}
+.sfoot-soc{display:flex;gap:8px}
+.sfoot-soc a{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:11px;color:var(--muted);
+  border:1px solid var(--lm-hair);background:rgba(255,255,255,.02);transition:color .15s,border-color .15s,background .15s}
+.sfoot-soc a:hover{color:var(--text);border-color:rgba(255,255,255,.22);background:rgba(255,255,255,.06)}
+.sfoot-soc svg{width:16px;height:16px}
+.sfoot-col{display:flex;flex-direction:column;gap:11px;min-width:0}
+.sfoot-col h3{margin:0 0 5px;font:600 11px 'Inter',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.sfoot-col a{color:var(--muted);text-decoration:none;width:fit-content;transition:color .15s}
+.sfoot-col a:hover{color:var(--text)}
+.sfoot :is(a):focus-visible{outline:2px solid #22D3EE;outline-offset:3px;border-radius:6px}
+.sfoot-bar{display:flex;align-items:center;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;margin-top:36px;padding:18px 0 20px;
+  border-top:1px solid var(--lm-hair);color:var(--faint);font-size:12.5px}
+.sfoot-bar a{color:var(--muted);text-decoration:none}
+.sfoot-bar a:hover{color:#22D3EE}
+@media (max-width:1100px){.sfoot-top{grid-template-columns:repeat(4,minmax(0,1fr))}.sfoot-brand{grid-column:1/-1}}
+@media (max-width:640px){.sfoot{margin-top:32px;padding-top:28px}.sfoot-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}}

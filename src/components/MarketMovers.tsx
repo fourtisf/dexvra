@@ -106,7 +106,7 @@ function MoverRow({ t, i, frame, kind }: { t: BoardToken; i: number; frame: Peri
         <span className="mv-nm">{t.name}</span>
       </span>
       {kind === "fresh" ? (
-        <span className="mv-age">⏱ {fmtAge(t.listedMinutesAgo)}</span>
+        <span className="mv-age" title="Listed on Dexvra">{fmtAge(t.listedMinutesAgo)} ago</span>
       ) : (
         <Spark points={t.trend} up={up} />
       )}
