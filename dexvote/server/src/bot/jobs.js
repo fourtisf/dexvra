@@ -9,7 +9,7 @@
  *   The ACTIVATED post is sent ONCE, at activation, and pinned. There is no
  *   heartbeat repost: an operator asked for exactly one per activation, and a
  *   repost every few idle minutes buried the pinned card under copies of it.
- *   board      ONE pinned "DexRank — Top 50" in DEXVOTE_CHANNEL, edited in
+ *   board      ONE pinned "DexRank — Top N" (N = tokens on the board, max 50) in DEXVOTE_CHANNEL, edited in
  *              place (2s debounce after a vote + a 15s poll)
  *   summary    ONE pinned dashboard in DEXVOTE_REPORTS_CHANNEL
  *   rounds     roll a finished round, post the final DexRank everywhere

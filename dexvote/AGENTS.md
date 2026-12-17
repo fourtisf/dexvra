@@ -36,7 +36,8 @@ Read `README.md` first; it documents every behaviour.
 
 ## Channels
 - **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is
-  mirrored there, the pinned DexRank Top 50 is kept there, round results are posted there. @dexvrabot must be an admin.
+  mirrored there, the pinned DexRank board is kept there (titled "DexRank — Top N", N = the tokens on it in the
+  pack's premium badge, at most 50; re-edited as votes and tokens arrive), round results are posted there. @dexvrabot must be an admin.
 - **Premium emoji in channels:** Telegram strips a BOT's custom emoji in a channel. So in relay mode every post and
   edit DexVote makes in its channels goes through the main bot (`server/src/bot/channelProxy.js` →
   `POST http://127.0.0.1:8081/dexvote/channel`, header `x-dexvote-relay-secret` → `bot/src/dexvoteChannel.js`), which

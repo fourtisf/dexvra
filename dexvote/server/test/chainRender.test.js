@@ -52,7 +52,7 @@ test("DexRank list and countdown", () => {
     { symbol: "D", chain: "base", totalVotes: 1 },
   ];
   const t = render.leaderboardText({ rows, cfg: {}, endsAt: new Date(Date.now() + 3 * 3600e3 + 60e3) });
-  expect(t.split("\n")[0]).toBe("📊 <b>DexRank — Top 50</b>");
+  expect(t.split("\n")[0]).toBe("📊 <b>DexRank — Top</b> 4"); // the tokens on the board, not a fixed 50
   expect(t).toContain("#4 $D <code>[base]</code> — 1\n");
   expect(t).toMatch(/⏳ Resets in 3h [01]m$/);
 });
@@ -105,4 +105,13 @@ test("11–20 are the 1st…10th 🔢 of the set even when something sits betwee
   expect(ids["11"]).toBe("911");
   expect(ids["12"]).toBe("912");
   expect(ids["20"]).toBe("920");
+});
+
+test("the board title counts the tokens on it, in the premium badge (13 tokens → Top 1️⃣3️⃣ badge), max 50", () => {
+  const cfg = { numberIds: numberIdsOf(PACK) };
+  const rows = Array.from({ length: 13 }, (_, i) => ({ symbol: `T${i}`, chain: "solana", totalVotes: 0 }));
+  expect(render.leaderboardText({ rows, cfg }).split("\n")[0]).toBe('📊 <b>DexRank — Top</b> <tg-emoji emoji-id="913">🔢</tg-emoji>');
+  const many = Array.from({ length: 80 }, (_, i) => ({ symbol: `T${i}`, chain: "solana", totalVotes: 0 }));
+  expect(render.leaderboardText({ rows: many, cfg }).split("\n")[0]).toMatch(/Top<\/b> 50$/); // 50: has a 0, plain
+  expect(render.leaderboardText({ rows: [], cfg }).split("\n")[0]).toBe("📊 <b>DexRank</b>");
 });

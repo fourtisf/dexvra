@@ -328,7 +328,10 @@ function listCaption(cfg, key, title, rows, field, emptyText) {
 
 /** /dexrank and the pinned channel board — Top N, optional countdown. */
 function leaderboardText({ rows, cfg, endsAt, limit = 50 }) {
-  const title = `${emoji(cfg, "rank")} <b>DexRank — Top ${limit}</b>`;
+  // "Top 13" when 13 tokens are on the board (in the pack's premium badge), not a fixed "Top 50";
+  // `limit` is only the most it shows. The board is re-edited as tokens join, so the number follows.
+  const n = Math.min((rows || []).length, limit);
+  const title = n ? `${emoji(cfg, "rank")} <b>DexRank — Top</b> ${countEmoji(cfg, n)}` : `${emoji(cfg, "rank")} <b>DexRank</b>`;
   const text = listCaption(cfg, "leaderboard", title, rows, "totalVotes", "No tokens have been Dexvoted yet. Activate one to start the race!");
   return endsAt ? `${text}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : text;
 }
