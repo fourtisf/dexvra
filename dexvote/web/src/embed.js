@@ -58,6 +58,62 @@ export function setupEmbed() {
   const post = () => tellShell({ type: "height", height: Math.ceil(document.documentElement.scrollHeight) });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(post).observe(document.documentElement);
   window.addEventListener("load", post);
+  trackViewport();
   post();
   return true;
+}
+
+/**
+ * Where the reader's screen is, in this frame's own coordinates. The frame is as
+ * tall as the whole board, so `position: fixed` inside it means "the middle of the
+ * board", not the middle of the screen: the login box opened off screen. The page
+ * is the same origin, so the frame can ask; CSS reads --dv-vt / --dv-vh.
+ */
+function trackViewport() {
+  const root = document.documentElement;
+  let queued = false;
+  // A bar of the page that covers the frame (dexvra.io's sticky header, its phone nav):
+  // the nearest fixed/sticky ancestor of whatever is drawn at that point.
+  const barAt = (x, y) => {
+    const doc = window.parent.document;
+    for (let el = doc.elementFromPoint(x, y); el && el !== doc.documentElement; el = el.parentElement) {
+      if (el === window.frameElement) return null;
+      const pos = window.parent.getComputedStyle(el).position;
+      if (pos === "fixed" || pos === "sticky") return el.getBoundingClientRect();
+    }
+    return null;
+  };
+  const measure = () => {
+    queued = false;
+    try {
+      const frame = window.frameElement;
+      const vh = window.parent.innerHeight;
+      if (!frame || !vh) return;
+      const r = frame.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      const head = barAt(x, 2);
+      const foot = barAt(x, vh - 2);
+      const top = Math.max(r.top, head ? head.bottom : 0, 0);
+      const bottom = Math.min(r.bottom, foot ? foot.top : vh, vh);
+      if (bottom - top < 120) return; // the frame is barely on screen: keep the last good values
+      root.style.setProperty("--dv-vt", `${Math.round(top - r.top)}px`);
+      root.style.setProperty("--dv-vh", `${Math.round(bottom - top)}px`);
+    } catch {
+      /* not our origin: the CSS fallback (the frame's own box) stays */
+    }
+  };
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(measure);
+  };
+  try {
+    // capture: dexvra.io may scroll an inner element, and scroll does not bubble
+    window.parent.addEventListener("scroll", later, { passive: true, capture: true });
+    window.parent.addEventListener("resize", later, { passive: true });
+  } catch {
+    /* see above */
+  }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(root);
+  measure();
 }

@@ -75,23 +75,155 @@ function tokenPage(r) {
 // One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
 const initialView = () => "round";
 
-/* ── Telegram Login Widget (browser only). Redirect flow: no eval, CSP-safe. ── */
-function LoginButton({ botUsername }) {
-  const ref = useRef(null);
+/* ── Log in / sign up with a one-time code. The site asks the server for a login,
+   the bot sends a 6-digit code to the person's Telegram, they type it here and
+   the site gets the session (no Login Widget: that one needs a domain set in BotFather). ── */
+function LoginBox({ mode, onDone, onClose, onMode }) {
+  const [link, setLink] = useState(null);
+  const [sent, setSent] = useState(false); // the bot has sent the code
+  const [otp, setOtp] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [dead, setDead] = useState(""); // the login is over: start again
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    if (!botUsername || !ref.current) return;
-    ref.current.innerHTML = "";
-    const s = document.createElement("script");
-    s.src = "https://telegram.org/js/telegram-widget.js?22";
-    s.async = true;
-    s.setAttribute("data-telegram-login", botUsername);
-    s.setAttribute("data-size", "large");
-    s.setAttribute("data-radius", "12");
-    s.setAttribute("data-request-access", "write");
-    s.setAttribute("data-auth-url", `${window.location.origin}${embedded ? appPath : siteRoot()}?view=${initialView()}`);
-    ref.current.appendChild(s);
-  }, [botUsername]);
-  return <div ref={ref} className="dv-login-widget" />;
+    let gone = false;
+    setLink(null);
+    setSent(false);
+    setOtp("");
+    setErr("");
+    setDead("");
+    api
+      .linkStart()
+      .then((l) => !gone && setLink(l))
+      .catch((e) => !gone && setDead(e.message || "Could not start the sign-in."));
+    return () => {
+      gone = true;
+    };
+  }, [attempt]);
+
+  // Has the bot sent the code yet? (a status check: it carries no code)
+  useEffect(() => {
+    if (!link || sent) return;
+    let gone = false;
+    const id = setInterval(async () => {
+      try {
+        const r = await api.linkClaim(link.code, link.secret);
+        if (gone) return;
+        if (r.status === "sent") setSent(true);
+        else if (r.status === "expired") setDead("This sign-in expired.");
+      } catch {
+        /* a failed check is tried again */
+      }
+    }, 2000);
+    return () => {
+      gone = true;
+      clearInterval(id);
+    };
+  }, [link, sent]);
+
+  const verify = async (e) => {
+    e.preventDefault();
+    if (!link || otp.length !== 6 || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await api.linkClaim(link.code, link.secret, otp);
+      if (r.status === "ok") return onDone({ token: r.token, user: r.user });
+      if (r.status === "wrong") setErr(`Wrong code. ${r.left} ${r.left === 1 ? "try" : "tries"} left.`);
+      else if (r.status === "pending") setErr("Open Telegram first: the bot sends you the code.");
+      else setDead("This sign-in expired.");
+      setOtp("");
+    } catch (x) {
+      setErr(x.message || "Network error. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signup = mode === "signup";
+  return (
+    <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dv-modal-box dv-login" role="dialog" aria-modal="true" aria-label={signup ? "Sign up" : "Log in"}>
+        <button className="dv-x" onClick={onClose} aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <div className="dv-login-mark">
+          <Diamond size={26} />
+        </div>
+        <h3>{signup ? "Create your account" : "Welcome back"}</h3>
+        <p className="dv-login-sub">
+          {signup ? "Your Telegram account is your DexVote account. No password, no email." : "Log in with a one-time code sent to your Telegram."}
+        </p>
+        {dead ? (
+          <div className="dv-login-dead">
+            <p className="dv-login-err">{dead}</p>
+            <button className="dv-cta" onClick={() => setAttempt((n) => n + 1)}>
+              Start again
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className={`dv-lstep${sent ? " done" : ""}`}>
+              <div className="dv-lstep-head">
+                <span>Step 1</span>
+                <b>Get your code</b>
+              </div>
+              <a className={`dv-cta dv-tg${link ? "" : " is-waiting"}${sent ? " is-done" : ""}`} href={link ? link.url : undefined} target="_blank" rel="noopener noreferrer">
+                {sent ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7.500" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M21.400 4.200L2.900 11.300c-.900.350-.880 1.020-.160 1.240l4.700 1.470 1.800 5.550c.220.600.400.830.840.830.430 0 .620-.200.860-.430l2.300-2.240 4.760 3.520c.880.480 1.500.230 1.720-.810l3.100-14.640c.320-1.280-.490-1.860-1.420-1.590zM8.300 13.700l9.500-6c.450-.270.860-.120.520.180l-7.900 7.150-.310 3.300-1.810-4.630z" />
+                  </svg>
+                )}
+                {!link ? "Preparing…" : sent ? "Code sent to your Telegram" : "Send code to my Telegram"}
+              </a>
+            </div>
+            <form className="dv-lstep" onSubmit={verify}>
+              <div className="dv-lstep-head">
+                <span>Step 2</span>
+                <b>Enter the 6-digit code</b>
+              </div>
+              <label className={`dv-otp-row${err ? " bad" : ""}`}>
+                <input
+                  className="dv-otp-input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-label="6-digit code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => {
+                    setErr("");
+                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  }}
+                />
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span key={i} className={`dv-otp-cell${i === Math.min(otp.length, 5) ? " cur" : ""}`}>
+                    {otp[i] || ""}
+                  </span>
+                ))}
+              </label>
+              {err && <p className="dv-login-err">{err}</p>}
+              <button className="dv-cta" type="submit" disabled={otp.length !== 6 || busy}>
+                {busy ? "Checking…" : signup ? "Create account" : "Log in"}
+              </button>
+            </form>
+            <p className="dv-login-note">The code works once and expires in 10 minutes. Never share it.</p>
+          </>
+        )}
+        <p className="dv-login-switch">
+          {signup ? "Already have an account?" : "New to DexVote?"}{" "}
+          <button onClick={() => onMode(signup ? "login" : "signup")}>{signup ? "Log in" : "Sign up"}</button>
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function Countdown({ secondsLeft, onEnd }) {
@@ -270,7 +402,7 @@ export default function App() {
   const [cooldowns, setCooldowns] = useState({});
   const [toast, setToast] = useState(null);
   const [session, setSess] = useState(getSession);
-  const [showLogin, setShowLogin] = useState(false);
+  const [showLogin, setShowLogin] = useState(""); // "", "login" or "signup"
   const [, tick] = useState(0);
 
   const say = useCallback((text, kind = "info") => {
@@ -310,6 +442,16 @@ export default function App() {
       })
       .catch((e) => say(e.message || "Login failed", "err"));
   }, [say]);
+
+  const onSignedIn = useCallback(
+    (s) => {
+      setSession(s);
+      setSess(s);
+      setShowLogin("");
+      say(`Signed in as ${s.user.username ? "@" + s.user.username : s.user.first_name}`, "ok");
+    },
+    [say]
+  );
 
   useEffect(() => {
     tellShell({ type: "view", view });
@@ -390,7 +532,7 @@ export default function App() {
 
   const onVote = async (row) => {
     if (!signedIn) {
-      setShowLogin(true);
+      setShowLogin("login");
       return;
     }
     setBusy(row.tokenKey);
@@ -408,7 +550,7 @@ export default function App() {
       } else if (e.status === 401 && !inTelegram) {
         setSession(null);
         setSess(null);
-        setShowLogin(true);
+        setShowLogin("login");
         say("Please sign in again", "err");
       } else {
         say(e.message || "Vote failed", "err");
@@ -464,18 +606,24 @@ export default function App() {
             (session?.user ? (
               <button
                 className="dv-user"
-                title="Sign out"
+                title="Log out"
                 onClick={() => {
                   setSession(null);
                   setSess(null);
                 }}
               >
-                {session.user.username ? `@${session.user.username}` : session.user.first_name} ✕
+                <b>{session.user.username ? `@${session.user.username}` : session.user.first_name}</b>
+                <span>Log out</span>
               </button>
             ) : (
-              <button className="dv-signin" onClick={() => setShowLogin(true)}>
-                Sign in to vote
-              </button>
+              <>
+                <button className="dv-ghost dv-login-btn" onClick={() => setShowLogin("login")}>
+                  Log in
+                </button>
+                <button className="dv-signin" onClick={() => setShowLogin("signup")}>
+                  Sign up
+                </button>
+              </>
             ))}
         </div>
       </header>
@@ -624,26 +772,7 @@ export default function App() {
       )}
 
       {showLogin && !inTelegram && (
-        <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && setShowLogin(false)}>
-          <div className="dv-modal-box">
-            <Diamond size={40} />
-            <h3>Sign in to vote</h3>
-            <p>Voting uses your Telegram account — one person, one vote per cooldown.</p>
-            {meta?.webLogin ? (
-              <LoginButton botUsername={meta.botUsername} />
-            ) : (
-              <p className="dv-muted">Website login is not enabled on this server.</p>
-            )}
-            {meta?.botUsername && (
-              <a className="dv-open-tg" href={`https://t.me/${meta.botUsername}?start=vote`} target="_blank" rel="noopener noreferrer">
-                Or open in Telegram
-              </a>
-            )}
-            <button className="dv-close" onClick={() => setShowLogin(false)}>
-              Close
-            </button>
-          </div>
-        </div>
+        <LoginBox mode={showLogin} onMode={setShowLogin} onClose={() => setShowLogin("")} onDone={onSignedIn} />
       )}
 
       {toast && <div className={`dv-toast ${toast.kind}`}>{toast.text}</div>}

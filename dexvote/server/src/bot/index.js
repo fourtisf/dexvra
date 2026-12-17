@@ -37,6 +37,7 @@ const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
 const { saveBase, resetBase, KINDS } = require("./banner");
 const render = require("./render");
+const webLogin = require("../services/webLogin");
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const ANON_ADMIN_ID = 1087968824; // @GroupAnonymousBot
@@ -225,7 +226,28 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
 
   const addToGroupUrl = () => `https://t.me/${config.botUsername}?startgroup=dexvote&admin=pin_messages+delete_messages`;
 
+  // ── Website login: dexvra.io/dexvote → t.me/<bot>?start=dvlogin_<code> ──
+  // The bot answers with a one-time code the person types on the website. Pressing
+  // Start alone signs nobody in: a link somebody else sent is useless without the code.
+  const LOGIN_RE = /^dvlogin_([A-Za-z0-9_-]{16,40})$/;
+  async function loginCode(ctx, code) {
+    if (isGroup(ctx)) return;
+    const otp = webLogin.issue(code, {
+      id: String(ctx.from.id),
+      username: String(ctx.from.username || ""),
+      first_name: String(ctx.from.first_name || ""),
+      photo_url: "",
+    });
+    if (!otp) return html(ctx, "⌛ This sign-in link has expired. Go back to dexvra.io/dexvote and press Log in again.");
+    return html(
+      ctx,
+      `🔐 <b>Your DexVote code</b>\n\n<code>${otp}</code>\n\nType it on dexvra.io/dexvote to sign in. It works once, for 10 minutes.\n\n⚠️ Never share this code. If you did not press Log in on the website, ignore this message.`
+    );
+  }
+
   bot.start(async (ctx) => {
+    const login = String((ctx.message && ctx.message.text) || "").split(/\s+/)[1];
+    if (login && LOGIN_RE.test(login)) return loginCode(ctx, login.match(LOGIN_RE)[1]);
     const cfg = await Config.get();
     if (isGroup(ctx)) return html(ctx, helpText(cfg));
     const kb = [

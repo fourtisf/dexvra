@@ -54,6 +54,14 @@ Read `README.md` first; it documents every behaviour.
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
   pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
+- **Log in / Sign up (website): a one-time code from the bot**, not the Login Widget (the widget needs the domain set
+  in BotFather and answered "Bot domain invalid"). `POST /api/auth/link` gives a `t.me/<bot>?start=dvlogin_<code>` link
+  and a secret only that browser holds; the bot answers that /start (private chat only) with a 6-digit OTP; the person
+  types it on the site, and `POST /api/auth/link/claim` trades code + secret + OTP for the usual session token, once.
+  Pressing Start signs nobody in; 5 wrong codes end the login (`services/webLogin.js`, in memory, 10 min;
+  `test/webLogin.test.js`). Log in and Sign up are the same flow: the account IS the Telegram account, so one person
+  stays one voter. Do not add email/password accounts. Framed by dexvra.io, the login box and toasts follow the
+  reader's screen (`embed.js` `trackViewport`).
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
   `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in
