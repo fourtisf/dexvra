@@ -3012,12 +3012,7 @@ body{background:var(--x-bg)}
   background:rgba(6,8,13,.6);color:#98A0AE;border:1px solid rgba(255,255,255,.1);line-height:1.4}
 
 /* ── board | side ─────────────────────────────────────────────────────── */
-.mk-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
-.mk-side{display:grid;gap:18px;min-width:0;order:-1;align-items:start}
-@media (min-width:1420px){
-  .mk-grid{grid-template-columns:minmax(0,1fr) 340px}
-  .mk-side{order:0}
-}
+.mk-side{display:grid;gap:18px;min-width:0;align-items:start}
 .mk-main{min-width:0;overflow:hidden;background:var(--x-panel)}
 .mk-main .board{border:0;border-radius:0;box-shadow:none}
 .mk-main .board .row:first-child{border-radius:0}
@@ -3034,7 +3029,7 @@ body{background:var(--x-bg)}
 .mk-tabs .ttab.active{background:var(--x-on);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
 @media (max-width:600px){.mk-tabs{padding:10px 14px;gap:10px}.mk-rank{align-self:auto;gap:18px;padding:6px 0}.mk-tab.active::after{bottom:-6px}}
 
-@media (min-width:900px) and (max-width:1759px){
+@media (min-width:900px) and (max-width:1419px){
   .mk-main .board.term .row{grid-template-columns:34px minmax(150px,1fr) 90px 76px 60px 60px 76px 76px 44px 32px;min-width:0}
   .mk-main .board.term .row>:is(:nth-child(4),:nth-child(5),:nth-child(7)){display:none}
   .mk-main .board.term .row:not(:has(>.t-chg.sel:nth-child(11)))>.t-chg:not(.sel):not(:nth-child(11)){display:none}
@@ -3101,10 +3096,7 @@ body{background:var(--x-bg)}
 @media (max-width:820px){.home-banner{max-width:100%}}
 
 /* ── under 1420px: Spotlight over the board, DexVote under it ─────────── */
-@media (max-width:1419px){
-  .mk-side{display:contents}
-  .mk-side>.spot{order:-1}
-  .mk-side>.dvm{order:1}
+@media all{
   /* the other entries: one tile each, symbol over its package */
   .spot.mk-panel{padding-bottom:16px}
   .spot .spot-list{border-top:0;gap:10px}
@@ -3114,11 +3106,11 @@ body{background:var(--x-bg)}
   .spot .spot-row .spot-idt{flex-direction:column;align-items:flex-start;gap:3px;overflow:hidden}
   .spot .spot-row .spot-sym{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
-@media (min-width:640px) and (max-width:1419px){
+@media (min-width:640px){
   .spot .spot-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
 }
 /* beside the rail the first entry is one line: who | figures | actions */
-@media (min-width:1101px) and (max-width:1419px){
+@media (min-width:1101px){
   .spot .spot-lead{display:grid;grid-template-columns:minmax(250px,1.25fr) minmax(210px,1fr) auto;align-items:center;column-gap:28px;row-gap:14px;padding:14px 0 16px}
   .spot .spot-lead .spot-bs{grid-column:1/-1;order:5}
   .spot .spot-acts>*{flex:none;min-width:112px;padding:0 16px}
@@ -3298,8 +3290,8 @@ body{background:var(--x-bg)}
   background:#22D3EE;color:#04121A;font-size:13px;font-weight:600;transition:background-color .15s,transform .15s}
 .dvm-head a.dvm-cta:hover{background:#67E3F9}
 .dvm-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
-@media (min-width:640px) and (max-width:1419px){.dvm-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (min-width:1101px) and (max-width:1419px){.dvm-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (min-width:640px){.dvm-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1101px){.dvm-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .dvm .dvm-row{position:relative;display:grid;grid-template-columns:16px 36px minmax(0,1fr) auto;align-items:center;gap:6px 12px;
   padding:12px 14px 13px;border:1px solid var(--lm-hair);border-radius:13px;background:rgba(255,255,255,.02);
   transition:border-color .2s,background-color .2s,transform .2s}
@@ -3325,3 +3317,41 @@ body{background:var(--x-bg)}
   .dvm-bar i{animation:dvmBar .9s cubic-bezier(.2,.7,.2,1) both .15s}
 }
 @media (max-width:639px){.dvm{padding:16px}}
+
+/* ── the board closes the page (2026-12-17, "taro d pling bawah aja") ─────
+   Top Gainers and DexVote are full-width panels at every width now (there is
+   no side column any more), the movers and the intel cards follow, and the
+   table is last at the page's whole width. Its ten-cell form covers
+   900–1419px; from 1420px all fifteen cells fit. */
+.mk>.mk-main{margin-top:6px}
+
+/* ── DexVote beside the title (2026-12-17, "taro di atas yang di samping
+   market aja kecil taronya") ──────────────────────────────────────────────
+   One slim strip on the right of "Markets": the label, the round's top four as
+   chips (coin, ticker, votes), and a Vote link. On a narrow screen it drops
+   under the title and the chips scroll sideways. */
+.mk-head{flex-wrap:wrap;align-items:center}
+.dvc{display:flex;align-items:center;gap:10px;min-width:0;max-width:100%;padding:5px 6px 5px 12px;border-radius:13px;
+  border:1px solid var(--lm-hair);background:linear-gradient(90deg,rgba(34,211,238,.07),rgba(255,255,255,.015) 45%),var(--x-panel);
+  box-shadow:var(--lm-top)}
+.dvc-lbl{display:inline-flex;align-items:center;gap:7px;flex:none;color:var(--text);text-decoration:none;
+  font-family:var(--fd);font-size:13px;font-weight:600;letter-spacing:-.01em}
+.dvc-dot{width:7px;height:7px;border-radius:50%;background:#22D3EE;box-shadow:0 0 0 3px rgba(34,211,238,.16)}
+.dvc-list{display:flex;gap:6px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.dvc-list::-webkit-scrollbar{display:none}
+.dvc-chip{display:inline-flex;align-items:center;gap:7px;flex:none;height:32px;padding:0 10px 0 5px;border-radius:9px;
+  border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025);color:var(--text);text-decoration:none;
+  transition:border-color .15s,background-color .15s}
+.dvc-chip:hover{border-color:rgba(34,211,238,.35);background:rgba(255,255,255,.05)}
+.dvc-chip .cbadge{display:none}
+.dvc-chip b{font-size:12.5px;font-weight:600;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dvc-chip span{font-family:var(--fd);font-size:12.5px;font-weight:600;color:#67E3F9;font-variant-numeric:tabular-nums}
+.dvc-lead{border-color:rgba(34,211,238,.3);background:rgba(34,211,238,.08)}
+.dvc-zero span{color:var(--faint)}
+.dvc-empty{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.dvc-cta{display:inline-flex;align-items:center;gap:5px;flex:none;height:32px;padding:0 12px;border-radius:9px;
+  background:#22D3EE;color:#04121A;font-size:12.5px;font-weight:600;text-decoration:none;transition:background-color .15s}
+.dvc-cta:hover{background:#67E3F9}
+@media (prefers-reduced-motion:no-preference){.dvc-dot{animation:dvcPulse 2.4s ease-in-out infinite}}
+@keyframes dvcPulse{50%{box-shadow:0 0 0 6px rgba(34,211,238,0)}}
+@media (max-width:900px){.dvc{width:100%}.dvc-list{flex:1}}

@@ -82,74 +82,18 @@ export default function HomePage() {
               : "Loading listings…"}
           </p>
         </div>
+        {/* DexVote, small, beside the title (operator, 2026-12-17: "taro di atas
+            yang di samping market aja kecil taronya"). */}
+        <DexVoteMini />
       </header>
       <MarketStats className="home-stats" />
       <ChainFilter counts={counts} value={active} onChange={setChain} total={tokens.length} />
 
       <HomeBannerStrip />
 
-      <div className="mk-grid">
-        <div className="mk-main mk-panel">
-          <div className="mk-tabs">
-            <h2 className="sr-only">Trending Listings</h2>
-            <div className="mk-rank rank-by" role="group" aria-label="Rank by">
-              {RANK_BY.map((r) => (
-                <button
-                  key={r.key}
-                  className={`mk-tab ${sort.key === r.key ? "active" : ""}`}
-                  aria-pressed={sort.key === r.key}
-                  onClick={() => setSort({ key: r.key, dir: -1 })}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
-            {data && !data.live && <span className="src-pill demo">demo data</span>}
-            <div className="ttabs trend-frames" role="group" aria-label="Timeframe">
-              {PERIODS.map((p) => (
-                <button
-                  key={p}
-                  className={`ttab ${p === period ? "active" : ""}`}
-                  aria-pressed={p === period}
-                  onClick={() => setPeriod(p)}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Opens on ten so the sections under it are reachable without a long
-              scroll, and grows to fifteen in place. Anything past fifteen keeps
-              its way through to the full board. */}
-          <StdBoard
-            tokens={list}
-            period={period}
-            sortable
-            variant="terminal"
-            sort={sort}
-            onSortChange={setSort}
-            onPeriod={setPeriod}
-            loading={!data}
-            emptyText={
-              active !== "all" && onChain.length === 0
-                ? `Nothing listed on ${chainOf(active)?.label ?? active} yet — be the first to list here.`
-                : undefined
-            }
-            limit={HOME_BOARD_ROWS}
-            expandTo={HOME_TRENDING_MAX}
-            expandNoun="trending"
-            viewAllHref="/trending"
-          />
-        </div>
-
-        {/* A search is a lookup, not a ranking — the spotlight steps aside for it
-            like the movers do. */}
-        <aside className="mk-side">
-          {!q && <Spotlight tokens={spot} loading={!data} />}
-          <DexVoteMini />
-        </aside>
-      </div>
+      {/* A search is a lookup, not a ranking — the spotlight steps aside for it
+          like the movers do. */}
+      {!q && <Spotlight tokens={spot} loading={!data} />}
 
       {!q && <MarketMovers tokens={onChain} updatedAt={data?.updatedAt} loading={!data} />}
 
@@ -157,6 +101,63 @@ export default function HomePage() {
           kan d atas udh ada"): the board's own Top and Volume tabs rank the
           same listings. The component stays in the repo, unused. */}
       <PulseStrip />
+
+      {/* The full table closes the page (operator, 2026-12-17: "ini tampilanya
+          taro d pling bawah aja"): the summaries lead, the board everything
+          links into is last and takes the whole width. */}
+      <div className="mk-main mk-panel">
+        <div className="mk-tabs">
+          <h2 className="sr-only">Trending Listings</h2>
+          <div className="mk-rank rank-by" role="group" aria-label="Rank by">
+            {RANK_BY.map((r) => (
+              <button
+                key={r.key}
+                className={`mk-tab ${sort.key === r.key ? "active" : ""}`}
+                aria-pressed={sort.key === r.key}
+                onClick={() => setSort({ key: r.key, dir: -1 })}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+          {data && !data.live && <span className="src-pill demo">demo data</span>}
+          <div className="ttabs trend-frames" role="group" aria-label="Timeframe">
+            {PERIODS.map((p) => (
+              <button
+                key={p}
+                className={`ttab ${p === period ? "active" : ""}`}
+                aria-pressed={p === period}
+                onClick={() => setPeriod(p)}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Opens on ten so the sections under it are reachable without a long
+            scroll, and grows to fifteen in place. Anything past fifteen keeps
+            its way through to the full board. */}
+        <StdBoard
+          tokens={list}
+          period={period}
+          sortable
+          variant="terminal"
+          sort={sort}
+          onSortChange={setSort}
+          onPeriod={setPeriod}
+          loading={!data}
+          emptyText={
+            active !== "all" && onChain.length === 0
+              ? `Nothing listed on ${chainOf(active)?.label ?? active} yet — be the first to list here.`
+              : undefined
+          }
+          limit={HOME_BOARD_ROWS}
+          expandTo={HOME_TRENDING_MAX}
+          expandNoun="trending"
+          viewAllHref="/trending"
+        />
+      </div>
     </section>
   );
 }
