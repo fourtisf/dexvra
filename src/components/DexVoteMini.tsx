@@ -7,15 +7,18 @@ import { Coin } from "./Coin";
 
 type Row = { tokenKey: string; chain: string; symbol: string; name: string; logoUrl?: string | null; periodVotes: number };
 
-const SHOWN = 4;
+const SHOWN = 6;
 
 /**
  * The home page's DexVote card: this round's leaders, from the same
  * `/leaderboard` rows DexVote's own page and the channel pin read.
  *
- * Votes are REAL counts or the card is not drawn: a round nobody has voted in
- * yet shows an invitation, never a board of zeros dressed as a ranking, and a
- * DexVote that did not answer shows nothing at all.
+ * Votes are REAL counts: the six rows are the board's own top six, in its
+ * order, each with the number it has this round. A token nobody has voted for
+ * yet reads 0 with an empty bar (operator, 2026-12-17: "tampilkan 6"; it used
+ * to hide those, which left three rows on a quiet round). A round with no
+ * votes at all still shows the invitation, and a DexVote that did not answer
+ * shows nothing.
  */
 export function DexVoteMini() {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -38,29 +41,48 @@ export function DexVoteMini() {
   }, []);
 
   if (!rows) return null;
-  const voted = rows.filter((r) => r.periodVotes > 0).slice(0, SHOWN);
-  const top = voted[0]?.periodVotes ?? 0;
+  const shown = rows.slice(0, SHOWN);
+  const top = Math.max(0, ...shown.map((r) => r.periodVotes));
+  const total = shown.reduce((n, r) => n + r.periodVotes, 0);
 
   return (
     <div className="mk-panel dvm">
       <div className="dvm-head">
-        <h2>DexVote · this round</h2>
-        <Link href="/dexvote">Vote →</Link>
+        <div>
+          <h2>DexVote</h2>
+          <p>This round&apos;s community votes</p>
+        </div>
+        <Link href="/dexvote" className="dvm-cta">
+          Vote now
+        </Link>
       </div>
-      {voted.length === 0 ? (
+      {total === 0 ? (
         <p className="dvm-empty">No votes yet this round. Be the first to vote your token up.</p>
       ) : (
-        voted.map((r, i) => (
-          <Link href="/dexvote" className="dvm-row" key={r.tokenKey}>
-            <span className="dvm-rank">{i + 1}</span>
-            <Coin token={{ emoji: "", gradient: ["#22D3EE", "#2563EB", "#12B9E0"], logoUrl: r.logoUrl ?? null, chain: r.chain, symbol: r.symbol }} size={30} fontSize={12} />
-            <b>{r.symbol}</b>
-            <span className="dvm-bar">
-              <i style={{ width: `${Math.max(6, (r.periodVotes / top) * 100)}%` }} />
-            </span>
-            <span className="dvm-n">{r.periodVotes.toLocaleString("en-US")}</span>
-          </Link>
-        ))
+        <div className="dvm-list">
+          {shown.map((r, i) => (
+            <Link
+              href="/dexvote"
+              className={`dvm-row ${i === 0 ? "dvm-lead" : ""} ${r.periodVotes === 0 ? "dvm-zero" : ""}`}
+              key={r.tokenKey}
+              title={`${r.symbol} — ${r.name}`}
+            >
+              <span className="dvm-rank">{i + 1}</span>
+              <Coin token={{ emoji: "", gradient: ["#22D3EE", "#2563EB", "#12B9E0"], logoUrl: r.logoUrl ?? null, chain: r.chain, symbol: r.symbol }} size={36} fontSize={13} />
+              <span className="dvm-id">
+                <b>{r.symbol}</b>
+                <small>{r.name}</small>
+              </span>
+              <span className="dvm-n">
+                <b>{r.periodVotes.toLocaleString("en-US")}</b>
+                <small>{r.periodVotes === 1 ? "vote" : "votes"}</small>
+              </span>
+              <span className="dvm-bar">
+                {r.periodVotes > 0 && <i style={{ width: `${Math.max(4, (r.periodVotes / top) * 100)}%` }} />}
+              </span>
+            </Link>
+          ))}
+        </div>
       )}
     </div>
   );
