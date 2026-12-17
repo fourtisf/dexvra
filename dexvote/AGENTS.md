@@ -21,9 +21,9 @@ Read `README.md` first; it documents every behaviour.
   (`dexvoteRelay.activateCallback`; no button when it would pass Telegram's 64-byte limit, or with the relay off).
   DexVote handles it (`bot.action(/^dv_actca_/)`): group admins only, "already active" answered as a toast,
   and the activation ack is a NEW message so the buy-bot card stays usable.
-- **Channel buttons stay plain, by Telegram's rule:** a button icon (`icon_custom_emoji_id`) is drawn in a channel
-  only for a bot that owns a Fragment username. Measured by the main bot: Telegram accepts the icon and draws nothing
-  (`bot/src/channels/postButtons.js`, `POST_BUTTON_ICONS`). So 📊 DexRank under an @dexvravote post is plain.
+- **Channel posts carry no buttons** (vote mirror and trending post): the 📊 DexRank button was removed at the
+  operator's request. Telegram draws a button icon in a channel only for a bot that owns a Fragment username, so a
+  channel button could never be premium anyway (`bot/src/channels/postButtons.js`, `POST_BUTTON_ICONS`).
 
 ## Website: https://dexvra.io/dexvote
 - No domain of its own: dexvra.io's `next.config.mjs` forwards `/dexvote/*` to this server (port 8080), path intact.
@@ -126,6 +126,14 @@ Read `README.md` first; it documents every behaviour.
 - **Keep GIF-like loops LIGHT:** 720×720, CRF 24, ~1.2 Mbps cap, 1 s GOP (`render.js` does this by default; about
   300–700 KB per file). Telegram downloads a GIF whole before it plays it, and the first 1080px / 2.7 Mbps renders
   (1.2–1.4 MB) started late and stuttered on phones. A re-encode of the per-token renders needs a `SCENE_VERSION` bump.
+
+## The board between and across rounds
+- **Every 48 h (`periodDays`) all counts reset to 0 and every token STAYS on the board** (`services/rounds.js`).
+- **Seeded tokens** (`SEED_GROUP_ID`, "DexScreener Top Boosted", `seedLimit` in /dvsettings): real top boosted tokens
+  with 0 votes, so the board is never empty. `jobs.js` tops the board up every 30 min (`topUpSeeds`), not only at
+  the round boundary. At the boundary the unvoted seeds are replaced; **a seed that got real votes stays** (its
+  votes reset like everyone's).
+- **No auto-votes.** Seeds start at 0 and only real people move them. See the rule below.
 
 ## Engineering rules
 - **Tests:** run with `npm --prefix server test` (jest, needs MongoDB at `TEST_MONGO_URI`, default `127.0.0.1:27017`).
