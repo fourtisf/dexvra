@@ -33,6 +33,12 @@ Read `README.md` first; it documents every behaviour.
 - **Look:** Dexvra brand (navy, cyan → blue, the blue diamond `web/public/favicon.svg`; no purple). The site shows the
   pack's animated emoji from dexvra.io's `/brand/emoji/<id>.webm` (medals, chain logos, rank badges 1–20, icons) via
   `PackEmoji`; Apple WebKit cannot draw VP9 alpha, so it gets the plain fallback. dexvra.io's sidebar links `/dexvote`.
+- **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
+  Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
+  `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in
+  under a second, and re-edits the pinned board. The site polls every 5 s as a fallback, reloads when the tab comes
+  back, shows "● Live", drops late answers for another tab, and every `/api` answer is `Cache-Control: no-store`
+  (`test/live.test.js`, `test/boardLive.test.js`). The signal is in-process: every writer is the `dexvote` process.
 
 ## Channels
 - **DexVote channel:** [@dexvravote](https://t.me/dexvravote) (`DEXVOTE_CHANNEL`, default). Every vote banner is

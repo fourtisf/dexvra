@@ -23,6 +23,7 @@ const config = require("../config");
 const { Token, Config, Round, Vote } = require("../models");
 const { isTelegramGroup } = require("../models/Token");
 const { rankRows } = require("../services/leaderboard");
+const live = require("../services/live");
 const { rolloverIfExpired, roundEndsAt, topUpSeeds } = require("../services/rounds");
 const { isGone, isNotModified, errText } = require("./poster");
 const render = require("./render");
@@ -221,6 +222,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
   poster.listeners.summary = triggerSummary;
 
   const timers = [];
+  let offLive = () => {};
   function every(fn, ms, name, firstDelay = ms) {
     const run = () => fn().catch((e) => log.warn(`[jobs] ${name}: ${errText(e)}`));
     const first = setTimeout(run, firstDelay);
@@ -242,9 +244,14 @@ function createJobs(telegram, poster, { log = console } = {}) {
       }
     }, 30 * 60000, "seed", 15000);
     if (config.announceChannel) every(updateBoard, 15000, "board", 10000);
+    // The SAME signal that reloads the website re-edits the pinned board, so the
+    // two always move together (a vote, a reset, a seed, an admin edit).
+    offLive = live.onBoard(() => triggerBoard());
     if (config.reportsChannel) every(updateSummary, 5 * 60000, "summary", 20000);
   }
   function stop() {
+    offLive();
+    offLive = () => {};
     timers.forEach((t) => clearInterval(t) || clearTimeout(t));
     clearTimeout(boardTimer);
     clearTimeout(summaryTimer);

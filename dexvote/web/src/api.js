@@ -44,6 +44,9 @@ async function call(path, { method = "GET", body } = {}) {
   return data;
 }
 
+/** The board's push stream (Server-Sent Events). */
+export const liveUrl = () => `${import.meta.env.BASE_URL}api/live`;
+
 export const api = {
   meta: () => call("/meta"),
   period: () => call("/period"),

@@ -61,6 +61,9 @@ function isTelegramGroup(groupId) {
   return /^-?\d+$/.test(String(groupId || ""));
 }
 
+// Any write that can change the board tells the website at once (GET /api/live).
+require("../services/live").watchSchema(tokenSchema);
+
 const Token = mongoose.models.Token || mongoose.model("Token", tokenSchema);
 module.exports = Token;
 module.exports.SEED_GROUP_ID = SEED_GROUP_ID;
