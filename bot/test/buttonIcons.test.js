@@ -161,6 +161,20 @@ test("an echo that kept them changes nothing; a template whose own custom emoji 
   assert.strictEqual(tg2.calls[1][1].reply_markup, PANEL, "the owner has no Premium: buttons stay plain, nothing to revert");
 });
 
+test("⚠️ a CHANNEL that strips a bot's custom emoji does not close the gate: buttons in groups stay premium", async () => {
+  // a DexVote channel post that fell back to the Bot API: custom emoji in, stripped echo out
+  // the channel strips the custom emoji; the private chat keeps what it was sent
+  const tg = fakeClient((m, p) =>
+    Number(p.chat_id) > 0
+      ? { message_id: 7, chat: { id: p.chat_id }, text: "x", entities: p.entities, reply_markup: p.reply_markup }
+      : { message_id: 7, chat: { id: p.chat_id }, text: "vote" });
+  await tg.sendMessage("@dexvravote", "⚡ vote", { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: idOf("bolt") }] });
+  await tg.sendMessage(-1009, "⚡ vote", { entities: [{ type: "custom_emoji", offset: 0, length: 1, custom_emoji_id: idOf("bolt") }] }); // a -100 id never seen as a group
+  await tg.sendMessage(42, "🚀 Raid", { reply_markup: PANEL });
+  assert.ok(tg.calls[2][1].reply_markup.inline_keyboard[0][0].icon_custom_emoji_id, "the private chat still gets its icons");
+  assert.equal(tg.calls.length, 3, "nothing reverted");
+});
+
 test("a refusal naming the icon re-sends plain and stops only the icons; any other refusal is thrown as before", async () => {
   const tg = fakeClient((m, p, n) => {
     if (n === 1) throw Object.assign(new Error("x"), { response: { ok: false, error_code: 400, description: "Bad Request: BUTTON_ICON_INVALID" } });

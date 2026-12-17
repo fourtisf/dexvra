@@ -206,7 +206,12 @@ function install(telegram) {
       else if (p.icons) buttons.close(key, `bot ${key}: ${text}`);
       return orig(method, p.plain, opts);
     }
-    if (carries && bi.verdict(p.body, res) === "dropped") {
+    // ⚠️ ONLY WHERE A BOT MAY CARRY CUSTOM EMOJI. A channel strips a bot's custom
+    // emoji whoever its owner is, so an echo from a channel says nothing about
+    // Premium. Read as one, every DexVote channel post that fell back to the Bot
+    // API (bot/src/dexvoteChannel.js) closed the gate and the main bot's buttons
+    // went plain everywhere, an hour at a time, for as long as it kept posting.
+    if (carries && chatAllows(p.body && p.body.chat_id) && bi.verdict(p.body, res) === "dropped") {
       buttons.close(key, `bot ${key}: Telegram's echo came back without the custom emoji`);
       // ⚠️ AWAITED: the caller may edit this message as soon as we return, and a
       // late revert would put this keyboard back over its newer one

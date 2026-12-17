@@ -111,6 +111,9 @@ function createActivationVideo({
     if (exists(out)) return out;
     fs.mkdirSync(dir, { recursive: true });
     const tmp = `${out}.${process.pid}.tmp.mp4`;
+    const started = Date.now();
+    const what = `${scene === "intro" ? "vote" : "ACTIVATED"} video for $${symbolOf(token)}`;
+    log.log(`[video] rendering the ${what}…`);
     try {
       await renderImpl({
         scene,
@@ -123,6 +126,7 @@ function createActivationVideo({
       });
       if (!exists(tmp)) throw new Error("render wrote nothing");
       fs.renameSync(tmp, out);
+      log.log(`[video] the ${what} is ready (${Math.round((Date.now() - started) / 1000)}s): ${path.basename(out)}`);
       return out;
     } catch (e) {
       fs.rmSync(tmp, { force: true });
@@ -151,8 +155,17 @@ function createActivationVideo({
   }
 
   /** The token's vote video (the intro scene), rendered in the same one-at-a-time queue. */
+  const noLogo = new Set();
   function renderVote(token) {
-    if (!enabled || !symbolOf(token) || !token.logoUrl) return Promise.resolve(null);
+    if (!enabled || !symbolOf(token)) return Promise.resolve(null);
+    if (!token.logoUrl) {
+      // Said once per token: without a logo the card would be empty, so the generic clip stays.
+      if (!noLogo.has(token.tokenKey)) {
+        noLogo.add(token.tokenKey);
+        log.log(`[video] $${symbolOf(token)} has no logo: its votes keep the generic vote clip`);
+      }
+      return Promise.resolve(null);
+    }
     const out = votePathFor(token);
     if (exists(out)) return Promise.resolve(out);
     if (inflight.has(out)) return inflight.get(out);
