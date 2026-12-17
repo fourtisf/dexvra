@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { BoardToken, PeriodKey } from "@/lib/types";
 import { fmtAge, fmtCap } from "@/lib/format";
 import { changeReading, freshness, movers, tradedEnough, type MoverKind } from "@/lib/home";
@@ -96,7 +96,7 @@ function MoverRow({ t, i, frame, kind }: { t: BoardToken; i: number; frame: Peri
   const chg = changeReading(t, frame);
   const up = (chg ?? 0) >= 0;
   return (
-    <button className="mv-row" onClick={() => openDetail(t)} title={`${t.symbol} — ${t.name}`}>
+    <button className="mv-row" style={{ "--i": i } as CSSProperties} onClick={() => openDetail(t)} title={`${t.symbol} — ${t.name}`}>
       <span className="mv-rank">{i + 1}</span>
       <Coin token={t} size={36} fontSize={14} />
       <span className="mv-id">
@@ -194,7 +194,9 @@ export function MarketMovers({
                 </svg>
               </Link>
             </header>
-            <div className="mv-list">
+            {/* keyed by the timeframe, so choosing another one replays the rows' entrance;
+                a 30s refresh keeps the same key and animates nothing */}
+            <div className="mv-list" key={frame}>
               {loading ? (
                 <MvSkeleton />
               ) : rows.length === 0 ? (
