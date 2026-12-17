@@ -51,6 +51,9 @@ const configSchema = new mongoose.Schema(
     // Every emoji of the imported pack: plain char → custom_emoji_id. Lets any
     // emoji the pack has (in text and as a button icon) be premium, not only slots.
     packIds: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+    // The pack's number badges 1–20 by value (premiumEmoji.numberIdsOf).
+    // No default: absent = never read (ensurePackIds reads the pack once); {} = read, the pack has none.
+    numberIds: { type: mongoose.Schema.Types.Mixed },
     // DexRank position labels 1..20: n → { char, id }.
     rankEmojis: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
     // Chain label: chain → { char, id } (replaces the [chain] tag).

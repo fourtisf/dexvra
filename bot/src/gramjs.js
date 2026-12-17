@@ -246,6 +246,27 @@ function fileAttributes(mediaType, Api) {
   return mediaType === "animation" ? [new Api.DocumentAttributeAnimated()] : undefined;
 }
 
+// ── Uploaded once, sent many times ───────────────────────────────────────────
+// Every DexVote vote post sends the SAME clip file (the generic vote clip, or a
+// token's own render), and each one was UPLOADED again — over MTProto, one
+// worker, several seconds a post — which is most of why @dexvravote lagged the
+// votes. The media of the first post is kept, keyed by the local file's path,
+// size and mtime (a re-render changes the key), and later posts send that media
+// with no upload. A media Telegram no longer accepts (FILE_REFERENCE_EXPIRED…)
+// is dropped and the file is uploaded again: a post is never lost to the cache.
+const MEDIA_CACHE_MAX = 200;
+const mediaCache = new Map(); // "path|size|mtime" → MessageMedia of a sent post
+function mediaKey(file) {
+  if (typeof file !== "string") return null;
+  try {
+    const st = fss.statSync(file);
+    return `${file}|${st.size}|${st.mtimeMs}`;
+  } catch {
+    return null;
+  }
+}
+const staleMedia = (e) => /FILE_REFERENCE|MEDIA_EMPTY|FILE_ID_INVALID|MEDIA_INVALID|DOCUMENT_INVALID/i.test(String((e && (e.errorMessage || e.message)) || ""));
+
 /** Send a message/photo with premium-emoji entities to a channel the logged-in
  *  user can post in. Returns a Bot-API-shaped { message_id, chat } or throws. */
 async function sendToChannel(channel, { text, entities, media, mediaType, replyTo, pin }) {
@@ -265,15 +286,25 @@ async function sendToChannel(channel, { text, entities, media, mediaType, replyT
     if (media && !file) throw new Error("media not gramjs-compatible");
     if (file) {
       const attributes = fileAttributes(mediaType, t.Api);
-      sent = await c.sendFile(target, {
-        file,
-        caption: text || "",
-        formattingEntities,
-        replyTo: replyTo || undefined,
-        forceDocument: false,
-        attributes,
-        workers: 1,
-      });
+      const opts = { caption: text || "", formattingEntities, replyTo: replyTo || undefined, forceDocument: false, attributes };
+      const key = mediaKey(file);
+      const cached = key && mediaCache.get(key);
+      if (cached) {
+        try {
+          sent = await c.sendFile(target, { ...opts, file: cached });
+        } catch (e) {
+          if (!staleMedia(e)) throw e;
+          mediaCache.delete(key);
+          log.info(`[gramjs] cached media for ${file} refused (${e.errorMessage || e.message}) — uploading it again`);
+        }
+      }
+      if (!sent) {
+        sent = await c.sendFile(target, { ...opts, file, workers: 1 });
+        if (key && sent && sent.media) {
+          if (mediaCache.size >= MEDIA_CACHE_MAX) mediaCache.delete(mediaCache.keys().next().value);
+          mediaCache.set(key, sent.media);
+        }
+      }
     } else {
       sent = await c.sendMessage(target, {
         message: text || "",
@@ -442,6 +473,7 @@ module.exports = {
   _fileAttributes: fileAttributes,
   // tests: a client to post through, instead of connecting
   _setClient: (c) => { client = c; },
+  _mediaCache: mediaCache,
   diagnose,
   _resolveFile: resolveFile,
 };

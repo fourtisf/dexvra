@@ -320,17 +320,28 @@ function createPoster(
       if (!token || !token.active || !isTelegramGroup(token.groupId)) return null;
       const { cfg, standing: st, top } = await context(token);
       const caption = render.voteCaption({ token, standing: st, cfg, top });
-      const msg = await sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
+      // The channel copy is queued FIRST: it used to wait for the group post
+      // (and its upload) to finish, which made @dexvravote lag behind the group.
       if (config.announceChannel) mirrorToChannel(token, caption, cfg);
-      return msg;
+      return sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
     });
   }
 
   /** Global channel mirror (FourVote's @fourvoted): no buttons (the 📊 DexRank button was removed on request). */
   function mirrorToChannel(token, caption, cfg) {
-    channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, () =>
-      sendBanner(config.announceChannel, token, "vote", caption, null, cfg)
-    );
+    const queuedAt = Date.now();
+    const secs = (ms) => (ms / 1000).toFixed(1);
+    channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, async () => {
+      const started = Date.now();
+      const msg = await sendBanner(config.announceChannel, token, "vote", caption, null, cfg);
+      // How long the channel lagged the vote, and where the time went (queue vs the send itself).
+      const via = msg && msg.via ? `, via ${msg.via}` : "";
+      log.log(
+        `[poster] channel vote ${token.symbol}: ${secs(Date.now() - queuedAt)}s after the vote ` +
+          `(queue ${secs(started - queuedAt)}s, send ${secs(Date.now() - started)}s${via})`
+      );
+      return msg;
+    });
   }
 
   function report(token, voter, source, st) {

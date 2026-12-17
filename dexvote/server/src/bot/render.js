@@ -47,7 +47,13 @@ function emoji(cfg, slot) {
 function medal(rank, cfg) {
   const def = rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : rank === 10 ? "🔟" : `#${rank}`;
   const entry = cfg && cfg.rankEmojis && cfg.rankEmojis[String(rank)];
-  return entry ? premium(entry, def) : esc(def);
+  if (entry) return premium(entry, def);
+  // 4…20: the pack's number badge rather than a plain "#7".
+  if (rank > 3) {
+    const id = cfg && cfg.numberIds && cfg.numberIds[String(rank)];
+    if (/^\d+$/.test(String(id || ""))) return `<tg-emoji emoji-id="${id}">${esc(rank === 10 ? "🔟" : rank < 10 ? `${rank}\uFE0F\u20E3` : "🔢")}</tg-emoji>`;
+  }
+  return esc(def);
 }
 
 /**
@@ -80,17 +86,37 @@ function chainLabel(cfg, chain) {
   return (CHAIN_EMOJI[key] && packEmoji(cfg, CHAIN_EMOJI[key])) || `<code>[${esc(chain)}]</code>`;
 }
 
+/** The pack's number badge for 1–20, premium; else null. */
+function numberBadge(cfg, n) {
+  const id = cfg && cfg.numberIds && cfg.numberIds[String(n)];
+  if (!/^\d+$/.test(String(id || ""))) return null;
+  const char = n === 10 ? "🔟" : n < 10 ? `${n}\uFE0F\u20E3` : "🔢";
+  return `<tg-emoji emoji-id="${id}">${esc(char)}</tg-emoji>`;
+}
+
 /**
- * A vote count in the pack's premium digits (1️⃣…9️⃣, 🔟). The pack has no
- * zero, so a count with a 0 in it (other than 10) stays a plain number.
+ * A number in the pack's premium badges: 1–20 as ONE badge (the pack has 1…20),
+ * above that digit by digit (1️⃣…9️⃣). The pack has no 0, so a number above 20
+ * with a 0 in it stays plain. Older installs without numberIds use the digits.
  */
 function countEmoji(cfg, n) {
   const v = Math.max(0, Math.floor(Number(n) || 0));
+  if (v >= 1 && v <= 20) {
+    const badge = numberBadge(cfg, v);
+    if (badge) return badge;
+  }
   if (v === 10) return packEmoji(cfg, "🔟") || fmt(v);
   const digits = String(v);
   if (!v || digits.includes("0")) return fmt(v);
-  const parts = [...digits].map((d) => packEmoji(cfg, `${d}\uFE0F\u20E3`));
+  const parts = [...digits].map((d) => (cfg && cfg.numberIds && numberBadge(cfg, Number(d))) || packEmoji(cfg, `${d}\uFE0F\u20E3`));
   return parts.every(Boolean) ? parts.join("") : fmt(v);
+}
+
+/** DexRank position: the premium badge (#1 → 1️⃣ …), else "#N". */
+function rankLabel(cfg, rank) {
+  if (!rank) return "#—";
+  const e = countEmoji(cfg, rank);
+  return e.startsWith("<tg-emoji") ? e : `#${rank}`;
 }
 
 function safeUrl(u) {
@@ -200,8 +226,11 @@ function tokenRepl({ token, standing, cfg, top }) {
     symbol: esc(String(token.symbol || "TOKEN").replace(/^\$+/, "")),
     symbolLink: symbolLink(token),
     chain: esc(token.chain || ""),
-    totalVotes: fmt(standing.totalVotes),
-    rank: standing.rank ? `#${standing.rank}` : "#—",
+    // The pack's premium number badges (saved templates get them too): "7" → 7️⃣, "#2" → 2️⃣.
+    totalVotes: countEmoji(cfg, standing.totalVotes),
+    rank: rankLabel(cfg, standing.rank),
+    totalVotesEmoji: countEmoji(cfg, standing.totalVotes),
+    rankEmoji: rankLabel(cfg, standing.rank),
     breakIn: standing.toTop > 0 ? fmt(standing.toTop) : "",
     cooldownSec: String((cfg && cfg.cooldownSeconds) || 60),
     top3: top3Block(cfg, top),
@@ -217,8 +246,8 @@ function captionFor(key, head, ctx, footer) {
   const parts = [
     head(repl),
     "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotes} ${emoji(cfg, "gem")}`,
-    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rank}`,
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rankEmoji}`,
     repl.breakIn ? `<i>(${repl.breakIn} more votes to break into DexRank!)</i>` : "",
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
@@ -249,8 +278,8 @@ function voteSuccessCaption({ token, standing, cfg }) {
   return [
     `${emoji(cfg, "gem")} <b>You Have Successfully Dexvoted ${r.symbolLink}</b>`,
     "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${r.totalVotes} ${emoji(cfg, "gem")}`,
-    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${r.rank}`,
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${r.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${r.rankEmoji}`,
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${r.cooldownSec} seconds</i>`,
   ].join("\n");
@@ -547,6 +576,7 @@ module.exports = {
   rankUrl,
   tokenPageUrl,
   countEmoji,
+  rankLabel,
   channelUrl,
   top3Block,
   tokenRepl,

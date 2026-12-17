@@ -56,3 +56,45 @@ test("DexRank list and countdown", () => {
   expect(t).toContain("#4 $D <code>[base]</code> — 1\n");
   expect(t).toMatch(/⏳ Resets in 3h [01]m$/);
 });
+
+// "1 sampai 13 juga harus pake emoji premium bukan angka": the pack has number
+// badges 1–20; 11–20 were uploaded under the same 🔢 character, in order.
+const { numberIdsOf } = require("../src/bot/premiumEmoji");
+const PACK = [
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => ({ emoji: `${d}\uFE0F\u20E3`, custom_emoji_id: `90${d}` })),
+  { emoji: "🔟", custom_emoji_id: "910" },
+  ...Array.from({ length: 10 }, (_, i) => ({ emoji: "🔢", custom_emoji_id: `9${11 + i}` })),
+  { emoji: "💎", custom_emoji_id: "999" },
+  { emoji: "🔢", custom_emoji_id: "777" }, // a later 🔢 is not a number badge
+];
+const id = (html) => (html.match(/emoji-id="(\d+)"/g) || []).map((m) => m.slice(10, -1));
+
+test("number badges 1–20 are read from the pack in order", () => {
+  const ids = numberIdsOf(PACK);
+  expect(ids["1"]).toBe("901");
+  expect(ids["10"]).toBe("910");
+  expect(ids["11"]).toBe("911");
+  expect(ids["13"]).toBe("913");
+  expect(ids["20"]).toBe("920");
+  expect(Object.keys(ids)).toHaveLength(20);
+});
+
+test("counts and ranks are premium badges: 1–20 one badge, above digit by digit", () => {
+  const cfg = { numberIds: numberIdsOf(PACK) };
+  expect(id(render.countEmoji(cfg, 7))).toEqual(["907"]);
+  expect(id(render.countEmoji(cfg, 13))).toEqual(["913"]);
+  expect(id(render.countEmoji(cfg, 20))).toEqual(["920"]);
+  expect(id(render.countEmoji(cfg, 25))).toEqual(["902", "905"]);
+  expect(render.countEmoji(cfg, 30)).toBe("30"); // no 0 in the pack
+  expect(id(render.rankLabel(cfg, 2))).toEqual(["902"]);
+  expect(render.rankLabel(cfg, 0)).toBe("#—");
+  // The vote caption: "Total Dexvotes: 7" and "DexRank: #1" carry no plain number any more.
+  const caption = render.voteCaption({
+    token: { symbol: "HODL", chain: "solana", tokenAddress: "So11111111111111111111111111111111111111112" },
+    standing: { totalVotes: 7, rank: 1, toTop: 0 },
+    cfg: { ...cfg, cooldownSeconds: 60 },
+    top: [],
+  });
+  expect(caption).toMatch(/Total Dexvotes:<\/b><\/u> <tg-emoji emoji-id="907">/);
+  expect(caption).toMatch(/DexRank:<\/b><\/u> <tg-emoji emoji-id="901">/);
+});
