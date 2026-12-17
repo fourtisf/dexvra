@@ -281,12 +281,16 @@ test("a ROOT-LEVEL markdown change rebuilds nothing — Next reads no CLAUDE.md"
 test("a dexvote/ change installs, builds and restarts DexVote alone — no Next build", () => {
   const w = world(["dexvra-bot", "dexvra-adminbot", "dexvra-tradebot", "dexvote"]);
   const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
-  push(w, ["dexvote/server/src/app.js", "dexvote/web/src/App.jsx"]);
+  push(w, ["dexvote/server/src/app.js", "dexvote/web/src/App.jsx", "dexvote/video/render.js"]);
   fs.writeFileSync(path.join(w.stub, "websha"), before);
   const r = w.run();
   assert.equal(r.code, 0, r.out);
   const c = calls(w);
   assert.match(c, /npm ci --omit=dev --no-audit --no-fund \(cwd=server\)/, "DexVote's server deps:\n" + c);
+  // The video renderer: a deploy that never installed it left the Playwright
+  // pin off the box, and every vote posted the generic clip.
+  assert.match(c, /npm ci --no-audit --no-fund \(cwd=video\)/, "DexVote's video renderer deps:\n" + c);
+  assert.match(c, /npm exec --no -- playwright install chromium \(cwd=video\)/, "…and its Chromium:\n" + c);
   assert.match(c, /npm run build \(cwd=web\)/, "DexVote's website is built");
   assert.ok(/pm2 restart dexvote --update-env/.test(c), "DexVote is restarted");
   assert.ok(!/npm run build \(cwd=work\)/.test(c), "a DexVote change must not pay for a Next build:\n" + c);

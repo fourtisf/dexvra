@@ -301,6 +301,16 @@ if [ "$DO_DEXVOTE" = "1" ]; then
   echo "· dexvote (server + website)"
   (cd dexvote/server && npm ci --omit=dev --no-audit --no-fund)
   (cd dexvote/web && npm ci --no-audit --no-fund && npm run build)
+  # The video renderer (per-token vote and ACTIVATED videos). It was never
+  # installed by a deploy, so the Playwright pin (1.61.1, the last for Node 18)
+  # never reached the box and every render failed: votes posted the generic
+  # clip for ever. Best-effort: without it DexVote still posts, generically.
+  echo "· dexvote video renderer"
+  if (cd dexvote/video && npm ci --no-audit --no-fund && npm exec --no -- playwright install chromium); then
+    (cd dexvote/video && node check.js) || echo "⚠ DexVote's video renderer is not ready (see above): votes post the generic clip until it is."
+  else
+    echo "⚠ could not install DexVote's video renderer: votes post the generic clip. Retry: npm --prefix dexvote/video ci && npm --prefix dexvote/video exec -- playwright install chromium"
+  fi
 fi
 [ "$DO_WEB$DO_BOTS$DO_TRADE$DO_DEXVOTE" = "0000" ] && echo "nothing to install"
 true
