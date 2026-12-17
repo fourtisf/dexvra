@@ -3327,7 +3327,7 @@ body{background:var(--x-bg)}
 
 /* ── DexVote beside the title (2026-12-17, "taro di atas yang di samping
    market aja kecil taronya") ──────────────────────────────────────────────
-   One slim strip on the right of "Markets": the label, the round's top six as
+   One slim strip on the right of "Markets": the label, the round's top four as
    chips (coin, ticker, votes), and a Vote link. On a narrow screen it drops
    under the title and the chips scroll sideways. */
 .mk-head{flex-wrap:wrap;align-items:center}

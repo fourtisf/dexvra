@@ -7,7 +7,7 @@ import { Coin } from "./Coin";
 
 type Row = { tokenKey: string; chain: string; symbol: string; name: string; logoUrl?: string | null; periodVotes: number };
 
-const SHOWN = 6;
+const SHOWN = 4;
 
 /**
  * The home page's DexVote strip: this round's leaders, small, beside the
@@ -15,7 +15,7 @@ const SHOWN = 6;
  * aja kecil taronya"). Same `/leaderboard` rows DexVote's own page and the
  * channel pin read.
  *
- * Votes are REAL counts: the six chips are the board's own top six, in its
+ * Votes are REAL counts: the four chips are the board's own top four, in its
  * order, each with the number it has this round; a token nobody has voted for
  * yet reads 0, muted. A round with no votes at all shows one line inviting a
  * vote, and a DexVote that did not answer shows nothing.
