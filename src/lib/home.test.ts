@@ -254,13 +254,13 @@ test("the live stamp never renders a negative age on a client whose clock is beh
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
 
-test("the homepage renders the movers, the trending board and Top Coins", () => {
+test("the homepage renders the movers and the trending board", () => {
   const page = read("src/app/(site)/page.tsx");
-  for (const c of ["MarketMovers", "StdBoard", "TopCoinsBoard", "ChainFilter"])
+  for (const c of ["MarketMovers", "StdBoard", "ChainFilter"])
     assert.match(page, new RegExp(`<${c}`), `${c} is on the page`);
 });
 
-test("the market area reads Trending, then the movers, then Top Coins", () => {
+test("the market area reads Trending, then the movers; Top Coins is off the page", () => {
   // The ORDER is the operator's call, not an implementation detail: Trending
   // is the paid inventory and leads, the movers read under it, Top Coins
   // closes. Pinned because a reorder is a one-line edit nothing else would
@@ -270,7 +270,7 @@ test("the market area reads Trending, then the movers, then Top Coins", () => {
   const at = (c: string) => page.indexOf(`<${c}`);
   assert.ok(at("ChainFilter") < at("StdBoard"), "the one chain filter sits above the market area");
   assert.ok(at("StdBoard") < at("MarketMovers"), "Trending leads");
-  assert.ok(at("MarketMovers") < at("TopCoinsBoard"), "Top Coins is last");
+  assert.ok(!/<TopCoinsBoard/.test(page), "Top Coins is off the home page: the board's Top and Volume tabs rank the same listings");
 });
 
 test("no component builds its own chain list — chains.ts stays the one owner", () => {
@@ -453,7 +453,6 @@ test("loading is never rendered as an empty market", () => {
   // copy can render; the page threads `!data` into all three.
   const page = read("src/app/(site)/page.tsx");
   assert.match(page, /<MarketMovers[^>]*loading=\{!data\}/s);
-  assert.match(page, /<TopCoinsBoard[^>]*loading=\{!data\}/s);
   assert.match(page, /loading=\{!data\}[\s\S]*?limit=\{HOME_BOARD_ROWS\}|limit=\{HOME_BOARD_ROWS\}[\s\S]*?loading=\{!data\}/);
 
   const movers = read("src/components/MarketMovers.tsx");
@@ -530,7 +529,7 @@ test("every class a page still renders has a style — .board-loading kept its c
 test("the home opens on the spotlight, then the board, then the movers and the intel", () => {
   const page = read("src/app/(site)/page.tsx");
   const at = (m: string) => page.indexOf(m);
-  for (const c of ["<ChainFilter", "<Spotlight", "<HomeBannerStrip", "<StdBoard", "<MarketMovers", "<PulseStrip", "<TopCoinsBoard"])
+  for (const c of ["<ChainFilter", "<Spotlight", "<HomeBannerStrip", "<StdBoard", "<MarketMovers", "<PulseStrip"])
     assert.ok(at(c) > -1, `${c} is on the page`);
   assert.ok(at("<ChainFilter") < at("<Spotlight"), "the one chain filter governs the spotlight too");
   // 2026-12-17, the dashboard the operator approved: the paid banner row is one
@@ -539,7 +538,6 @@ test("the home opens on the spotlight, then the board, then the movers and the i
   assert.ok(at('className="mk-grid"') < at("<StdBoard") && at("<StdBoard") < at("<Spotlight"), "the spotlight is the board's side column");
   assert.ok(at("<Spotlight") < at("<MarketMovers"), "…then the movers");
   assert.ok(at("<MarketMovers") < at("<PulseStrip"), "…then the intel cards");
-  assert.ok(at("<PulseStrip") < at("<TopCoinsBoard"), "…and Top Coins closes");
   assert.match(page, /variant="terminal"/, "the home board is the terminal table");
   assert.match(page, /spotlight\(onChain\)/, "the spotlight reads the chain-filtered list, not the raw payload");
   // the rejected shapes must not creep back
