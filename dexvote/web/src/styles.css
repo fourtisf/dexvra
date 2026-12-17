@@ -218,3 +218,7 @@ button { font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .dv-live-dot, .dv-skel, .dv-spinner { animation: none; }
 }
+
+/* Inside dexvra.io (/dexvote frames /dexvote/app): the page around it owns the background and the width. */
+html.dv-embed, html.dv-embed body { background: transparent; min-height: 0; }
+html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }

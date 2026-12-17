@@ -110,3 +110,23 @@ test("HSTS does not reach the subdomains of dexvra.io", async () => {
   const r = await request(app.createApp({ relaySecret: "s".repeat(32) })).get("/dexvote/health");
   expect(r.headers["strict-transport-security"]).toBe("max-age=15552000");
 });
+
+// dexvra.io/dexvote is a page of dexvra.io (its sidebar and header) that frames
+// this app at /dexvote/app; the Mini App's web_app buttons open /app directly.
+test("the Mini App opens the app itself, and the server serves it at <base>/app", async () => {
+  let { render, app } = load({ PUBLIC_URL: "https://dexvra.io/dexvote", WEB_DIST: fakeDist() });
+  expect(render.appUrl("rank")).toBe("https://dexvra.io/dexvote/app?view=rank");
+  expect(render.appUrl("")).toBe("https://dexvra.io/dexvote/app");
+  const r = await request(app.createApp({ relaySecret: "s".repeat(32) })).get("/dexvote/app?view=rank&embed=1").expect(200);
+  expect(r.text).toContain("<title>DexVote</title>");
+  jest.resetModules();
+  ({ render } = load({ PUBLIC_URL: "https://vote.dexvra.io/" }));
+  expect(render.appUrl("rank")).toBe("https://vote.dexvra.io/app?view=rank");
+});
+
+test("every web_app button opens the app, never the dexvra.io page", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../src/bot/index.js"), "utf8");
+  const webApps = src.match(/web_app: \{ url: render\.\w+\(/g) || [];
+  expect(webApps.length).toBeGreaterThan(0);
+  for (const w of webApps) expect(w).toBe("web_app: { url: render.appUrl(");
+});

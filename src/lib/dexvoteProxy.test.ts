@@ -21,14 +21,16 @@ const headersFor = async (p: string) => {
   return rules.filter((r: any) => matches(r.source, p)).flatMap((r: any) => r.headers.map((h: any) => h.key));
 };
 
-test("/dexvote and everything under it is forwarded to DexVote, path intact", async () => {
+test("everything UNDER /dexvote is forwarded to DexVote, path intact; /dexvote itself is the site's page", async () => {
   const delete_ = process.env.DEXVOTE_ORIGIN;
   delete process.env.DEXVOTE_ORIGIN;
   const r = await (await load()).rewrites();
   assert.deepEqual(r.beforeFiles, [
-    { source: "/dexvote", destination: "http://127.0.0.1:8080/dexvote" },
-    { source: "/dexvote/:path*", destination: "http://127.0.0.1:8080/dexvote/:path*" },
+    { source: "/dexvote/:path+", destination: "http://127.0.0.1:8080/dexvote/:path+" },
   ]);
+  // The page that frames DexVote inside the site shell exists, and frames /dexvote/app.
+  const fs = await import("node:fs");
+  assert.ok(fs.existsSync(path.join(process.cwd(), "src/app/(site)/dexvote/page.tsx")));
   if (delete_ !== undefined) process.env.DEXVOTE_ORIGIN = delete_;
 });
 

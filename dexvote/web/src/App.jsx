@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, liveUrl, tg, inTelegram, getSession, setSession } from "./api.js";
+import { embedded, appPath, tellShell } from "./embed.js";
 
 // Fallback poll; the live stream (/api/live) reloads the board the moment it changes.
 const REFRESH_MS = 5000;
@@ -128,7 +129,7 @@ function LoginButton({ botUsername }) {
     s.setAttribute("data-size", "large");
     s.setAttribute("data-radius", "12");
     s.setAttribute("data-request-access", "write");
-    s.setAttribute("data-auth-url", `${window.location.origin}${siteRoot()}?view=${initialView()}`);
+    s.setAttribute("data-auth-url", `${window.location.origin}${embedded ? appPath : siteRoot()}?view=${initialView()}`);
     ref.current.appendChild(s);
   }, [botUsername]);
   return <div ref={ref} className="dv-login-widget" />;
@@ -360,6 +361,10 @@ export default function App() {
       .catch((e) => say(e.message || "Login failed", "err"));
   }, [say]);
 
+  useEffect(() => {
+    tellShell({ type: "view", view });
+  }, [view]);
+
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
     try {
@@ -493,7 +498,7 @@ export default function App() {
           </span>
         </a>
         <div className="dv-header-right">
-          {!inTelegram && (
+          {!inTelegram && !embedded && (
             <a className="dv-ghost" href="https://dexvra.io" target="_top">
               dexvra.io
             </a>

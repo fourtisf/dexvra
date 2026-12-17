@@ -2726,3 +2726,6 @@ a.tick-item:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 }
 /* the plain head on boards whose page owns the order */
 .board.term .row.head>.c-num{white-space:nowrap}
+
+/* DexVote (/dexvote): the app framed inside the site shell, growing to its content. */
+.dexvote-frame{display:block;width:100%;border:0;background:transparent;color-scheme:dark}
