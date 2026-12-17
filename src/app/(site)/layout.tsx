@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { BOT_URL, BRAND_NAME, SUPPORT_EMAIL, SUPPORT_MAILTO, TELEGRAM_TRENDING_URL, TELEGRAM_URL, X_LISTING_URL, X_URL, YOUTUBE_URL, INSTAGRAM_URL } from "@/config/brand";
 import { within } from "@/lib/cache";
 import { getFearGreed, getTokensPayload } from "@/lib/providers";
 import { AppProvider } from "@/components/AppState";
 import { BottomNav } from "@/components/BottomNav";
 import { Rail } from "@/components/Rail";
+import { SiteFooter } from "@/components/SiteFooter";
 import { WalletModal } from "@/components/WalletModal";
 import { ListingModal } from "@/components/ListingModal";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -72,29 +72,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
           <Ticker />
           <main className="content">
             {children}
-            <footer className="foot">
-              <span>© 2026 {BRAND_NAME} · DYOR — nothing here is financial advice.</span>
-              {/* These were <a> tags with no href: they looked like links, hovered
-                  like links, and went nowhere. Docs/API have no page yet, so they
-                  are plain text until they do — the social ones are real. */}
-              <span className="links">
-                <span className="foot-soon">Docs</span>
-                <span className="foot-soon">API</span>
-                <a href={X_LISTING_URL} target="_blank" rel="noopener noreferrer">Listing alerts on X</a>
-                <a href={X_URL} target="_blank" rel="noopener noreferrer">X</a>
-                <a href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer">Telegram</a>
-                <a href={TELEGRAM_TRENDING_URL} target="_blank" rel="noopener noreferrer">Trending</a>
-                <a href={YOUTUBE_URL} target="_blank" rel="noopener noreferrer">YouTube</a>
-                <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer">Instagram</a>
-                {/* "All channels" (→ /community) was removed at the operator's
-                    request — the socials above are the real destinations. */}
-                <a href={BOT_URL} target="_blank" rel="noopener noreferrer">Bot</a>
-                {/* The ADDRESS is the label, not the word "Support": a reader
-                    who cannot open a mail client (a phone with none set up,
-                    a locked-down desk) can still read it and copy it. */}
-                <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>
-              </span>
-            </footer>
+            <SiteFooter />
           </main>
         </div>
         <BottomNav />
