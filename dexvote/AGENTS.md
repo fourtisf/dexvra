@@ -32,11 +32,20 @@ Read `README.md` first; it documents every behaviour.
   dexvra.io (`<base target=_top>`), it reports its height and tab to the page. A browser that lands on `/dexvote/app`
   is sent back to `/dexvote`; a Telegram launch (`tgWebApp` in the URL) of `/dexvote` goes to `/dexvote/app` alone.
   Mini App `web_app` buttons open `render.appUrl()` (`/dexvote/app`).
+- **dexvra.io's service worker never touches `/dexvote`** (`public/sw.js`). DexVote's API is `/dexvote/api/`, not
+  `/api/`, so it fell into the worker's cache-FIRST branch: a browser kept the first leaderboard it ever fetched (the
+  site showed 1 token while the channel pinned 13; a hard refresh showed the truth). The cache name was bumped so old
+  copies are deleted, and every API GET carries `_=<time>` (`src/lib/serviceWorker.test.ts` runs the worker).
 - dexvra.io's `next.config.mjs` forwards everything UNDER `/dexvote/` (`/dexvote/:path+`) to this server (port 8080),
   path intact. `/dexvote` itself is the dexvra.io page.
 - Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
+- **Layout (2026-12-17 redesign):** the board comes first. One top line (name, "Sign in to vote"); then a grid: the
+  board (tabs + search on one toolbar, the three leaders as cards, the rest as ONE panel with a line per token and a
+  bar = share of the leader's votes) with the round card (countdown, tokens / votes / cooldown, "● Live"), "Got a
+  token?" and "How DexVote works" beside it from 1000px, stacked round → board → guide on phones. No hero, and no
+  footer when embedded (dexvra.io has its own).
 - **Look:** Dexvra brand (navy, cyan → blue, the blue diamond `web/public/favicon.svg`; no purple). The site shows the
   pack's animated emoji from dexvra.io's `/brand/emoji/<id>.webm` (medals, chain logos, rank badges 1–20, icons) via
   `PackEmoji`; Apple WebKit cannot draw VP9 alpha, so it gets the plain fallback. dexvra.io's sidebar links `/dexvote`.

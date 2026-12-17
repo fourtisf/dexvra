@@ -24,7 +24,11 @@ function authHeaders() {
 }
 
 async function call(path, { method = "GET", body } = {}) {
-  const res = await fetch(`${import.meta.env.BASE_URL}api${path}`, {
+  // A GET carries the time: no cache in between (dexvra.io's service worker once
+  // answered /leaderboard from its cache for ever) can hold an old board.
+  const url = `${import.meta.env.BASE_URL}api${path}`;
+  const fresh = method === "GET" ? `${url}${url.includes("?") ? "&" : "?"}_=${Date.now()}` : url;
+  const res = await fetch(fresh, {
     method,
     headers: { "Content-Type": "application/json", ...authHeaders() },
     body: body ? JSON.stringify(body) : undefined,
