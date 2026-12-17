@@ -320,17 +320,55 @@ function createPoster(
       if (!token || !token.active || !isTelegramGroup(token.groupId)) return null;
       const { cfg, standing: st, top } = await context(token);
       const caption = render.voteCaption({ token, standing: st, cfg, top });
-      const msg = await sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
+      // The channel copy is queued FIRST: it used to wait for the group post
+      // (and its upload) to finish, which made @dexvravote lag behind the group.
       if (config.announceChannel) mirrorToChannel(token, caption, cfg);
+      return sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
+    });
+  }
+
+  /**
+   * A vote on a token that runs in NO group (a seeded "DexScreener Top Boosted"
+   * token, voted from the website or the Mini App). It had no group banner, so
+   * it never reached the channel either: those votes were invisible there.
+   * The caption is built at send time, so coalesced votes show the latest total.
+   */
+  function postChannelVote(tokenRef) {
+    if (!config.announceChannel) return;
+    const tokenId = tokenRef._id;
+    const queuedAt = Date.now();
+    const secs = (ms) => (ms / 1000).toFixed(1);
+    channelQ.enqueue(config.announceChannel, `mirror:${tokenRef.tokenKey}`, async () => {
+      const token = await Token.findById(tokenId).lean();
+      if (!token || !token.active) return null;
+      const { cfg, standing: st, top } = await context(token);
+      const caption = render.voteCaption({ token, standing: st, cfg, top });
+      const started = Date.now();
+      const msg = await sendBanner(config.announceChannel, token, "vote", caption, null, cfg);
+      const via = msg && msg.via ? `, via ${msg.via}` : "";
+      log.log(
+        `[poster] channel vote ${token.symbol}: ${secs(Date.now() - queuedAt)}s after the vote ` +
+          `(queue ${secs(started - queuedAt)}s, send ${secs(Date.now() - started)}s${via})`
+      );
       return msg;
     });
   }
 
   /** Global channel mirror (FourVote's @fourvoted): no buttons (the 📊 DexRank button was removed on request). */
   function mirrorToChannel(token, caption, cfg) {
-    channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, () =>
-      sendBanner(config.announceChannel, token, "vote", caption, null, cfg)
-    );
+    const queuedAt = Date.now();
+    const secs = (ms) => (ms / 1000).toFixed(1);
+    channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, async () => {
+      const started = Date.now();
+      const msg = await sendBanner(config.announceChannel, token, "vote", caption, null, cfg);
+      // How long the channel lagged the vote, and where the time went (queue vs the send itself).
+      const via = msg && msg.via ? `, via ${msg.via}` : "";
+      log.log(
+        `[poster] channel vote ${token.symbol}: ${secs(Date.now() - queuedAt)}s after the vote ` +
+          `(queue ${secs(started - queuedAt)}s, send ${secs(Date.now() - started)}s${via})`
+      );
+      return msg;
+    });
   }
 
   function report(token, voter, source, st) {
@@ -420,8 +458,10 @@ function createPoster(
   function afterVote(r, voter, source, { dm = false } = {}) {
     const token = r.token;
     if (isTelegramGroup(token.groupId)) {
-      postVoteBanner(token);
+      postVoteBanner(token); // the group banner, and its channel copy
       scheduleActivationRefresh(token._id);
+    } else {
+      postChannelVote(token); // no group: the channel copy alone
     }
     report(token, voter, source, r.standing);
     listeners.board();
@@ -443,6 +483,7 @@ function createPoster(
     video,
     scheduleActivationRefresh,
     postVoteBanner,
+    postChannelVote,
     announceTrending,
     afterVote,
     dmVoter,

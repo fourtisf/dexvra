@@ -288,6 +288,31 @@ const ALIASES = {
 };
 
 /**
+ * The pack's number badges 1–20 → { "1": id, …, "20": id }. 1️⃣…9️⃣ and 🔟 are
+ * found by character; 11–20 were all uploaded under 🔢, so the k-th 🔢 of the
+ * set is 10+k (manifest n11…n20, uploaded in that order). The same rule as the
+ * main bot's `npm run emoji:ids` (a character used twice goes to its uploads in
+ * turn), so both bots read the same badge for the same number.
+ */
+function numberIdsOf(stickers) {
+  const list = (stickers || []).filter((s) => s && /^\d+$/.test(String(s.custom_emoji_id || "")) && s.emoji);
+  const out = {};
+  for (let d = 1; d <= 9; d++) {
+    const hit = list.find((s) => norm(s.emoji) === norm(`${d}\uFE0F\u20E3`));
+    if (hit) out[String(d)] = String(hit.custom_emoji_id);
+  }
+  const ten = list.find((s) => norm(s.emoji) === norm("🔟"));
+  if (ten) out["10"] = String(ten.custom_emoji_id);
+  list
+    .filter((s) => norm(s.emoji) === norm("🔢"))
+    .slice(0, 10)
+    .forEach((s, k) => {
+      out[String(11 + k)] = String(s.custom_emoji_id);
+    });
+  return out;
+}
+
+/**
  * Map a custom-emoji pack onto the slots: a slot takes the pack's emoji whose
  * character is the slot's own (or an alias). Returns what to store and a report.
  */
@@ -312,7 +337,7 @@ function mapPack(stickers) {
   });
   const packIds = {};
   for (const [k, v] of byChar) if (!NEVER.has(k)) packIds[k] = v.id;
-  return { emojis, rankEmojis, packIds, missing, packChars: [...byChar.values()].map((v) => v.char) };
+  return { emojis, rankEmojis, packIds, numberIds: numberIdsOf(stickers), missing, packChars: [...byChar.values()].map((v) => v.char) };
 }
 
 /**
@@ -323,7 +348,7 @@ function mapPack(stickers) {
 async function importPack(telegram, name, Config) {
   const set = await telegram.getStickerSet(name);
   const r = mapPack(set && set.stickers);
-  const $set = { emojiPack: name, packIds: r.packIds };
+  const $set = { emojiPack: name, packIds: r.packIds, numberIds: r.numberIds };
   for (const [k, v] of Object.entries(r.emojis)) $set[`emojis.${k}`] = v;
   for (const [k, v] of Object.entries(r.rankEmojis)) $set[`rankEmojis.${k}`] = v;
   await Config.get();
@@ -338,14 +363,16 @@ async function importPack(telegram, name, Config) {
  */
 async function ensurePackIds(telegram, Config) {
   const cfg = await Config.get();
-  if (!cfg.emojiPack || (cfg.packIds && Object.keys(cfg.packIds).length)) return null;
+  const has = (o) => o && Object.keys(o).length;
+  if (!cfg.emojiPack || (has(cfg.packIds) && cfg.numberIds != null)) return null;
   const set = await telegram.getStickerSet(cfg.emojiPack);
-  const { packIds } = mapPack(set && set.stickers);
-  await Config.updateOne({ _id: "dexvote" }, { $set: { packIds } });
+  const { packIds, numberIds } = mapPack(set && set.stickers);
+  await Config.updateOne({ _id: "dexvote" }, { $set: { packIds, numberIds } });
   return packIds;
 }
 
 module.exports = {
+  numberIdsOf,
   premiumize,
   premiumizePayload,
   installPremiumEmoji,
