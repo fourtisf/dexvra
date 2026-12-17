@@ -3116,9 +3116,6 @@ body{background:var(--x-bg)}
 }
 @media (min-width:640px) and (max-width:1419px){
   .spot .spot-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
-  .dvm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
-  .dvm>:is(.dvm-head,.dvm-empty){grid-column:1/-1}
-  .dvm .dvm-head+.dvm-row+.dvm-row{border-top:0}
 }
 /* beside the rail the first entry is one line: who | figures | actions */
 @media (min-width:1101px) and (max-width:1419px){
@@ -3285,3 +3282,46 @@ body{background:var(--x-bg)}
   .mv-row:first-child .mv-pct:not(.none)::after{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;pointer-events:none;
     background:linear-gradient(90deg,transparent,rgba(255,255,255,.26),transparent);animation:mvSheen 4s ease-in-out infinite}
 }
+
+/* ── DexVote card, six tiles (2026-12-17, "tampilkan 6 dan buat lebih premium")
+   One tile per token: rank, coin, who, the count, and its share of the
+   leader's votes as a bar along the foot. The leader's tile carries the brand
+   tint. Three across beside the rail, two on a tablet, one in the side column
+   and on a phone. */
+.dvm{padding:18px 20px 20px;background:
+  radial-gradient(90% 120px at 0 0,rgba(34,211,238,.07),transparent 70%),
+  linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 130px),var(--x-panel)}
+.dvm-head{align-items:center;margin-bottom:14px;gap:12px}
+.dvm-head h2{font-size:17px;letter-spacing:-.02em}
+.dvm-head p{margin:3px 0 0;color:var(--muted);font-size:12.5px}
+.dvm-head a.dvm-cta{flex:none;display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:10px;
+  background:#22D3EE;color:#04121A;font-size:13px;font-weight:600;transition:background-color .15s,transform .15s}
+.dvm-head a.dvm-cta:hover{background:#67E3F9}
+.dvm-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+@media (min-width:640px) and (max-width:1419px){.dvm-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1101px) and (max-width:1419px){.dvm-list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.dvm .dvm-row{position:relative;display:grid;grid-template-columns:16px 36px minmax(0,1fr) auto;align-items:center;gap:6px 12px;
+  padding:12px 14px 13px;border:1px solid var(--lm-hair);border-radius:13px;background:rgba(255,255,255,.02);
+  transition:border-color .2s,background-color .2s,transform .2s}
+.dvm .dvm-row:hover{border-color:rgba(34,211,238,.35);background:rgba(255,255,255,.04)}
+.dvm-rank{width:auto;font-family:var(--fd);font-size:12.5px}
+.dvm-row:nth-child(-n+3) .dvm-rank{color:#E6EAF0}
+.dvm-id{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dvm-id b{font-size:14px;overflow:hidden;text-overflow:ellipsis}
+.dvm-id small{font-size:12px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dvm-n{display:flex;flex-direction:column;align-items:flex-end;gap:1px;min-width:0}
+.dvm-n b{font-family:var(--fd);font-size:17px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.dvm-n small{font-size:11px;color:var(--faint)}
+.dvm .dvm-bar{grid-column:1/-1;flex:none;height:4px;margin:4px 0 0;border-radius:9px;background:rgba(255,255,255,.06);overflow:hidden}
+.dvm-bar i{transform-origin:left}
+.dvm-lead{border-color:rgba(34,211,238,.28)!important;
+  background:linear-gradient(135deg,rgba(34,211,238,.1),rgba(37,99,235,.05) 55%,rgba(255,255,255,.02))!important}
+.dvm-lead .dvm-n b{color:#67E3F9}
+.dvm-lead .dvm-bar i{box-shadow:0 0 12px rgba(34,211,238,.6)}
+.dvm-zero .dvm-n b{color:var(--faint)}
+@keyframes dvmBar{from{transform:scaleX(0)}to{transform:none}}
+@media (prefers-reduced-motion:no-preference){
+  .dvm .dvm-row:hover{transform:translateY(-2px)}
+  .dvm-bar i{animation:dvmBar .9s cubic-bezier(.2,.7,.2,1) both .15s}
+}
+@media (max-width:639px){.dvm{padding:16px}}
