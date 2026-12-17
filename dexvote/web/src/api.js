@@ -55,8 +55,6 @@ export const api = {
   meta: () => call("/meta"),
   period: () => call("/period"),
   leaderboard: () => call(`/leaderboard?limit=100`),
-  trending: () => call("/trending?limit=100"),
-  rounds: () => call("/rounds?limit=10"),
   cooldowns: (keys) => call(`/me/cooldowns?keys=${encodeURIComponent(keys.join(","))}`),
   vote: (tokenKey) => call("/vote", { method: "POST", body: { tokenKey } }),
   login: (widgetData) => call("/auth/telegram", { method: "POST", body: widgetData }),

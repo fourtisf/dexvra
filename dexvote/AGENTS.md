@@ -42,7 +42,8 @@ Read `README.md` first; it documents every behaviour.
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
 - **Layout (2026-12-17 redesign):** the board comes first. One top line (name, "Sign in to vote"); then a grid: the
-  board (tabs + search on one toolbar, the three leaders as cards, the rest as ONE panel with a line per token and a
+  board (ONE board, DexRank: the DexTrending and Winners tabs were removed at the operator's request on 2026-12-17,
+  old `?view=` links land on DexRank; a search box, the three leaders as cards, the rest as ONE panel with a line per token and a
   bar = share of the leader's votes) with the round card (countdown, tokens / votes / cooldown, "● Live"), "Got a
   token?" and "How DexVote works" beside it from 1000px, stacked round → board → guide on phones. No hero, and no
   footer when embedded (dexvra.io has its own).

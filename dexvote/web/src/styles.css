@@ -84,10 +84,6 @@ button { font: inherit; cursor: pointer; }
 
 /* ── toolbar ── */
 .dv-toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 14px; flex-wrap: wrap; }
-.dv-tabs { display: inline-flex; gap: 4px; background: rgba(255, 255, 255, 0.03); padding: 4px; border-radius: 12px; border: 1px solid var(--line); }
-.dv-tabs button { white-space: nowrap; border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 9px; font-weight: 600; font-size: 13px; transition: color .14s, background .14s; }
-.dv-tabs button:hover { color: var(--text); }
-.dv-tabs button.active { background: rgba(255, 255, 255, 0.08); color: var(--text); }
 .dv-search-wrap { position: relative; flex: 1 1 220px; min-width: 0; }
 .dv-search-wrap svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--dim); }
 .dv-search { width: 100%; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); color: var(--text); border-radius: 12px; padding: 10px 14px 10px 38px; outline: none; font-size: 13.5px; transition: border-color .14s; }
@@ -100,7 +96,6 @@ button { font: inherit; cursor: pointer; }
 .dv-medal.m1 { color: var(--gold); background: rgba(245, 196, 81, 0.12); box-shadow: inset 0 0 0 1px rgba(245, 196, 81, 0.4); }
 .dv-medal.m2 { color: var(--silver); background: rgba(195, 204, 218, 0.09); box-shadow: inset 0 0 0 1px rgba(195, 204, 218, 0.3); }
 .dv-medal.m3 { color: var(--bronze); background: rgba(212, 138, 78, 0.11); box-shadow: inset 0 0 0 1px rgba(212, 138, 78, 0.34); }
-.dv-round-rank { display: inline-grid; place-items: center; width: 30px; color: var(--dim); font-family: var(--fm); font-weight: 700; font-size: 12.5px; }
 .dv-bolt { width: 13px; height: 13px; flex: none; }
 .dv-chain { display: inline-flex; align-items: center; flex: none; }
 .dv-chain.no-icon { font-family: var(--fm); font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
@@ -172,11 +167,6 @@ button { font: inherit; cursor: pointer; }
 .dv-hot { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-family: var(--fm); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; color: #ff9d4d; border: 1px solid rgba(255, 157, 77, 0.4); white-space: nowrap; text-transform: uppercase; flex: none; }
 
 /* ── winners ── */
-.dv-round { background: var(--card); border: 1px solid var(--line-2); border-radius: 18px; padding: 16px 20px; margin-bottom: 12px; box-shadow: var(--shadow); }
-.dv-round-head { font-family: var(--fd); font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; align-items: center; }
-.dv-round-head span { font-family: var(--fm); color: var(--dim); font-weight: 700; font-size: 11px; }
-.dv-round-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
-.dv-round-votes { margin-left: auto; font-family: var(--fm); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* ── beside the board ── */
 .dv-project, .dv-how { padding: 18px; }
@@ -223,8 +213,6 @@ button { font: inherit; cursor: pointer; }
   .dv-brand-name { font-size: 24px; }
   .dv-brand-sub, .dv-ghost { display: none; }
   .dv-top { align-items: center; margin-bottom: 14px; }
-  .dv-tabs { display: flex; width: 100%; }
-  .dv-tabs button { flex: 1; padding: 8px 4px; }
   .dv-board-head { display: none; }
   .dv-row { grid-template-columns: 22px 34px minmax(0, 1fr) auto auto; gap: 10px; padding: 11px 12px; }
   .dv-row:first-of-type { border-top: 0; }
