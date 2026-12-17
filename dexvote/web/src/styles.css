@@ -201,20 +201,33 @@ button { font: inherit; cursor: pointer; }
 .dv-modal-box h3 { margin: 12px 0 6px; font-family: var(--fd); font-weight: 600; font-size: 20px; letter-spacing: -0.02em; }
 .dv-modal-box p { color: var(--muted); margin: 0 0 16px; font-size: 13.5px; }
 .dv-login-widget { min-height: 48px; display: flex; justify-content: center; }
-.dv-modal-box .dv-cta { display: flex; align-items: center; justify-content: center; width: 100%; border: 0; background: var(--cyan); color: #04121a; padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14.5px; text-decoration: none; transition: filter .15s; }
+.dv-modal-box .dv-cta { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; border: 0; background: var(--cyan); color: #04121a; padding: 13px 18px; border-radius: 12px; font-weight: 700; font-size: 14.5px; text-decoration: none; transition: filter .15s, opacity .15s; }
+.dv-modal-box .dv-cta svg { width: 18px; height: 18px; flex: none; }
 .dv-modal-box .dv-cta:hover { filter: brightness(1.1); }
 .dv-modal-box .dv-cta.is-waiting { opacity: .55; pointer-events: none; }
-.dv-modal-box .dv-login-err { color: #fda4af; }
-.dv-modal-box .dv-cta.is-done { background: rgba(61, 245, 159, 0.1); color: #3df59f; border: 1px solid rgba(61, 245, 159, 0.35); }
-.dv-modal-box .dv-cta:disabled { opacity: .45; cursor: default; filter: none; }
-.dv-step { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.dv-step > span { flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line-2); display: grid; place-items: center; font-family: var(--fm); font-size: 11px; font-weight: 700; color: var(--muted); }
-.dv-otp { flex: 1; min-width: 0; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-2); border-radius: 999px; padding: 11px 16px; color: var(--text); font-family: var(--fm); font-size: 16px; font-weight: 700; letter-spacing: 0.22em; text-align: center; outline: none; }
-.dv-otp::placeholder { letter-spacing: 0; font-family: var(--fb); font-weight: 500; font-size: 13.5px; color: var(--dim); }
-.dv-otp:focus { border-color: var(--cyan); }
-.dv-modal-box .dv-cta.dv-verify { width: auto; flex: none; padding: 12px 20px; }
-.dv-modal-box .dv-login-err { margin: 12px 0 0; }
-.dv-modal-box .dv-login-switch { margin: 16px 0 0; font-size: 13px; }
+.dv-modal-box .dv-cta.is-done { background: rgba(61, 245, 159, 0.08); color: #3df59f; box-shadow: inset 0 0 0 1px rgba(61, 245, 159, 0.3); }
+.dv-modal-box .dv-cta:disabled { background: rgba(255, 255, 255, 0.06); color: var(--dim); cursor: default; filter: none; }
+.dv-modal-box.dv-login { position: relative; max-width: 420px; padding: 32px 28px 24px; text-align: left; border-radius: 22px; background: linear-gradient(180deg, #131a2b 0%, var(--card) 140px); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.dv-x { position: absolute; top: 16px; right: 16px; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--muted); transition: color .14s, border-color .14s; }
+.dv-x:hover { color: var(--text); border-color: var(--line-2); }
+.dv-x svg { width: 15px; height: 15px; }
+.dv-login-mark { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: rgba(34, 211, 238, 0.08); border: 1px solid rgba(34, 211, 238, 0.22); }
+.dv-modal-box.dv-login h3 { margin: 18px 0 6px; font-size: 22px; }
+.dv-modal-box .dv-login-sub { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+.dv-lstep { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.dv-lstep-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.dv-lstep-head span { font-family: var(--fm); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--cyan); }
+.dv-lstep.done .dv-lstep-head span { color: #3df59f; }
+.dv-lstep-head b { font-size: 13.5px; font-weight: 600; color: var(--text); }
+.dv-otp-row { position: relative; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 12px; cursor: text; }
+.dv-otp-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 16px; }
+.dv-otp-cell { height: 52px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line-2); font-family: var(--fd); font-size: 22px; font-weight: 600; color: var(--text); transition: border-color .12s, box-shadow .12s; }
+.dv-otp-row:focus-within .dv-otp-cell.cur { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.14); }
+.dv-otp-row.bad .dv-otp-cell { border-color: rgba(255, 92, 122, 0.55); }
+.dv-modal-box .dv-login-err { margin: -2px 0 12px; color: #fda4af; font-size: 13px; }
+.dv-login-dead { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.dv-modal-box .dv-login-note { margin: 12px 0 0; font-size: 12px; color: var(--dim); }
+.dv-modal-box .dv-login-switch { margin: 18px 0 0; padding-top: 16px; border-top: 1px solid var(--line); font-size: 13px; text-align: center; }
 .dv-login-switch button { border: 0; background: none; padding: 0; color: var(--cyan); font-weight: 600; font-size: inherit; }
 .dv-user { display: inline-flex; align-items: center; gap: 8px; }
 .dv-user b { color: var(--text); font-weight: 600; }
@@ -246,4 +259,14 @@ html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
 
 /* Framed by dexvra.io: overlays sit on the reader's SCREEN (embed.js trackViewport), not in the middle of the tall frame. */
 .dv-embed .dv-modal { position: absolute; inset: auto 0 auto 0; top: var(--dv-vt, 0px); height: var(--dv-vh, 100vh); }
-.dv-embed .dv-toast { position: absolute; top: calc(var(--dv-vt, 0px) + 84px); }
+.dv-embed .dv-toast { position: absolute; top: calc(var(--dv-vt, 0px) + 14px); }
+.dv-embed .dv-modal { padding: 12px; }
+.dv-modal-box.dv-login { max-height: 100%; overflow-y: auto; }
+@media (max-width: 520px) {
+  .dv-modal-box.dv-login { padding: 22px 18px 16px; border-radius: 18px; }
+  .dv-modal-box.dv-login h3 { margin-top: 12px; font-size: 20px; }
+  .dv-lstep { margin-top: 14px; padding-top: 14px; }
+  .dv-otp-cell { height: 46px; font-size: 20px; }
+  .dv-otp-row { gap: 6px; }
+  .dv-login-mark { width: 40px; height: 40px; border-radius: 12px; }
+}

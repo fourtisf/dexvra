@@ -145,55 +145,82 @@ function LoginBox({ mode, onDone, onClose, onMode }) {
   const signup = mode === "signup";
   return (
     <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dv-modal-box">
-        <Diamond size={40} />
-        <h3>{signup ? "Create your account" : "Log in"}</h3>
-        <p>
-          {signup
-            ? "Your DexVote account is your Telegram account: no password, no email. We send a one-time code to your Telegram."
-            : "We send a one-time code to your Telegram. Type it here and you are in."}
+      <div className="dv-modal-box dv-login" role="dialog" aria-modal="true" aria-label={signup ? "Sign up" : "Log in"}>
+        <button className="dv-x" onClick={onClose} aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+        <div className="dv-login-mark">
+          <Diamond size={26} />
+        </div>
+        <h3>{signup ? "Create your account" : "Welcome back"}</h3>
+        <p className="dv-login-sub">
+          {signup ? "Your Telegram account is your DexVote account. No password, no email." : "Log in with a one-time code sent to your Telegram."}
         </p>
         {dead ? (
-          <>
+          <div className="dv-login-dead">
             <p className="dv-login-err">{dead}</p>
             <button className="dv-cta" onClick={() => setAttempt((n) => n + 1)}>
               Start again
             </button>
-          </>
+          </div>
         ) : (
           <>
-            <div className="dv-step">
-              <span>1</span>
-              <a className={`dv-cta${link ? "" : " is-waiting"}${sent ? " is-done" : ""}`} href={link ? link.url : undefined} target="_blank" rel="noopener noreferrer">
-                {!link ? "Preparing…" : sent ? "Code sent to your Telegram" : "Get my code in Telegram"}
+            <div className={`dv-lstep${sent ? " done" : ""}`}>
+              <div className="dv-lstep-head">
+                <span>Step 1</span>
+                <b>Get your code</b>
+              </div>
+              <a className={`dv-cta dv-tg${link ? "" : " is-waiting"}${sent ? " is-done" : ""}`} href={link ? link.url : undefined} target="_blank" rel="noopener noreferrer">
+                {sent ? (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M5 12.5l4.5 4.5L19 7.500" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M21.400 4.200L2.900 11.300c-.900.350-.880 1.020-.160 1.240l4.700 1.470 1.800 5.550c.220.600.400.830.840.830.430 0 .620-.200.860-.430l2.300-2.240 4.760 3.520c.880.480 1.500.230 1.720-.810l3.100-14.640c.320-1.280-.490-1.860-1.420-1.590zM8.300 13.700l9.500-6c.450-.270.860-.120.520.180l-7.900 7.150-.310 3.300-1.810-4.630z" />
+                  </svg>
+                )}
+                {!link ? "Preparing…" : sent ? "Code sent to your Telegram" : "Send code to my Telegram"}
               </a>
             </div>
-            <form className="dv-step" onSubmit={verify}>
-              <span>2</span>
-              <input
-                className="dv-otp"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="6-digit code"
-                aria-label="6-digit code"
-                maxLength={6}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              />
-              <button className="dv-cta dv-verify" type="submit" disabled={otp.length !== 6 || busy}>
-                {busy ? "Checking…" : signup ? "Sign up" : "Log in"}
+            <form className="dv-lstep" onSubmit={verify}>
+              <div className="dv-lstep-head">
+                <span>Step 2</span>
+                <b>Enter the 6-digit code</b>
+              </div>
+              <label className={`dv-otp-row${err ? " bad" : ""}`}>
+                <input
+                  className="dv-otp-input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  aria-label="6-digit code"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => {
+                    setErr("");
+                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  }}
+                />
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <span key={i} className={`dv-otp-cell${i === Math.min(otp.length, 5) ? " cur" : ""}`}>
+                    {otp[i] || ""}
+                  </span>
+                ))}
+              </label>
+              {err && <p className="dv-login-err">{err}</p>}
+              <button className="dv-cta" type="submit" disabled={otp.length !== 6 || busy}>
+                {busy ? "Checking…" : signup ? "Create account" : "Log in"}
               </button>
             </form>
-            {err && <p className="dv-login-err">{err}</p>}
+            <p className="dv-login-note">The code works once and expires in 10 minutes. Never share it.</p>
           </>
         )}
         <p className="dv-login-switch">
-          {signup ? "Already have an account?" : "New here?"}{" "}
+          {signup ? "Already have an account?" : "New to DexVote?"}{" "}
           <button onClick={() => onMode(signup ? "login" : "signup")}>{signup ? "Log in" : "Sign up"}</button>
         </p>
-        <button className="dv-close" onClick={onClose}>
-          Close
-        </button>
       </div>
     </div>
   );
