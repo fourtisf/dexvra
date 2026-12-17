@@ -558,7 +558,6 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     top: ["topRankThreshold", 1, 100],
     trending: ["trendingThreshold", 0, 1e9],
     trendhours: ["trendingDurationHours", 1, 168],
-    heartbeat: ["heartbeatMinutes", 0, 1440],
     reminder: ["reminderMinutes", 0, 10080],
     seed: ["seedLimit", 0, 50],
   };

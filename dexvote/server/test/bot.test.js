@@ -196,11 +196,9 @@ test("activation posts the ACTIVATED video, pins it, then swaps in the token's o
   expect(swap.payload.media.caption).toMatch(/DexVote is now ACTIVATED for/);
   expect(swap.payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_vote_${t._id}`);
 
-  // Heartbeat later posts the token's own video straight away, no second swap.
-  const old = new Date(Date.now() - 2 * 3600e3);
-  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: old, lastHeartbeatAt: old } });
+  // A re-activation later posts the token's own video straight away, no second swap.
   calls = [];
-  expect(await tg.jobs.postIdle("heartbeat")).toBe(1);
+  await tg.poster.postActivation(await Token.findById(t._id).lean());
   expect(sent("sendAnimation")[0].payload.animation.source.toString()).toBe("own-ONE.mp4");
   expect(sent("editMessageMedia")).toHaveLength(0);
 });
@@ -470,28 +468,29 @@ test("trending: crossing the threshold posts and pins the group alert", async ()
   expect(sent("pinChatMessage").length).toBeGreaterThan(0);
 });
 
-test("heartbeat reposts the activation banner in an idle group, once; reminder asks for votes", async () => {
+test("the ACTIVATED post goes out ONCE and is pinned; an idle group gets the reminder, never a repost", async () => {
   const t = await activated();
+  const acts = () => sent("sendPhoto").concat(sent("sendAnimation")).filter((c) => /DexVote is now ACTIVATED/.test(c.payload.caption));
+  expect(acts()).toHaveLength(1);
+  expect(sent("pinChatMessage").map((c) => c.payload.message_id)).toContain(t.cardMessageId);
   const old = new Date(Date.now() - 2 * 3600e3);
   await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: old, lastHeartbeatAt: old, lastReminderAt: old } });
   calls = [];
-  expect(await tg.jobs.postIdle("heartbeat")).toBe(1);
-  expect(sent("sendPhoto")[0].payload.caption).toMatch(/DexVote is now ACTIVATED/);
-  expect(await tg.jobs.postIdle("heartbeat")).toBe(0);
-  await Token.updateOne({ _id: t._id }, { $set: { lastHeartbeatAt: old } });
-  calls = [];
+  expect(await tg.jobs.postIdle("heartbeat")).toBe(0); // gone: no repost of the activation
   expect(await tg.jobs.postIdle("reminder")).toBe(1);
+  expect(acts()).toHaveLength(0);
   expect(sent("sendPhoto")[0].payload.caption).toMatch(/is waiting for your dexvote!/);
+  expect(await tg.jobs.postIdle("reminder")).toBe(0); // once per idle period
 });
 
 test("a group that removed the bot is muted, not retried every minute", async () => {
   const t = await activated();
-  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: null, lastHeartbeatAt: null } });
+  await Token.updateOne({ _id: t._id }, { $set: { lastVoteAt: null, lastReminderAt: null } });
   api = (m, p) => {
     if (m === "sendPhoto") throw Object.assign(new Error("403"), { description: "Forbidden: bot was kicked from the supergroup chat" });
     return fakeApi(m, p);
   };
-  expect(await tg.jobs.postIdle("heartbeat")).toBe(0);
+  expect(await tg.jobs.postIdle("reminder")).toBe(0);
   expect(tg.jobs.muted.has(String(GROUP.id))).toBe(true);
 });
 
