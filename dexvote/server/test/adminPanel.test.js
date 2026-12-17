@@ -173,7 +173,7 @@ test("awaited input is scoped: a group message or another user's DM is never con
   expect(tpl.getSaved(await Config.get(), "vote")).toBeNull();
 });
 
-test("behaviour: numbers are validated; heartbeat toggles", async () => {
+test("behaviour: numbers are validated; reminder toggles; no heartbeat", async () => {
   await tg.bot.handleUpdate(cb(OP, "dv_num_cooldownSeconds"));
   await tg.bot.handleUpdate(msg(OP, "2"));
   expect(lastText()).toMatch(/between 5 and 86400/);
@@ -181,10 +181,11 @@ test("behaviour: numbers are validated; heartbeat toggles", async () => {
   await tg.bot.handleUpdate(cb(OP, "dv_num_cooldownSeconds"));
   await tg.bot.handleUpdate(msg(OP, "30"));
   expect((await Config.get()).cooldownSeconds).toBe(30);
-  await tg.bot.handleUpdate(cb(OP, "dv_toggle_heartbeat"));
-  expect((await Config.get()).heartbeatEnabled).toBe(false);
+  await tg.bot.handleUpdate(cb(OP, "dv_toggle_reminder"));
+  expect((await Config.get()).reminderEnabled).toBe(false);
   const labels = () => sent("editMessageText").pop().payload.reply_markup.inline_keyboard.map((r) => r[0].text);
-  expect(labels()).toContain("🔄 Auto-Heartbeat 🔴 OFF");
+  expect(labels()).toContain("🕐 Reminder 🔴 OFF");
+  expect(labels().join(" ")).not.toMatch(/Heartbeat/); // the activation is posted once: nothing to set
   await tg.bot.handleUpdate(cb(OP, "dv_toggle_activationVideo"));
   expect((await Config.get()).activationVideoEnabled).toBe(false);
   expect(labels()).toContain("🎬 Activation Video 🔴 OFF");

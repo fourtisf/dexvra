@@ -84,7 +84,7 @@ Read `README.md` first; it documents every behaviour.
   - The import never runs again once a pack is stored, so operator choices are kept.
 
 ## Media
-- **Media of every DexVote post:** the ACTIVATED video for the activation and its heartbeat; for votes, reminders,
+- **Media of every DexVote post:** the ACTIVATED video for the activation, which is posted ONCE and pinned (no heartbeat repost: removed at the operator's request); for votes, reminders,
   trending and the channel mirror, the token's **own vote video**: the DexVote intro (`video/scene.html`: the token's
   card with logo, $TICKER, name · chain, "+1 vote", the Dexvoted button), rendered once per token in the background
   (`activationVideo.renderVote`, started at activation and at the first vote, `--scene intro --gif`, 960px, ~0.5 MB,

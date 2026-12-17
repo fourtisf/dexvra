@@ -3,7 +3,7 @@
 Community token voting: a **website** (also a Telegram **Mini App**) and the
 Telegram bot **@dexvrabot**. It follows Fourtis' **FourVote** system: the same
 activation flow, vote banners, buttons, 48h DexRank reset, 1,000-vote
-trending, Buy Votes packages, heartbeat and reminders.
+trending, Buy Votes packages and reminders.
 
 ```
 dexvote/
@@ -15,7 +15,7 @@ dexvote/
 │   │   ├── services/           voteService (the ONE vote path), leaderboard, rounds,
 │   │   │                       trending, buyService, tokenService
 │   │   ├── bot/                index (commands), poster (banners, pin, mirror, reports),
-│   │   │                       jobs (heartbeat, reminder, Top 50 pin, dashboard, rounds),
+│   │   │                       jobs (reminder, Top 50 pin, dashboard, rounds),
 │   │   │                       buyVotes, banner (sharp), render (captions)
 │   │   ├── lib/                telegramAuth, chain, dexscreener, wallets (Buy Votes)
 │   │   └── models/             Token, Vote, Cooldown, Voter, Config, Round, Invoice
@@ -130,8 +130,9 @@ Rules:
 - Operators (`ADMIN_IDS`) get packages free.
 - Supported chains, as FourVote: **solana, bsc, ethereum, base, tron, monad, robinhood**. Other chains get "aren't enabled yet".
 
-### Heartbeat and reminder
-- **Heartbeat:** a group with no vote for 5 minutes (`heartbeatMinutes`) gets the activation banner again.
+### Activation once, reminder
+- **The ACTIVATED post is sent once**, at activation, and pinned (the bot needs the "Pin Messages" admin right; the
+  activation reply says so when the pin fails). Nothing reposts it; a new activation replaces and unpins the old one.
 - **Reminder:** after 60 minutes (`reminderMinutes`): "⚡ $SYM is waiting for your dexvote!"
 - A group that removed the bot is muted until the bot is added again.
 
@@ -156,7 +157,7 @@ There are 4 kinds: `activation`, `vote`, `reminder`, `trending`.
 
 ### ACTIVATED video and vote clip
 DexVote posts loop one of two videos from [`video/`](video/README.md):
-- **ACTIVATED** (`scene-activated.html`): the activation post and its heartbeat reposts. A transparent 3D Dexvra
+- **ACTIVATED** (`scene-activated.html`): the activation post. A transparent 3D Dexvra
   diamond rolls a switch ON, then "ACTIVATED for [logo] $TICKER".
 - **Vote video** (`scene.html`, 8 s): every vote banner, the "waiting for your dexvote" reminder, trending alerts and
   the channel mirror. The Dexvra diamond becomes the DexVote logo, then the token's card ([logo] $TICKER, name · chain)
@@ -168,7 +169,7 @@ It is sent with `sendAnimation` without an audio track, so Telegram shows it as 
 1. **At once:** the generic video in `server/assets/activated.mp4` (no token on it), so activation never waits.
 2. **In the background:** the server renders the token's own video, about 40 s, one at a time, cached in `DATA_DIR/videos`.
    When it is ready, it replaces the media of the pinned post (`editMessageMedia`, same caption and buttons).
-   Heartbeats after that post the token's own video straight away.
+   A later re-activation posts the token's own video straight away.
 3. **Fallback:** if a group refuses animations, the banner photo is posted instead.
    - `/dvsettings` → ⏱ Behaviour → 🎬 Activation Video turns the video off for all groups.
    - Telegram's `file_id` is reused, so each file is uploaded once.
@@ -198,7 +199,7 @@ For operators (`ADMIN_IDS`), in a DM with @dexvrabot. Everything FourVote's pane
 | 🪙 **Tokens** | add a token manually (votable on the website), edit a token's votes, list all, reset votes, pause/resume, delete, reset the period for all tokens, unpause all |
 | 🎬 **Banners & Media** | upload the activation / vote / reminder / trending base image, 🔬 test each one, reset to built-in, 🧹 regenerate all, 🎨 logo overlay (logo size/position, ticker size/position) |
 | ✨ **Look & Wording** | ✏️ **edit every message template** (premium emoji and formatting are kept), 📦 **import the Dexvra emoji pack** + premium emoji per slot (31 slots, every emoji the bot writes), rank emojis 1–20, chain emojis, ⚡ DexVote button link, brand name and handle |
-| ⏱ **Behaviour & Timing** | cooldown, activation video on/off, auto-heartbeat on/off + interval, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
+| ⏱ **Behaviour & Timing** | cooldown, activation video on/off, reminder on/off + interval, period, trending threshold + duration, seeded tokens, vote cap |
 | 💰 **Buy Votes Pricing** | price of every package on every chain |
 | 🛡 **Moderation & Stats** | stats dashboard, ban / unban |
 

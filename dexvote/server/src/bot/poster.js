@@ -111,7 +111,7 @@ function createPoster(
 
   /**
    * The media of a DexVote post: the ACTIVATED video for the activation (and
-   * its heartbeat), the vote clip for votes, reminders and trending. The drawn
+   * nothing else), the vote clip for votes, reminders and trending. The drawn
    * banner photo is only the fallback when video is off or Telegram refuses it.
    */
   const VOTE_KINDS = new Set(["vote", "reminder", "trending"]);

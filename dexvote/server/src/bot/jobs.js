@@ -1,12 +1,14 @@
 "use strict";
 /**
- * Timers (FourVote's heartbeat, reminder, fourRankPinner, reportsSummary
+ * Timers (FourVote's reminder, fourRankPinner, reportsSummary
  * and the round watchdog):
  *
- *   heartbeat  every 60s: a group idle for `heartbeatMinutes` (no vote, no
- *              heartbeat) gets the activation banner again — max 20/tick
  *   reminder   every 60s: idle for `reminderMinutes` → "$X is waiting for
- *              your dexvote!" (skipped when a heartbeat just went out)
+ *              your dexvote!" — max 20/tick
+ *
+ *   The ACTIVATED post is sent ONCE, at activation, and pinned. There is no
+ *   heartbeat repost: an operator asked for exactly one per activation, and a
+ *   repost every few idle minutes buried the pinned card under copies of it.
  *   board      ONE pinned "DexRank — Top 50" in DEXVOTE_CHANNEL, edited in
  *              place (2s debounce after a vote + a 15s poll)
  *   summary    ONE pinned dashboard in DEXVOTE_REPORTS_CHANNEL
@@ -49,18 +51,14 @@ function createJobs(telegram, poster, { log = console } = {}) {
   }
 
   async function postIdle(kind) {
+    // The activation is posted once (postActivation); nothing reposts it.
+    if (kind !== "reminder") return 0;
     const cfg = await Config.get();
-    const enabled = kind === "heartbeat" ? cfg.heartbeatEnabled !== false : cfg.reminderEnabled !== false;
-    const minutes = kind === "heartbeat" ? cfg.heartbeatMinutes : cfg.reminderMinutes;
-    if (!enabled || !(minutes > 0)) return 0;
-    const field = kind === "heartbeat" ? "lastHeartbeatAt" : "lastReminderAt";
+    const minutes = cfg.reminderMinutes;
+    if (cfg.reminderEnabled === false || !(minutes > 0)) return 0;
+    const field = "lastReminderAt";
     const q = idleQuery(field, minutes);
-    if (kind === "reminder" && cfg.heartbeatEnabled !== false && cfg.heartbeatMinutes > 0) {
-      // A heartbeat just went out: a reminder on top of it is noise.
-      const recent = new Date(Date.now() - Math.min(minutes, 10) * 60000);
-      q.$and.push({ $or: [{ lastHeartbeatAt: null }, { lastHeartbeatAt: { $lt: recent } }] });
-    }
-    const stale = await Token.find(q).sort({ lastHeartbeatAt: 1 }).limit(PER_TICK).lean();
+    const stale = await Token.find(q).sort({ [field]: 1 }).limit(PER_TICK).lean();
     let sent = 0;
     for (const token of stale) {
       if (muted.has(token.groupId)) continue;
@@ -68,7 +66,6 @@ function createJobs(telegram, poster, { log = console } = {}) {
       await Token.updateOne({ _id: token._id }, { $set: { [field]: new Date() } });
       const res = await poster.groupQ.enqueue(token.groupId, `${kind}:${token._id}`, async () => {
         try {
-          if (kind === "heartbeat") return await poster.postActivation(token, { pin: false });
           const ctx = await poster.context(token);
           return await poster.sendBanner(
             token.groupId,
@@ -233,7 +230,6 @@ function createJobs(telegram, poster, { log = console } = {}) {
     timers.push(t, first);
   }
   function start() {
-    every(() => postIdle("heartbeat"), TICK_MS, "heartbeat", 15000);
     every(() => postIdle("reminder"), TICK_MS, "reminder", 30000);
     every(announceRounds, 30000, "rounds", 5000);
     if (config.announceChannel) every(updateBoard, 15000, "board", 10000);
