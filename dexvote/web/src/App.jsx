@@ -234,35 +234,48 @@ function LiveBadge({ on, updatedAt }) {
   );
 }
 
-function Podium({ rows, score, scoreLabel, ...vote }) {
-  const order = rows.length === 3 ? [rows[1], rows[0], rows[2]] : rows;
+/* The leaders: three cards, #1 first and widest. */
+function Podium({ rows, score, scoreLabel, share, ...vote }) {
   return (
     <div className={`dv-podium n${rows.length}`}>
-      {order.map((r) => (
-        <div key={r.tokenKey} className={`dv-pod rank-${r.rank}`}>
-          <Medal rank={r.rank} size={r.rank === 1 ? 40 : 32} />
-          <Logo url={r.logoUrl} symbol={r.symbol} size={r.rank === 1 ? 76 : 60} />
-          <TokenLink r={r} className="dv-pod-sym">
-            ${r.symbol}
-          </TokenLink>
-          <ChainTag chain={r.chain} />
-          <Hot r={r} />
-          <div className="dv-pod-votes">{fmt(score(r))}</div>
-          <div className="dv-pod-label">{scoreLabel}</div>
+      {rows.map((r) => (
+        <article key={r.tokenKey} className={`dv-pod rank-${r.rank}`}>
+          <div className="dv-pod-top">
+            <Medal rank={r.rank} size={30} />
+            <Hot r={r} />
+            <ChainTag chain={r.chain} />
+          </div>
+          <div className="dv-pod-id">
+            <Logo url={r.logoUrl} symbol={r.symbol} size={r.rank === 1 ? 56 : 48} />
+            <div className="dv-pod-name">
+              <TokenLink r={r} className="dv-pod-sym">
+                ${r.symbol}
+              </TokenLink>
+              <span>{r.name}</span>
+            </div>
+          </div>
+          <div className="dv-pod-score">
+            <b>{fmt(score(r))}</b>
+            <span>{scoreLabel}</span>
+          </div>
+          <div className="dv-bar" aria-hidden="true">
+            <i style={{ width: `${share(r)}%` }} />
+          </div>
           <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
-        </div>
+        </article>
       ))}
     </div>
   );
 }
 
-function Row({ r, score, scoreLabel, ...vote }) {
+/* One line of the board: rank, token, share of the leader's votes, votes, vote. */
+function Row({ r, score, share, ...vote }) {
   return (
     <div className="dv-row">
       <div className="dv-rank">
         <RankBadge rank={r.rank} />
       </div>
-      <Logo url={r.logoUrl} symbol={r.symbol} />
+      <Logo url={r.logoUrl} symbol={r.symbol} size={36} />
       <div className="dv-row-main">
         <div className="dv-row-sym">
           <TokenLink r={r}>${r.symbol}</TokenLink>
@@ -271,10 +284,10 @@ function Row({ r, score, scoreLabel, ...vote }) {
         </div>
         <div className="dv-row-name">{r.name}</div>
       </div>
-      <div className="dv-row-votes">
-        <b>{fmt(score(r))}</b>
-        <span>{scoreLabel}</span>
+      <div className="dv-bar dv-row-bar" aria-hidden="true">
+        <i style={{ width: `${share(r)}%` }} />
       </div>
+      <div className="dv-row-votes">{fmt(score(r))}</div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
     </div>
   );
@@ -487,17 +500,25 @@ export default function App() {
   const cooldown = period?.cooldownSeconds || 60;
   const roundHours = period?.periodDays ? Math.round(period.periodDays * 24) : 48;
 
+  // Each bar is the token's votes against the leader's: the race at a glance.
+  const top = rows.reduce((m, r) => Math.max(m, Number(score(r)) || 0), 0);
+  const share = (r) => {
+    const v = Number(score(r)) || 0;
+    return top > 0 && v > 0 ? Math.max(3, Math.round((v / top) * 100)) : 0;
+  };
+  const addUrl = botUser ? `https://t.me/${botUser}?startgroup=dexvote` : "";
+
   return (
     <div className="dv-app">
-      <header className="dv-header">
+      <header className="dv-top">
         <a className="dv-brand" href={siteRoot()}>
-          <Diamond size={34} />
+          <Diamond size={30} />
           <span>
             <span className="dv-brand-name">{brand}</span>
-            <span className="dv-brand-sub">by Dexvra</span>
+            <span className="dv-brand-sub">Vote your token to the top</span>
           </span>
         </a>
-        <div className="dv-header-right">
+        <div className="dv-top-right">
           {!inTelegram && !embedded && (
             <a className="dv-ghost" href="https://dexvra.io" target="_top">
               dexvra.io
@@ -517,197 +538,167 @@ export default function App() {
               </button>
             ) : (
               <button className="dv-signin" onClick={() => setShowLogin(true)}>
-                Sign in
+                Sign in to vote
               </button>
             ))}
         </div>
       </header>
 
-      <section className="dv-hero">
-        <span className="dv-eyebrow">
-          <span className="dv-live-dot" />
-          {period?.round ? `Round ${period.round} · live` : "Live voting"}
-        </span>
-        <h1>Vote your token to the top</h1>
-        <p>
-          Community-powered rankings for every chain. One vote every {cooldown}s per person — DexRank resets every {roundHours}h.
-        </p>
-        {period?.secondsLeft != null && (
-          <>
-            <div className="dv-cd-label">DexRank resets in</div>
-            <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
-          </>
-        )}
-        <div className="dv-cta">
-          {botUser && (
-            <a className="dv-btn dv-btn-primary" href={`https://t.me/${botUser}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
-              <PackEmoji id="rocket" size={18} fallback="🚀" /> Add DexVote to your group
-            </a>
+      <div className="dv-grid">
+        {/* The round: time left and the numbers, always next to the board. */}
+        <section className="dv-card dv-roundcard">
+          <div className="dv-roundcard-head">
+            <span className="dv-eyebrow">
+              <span className="dv-live-dot" />
+              {period?.round ? `Round ${period.round}` : "Live voting"}
+            </span>
+            <LiveBadge on={liveOn && !error} updatedAt={updatedAt} />
+          </div>
+          {period?.secondsLeft != null && (
+            <>
+              <div className="dv-cd-label">DexRank resets in</div>
+              <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
+            </>
           )}
-          <a className="dv-btn dv-btn-soft" href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
-            <PackEmoji id="megaphone" size={18} fallback="📣" /> Join {channel}
-          </a>
-        </div>
-      </section>
-
-      {view !== "rounds" && (
-        <div className="dv-stats">
-          <div className="dv-stat">
-            <span className="dv-stat-icon">
-              <PackEmoji id="coin" size={26} fallback="🪙" />
-            </span>
-            <div>
+          <div className="dv-stats">
+            <div className="dv-stat">
               <b>{fmt(rows.length)}</b>
-              <span>{view === "trending" ? "Tokens trending" : "Tokens ranked"}</span>
-              <LiveBadge on={liveOn && !error} updatedAt={updatedAt} />
+              <span>{view === "trending" ? "Trending" : "Tokens"}</span>
             </div>
-          </div>
-          <div className="dv-stat">
-            <span className="dv-stat-icon">
-              <PackEmoji id="bolt" size={26} fallback="⚡" />
-            </span>
-            <div>
+            <div className="dv-stat">
               <b>{fmt(totalVotes)}</b>
-              <span>{view === "trending" ? "Votes in 24h" : "Votes this round"}</span>
+              <span>{view === "trending" ? "Votes 24h" : "Votes"}</span>
             </div>
-          </div>
-          <div className="dv-stat">
-            <span className="dv-stat-icon">
-              <PackEmoji id="stopwatch" size={26} fallback="⏱" />
-            </span>
-            <div>
+            <div className="dv-stat">
               <b>{cooldown}s</b>
-              <span>Vote cooldown</span>
+              <span>Cooldown</span>
             </div>
           </div>
-        </div>
-      )}
+        </section>
 
-      <nav className="dv-tabs">
-        {TABS.map((t) => (
-          <button key={t.id} className={view === t.id ? "active" : ""} onClick={() => setView(t.id)}>
-            <PackEmoji id={t.icon} size={18} />
-            {t.label}
-          </button>
-        ))}
-      </nav>
-
-      {view !== "rounds" && (
-        <div className="dv-search-wrap">
-          <SearchIcon />
-          <input className="dv-search" placeholder="Search symbol, name or address" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </div>
-      )}
-
-      <main>
-        {loading && !rows.length && view !== "rounds" ? (
-          <div className="dv-list">
-            {[0, 1, 2, 3].map((i) => (
-              <div key={i} className="dv-skel" />
-            ))}
-          </div>
-        ) : error && !rows.length ? (
-          <div className="dv-empty">
-            ⚠️ {error}
-            <button className="dv-vote" onClick={load}>
-              Retry
-            </button>
-          </div>
-        ) : view === "rounds" ? (
-          <PastRounds rounds={rounds} />
-        ) : !filtered.length ? (
-          <div className="dv-empty">
-            <PackEmoji id="search" size={36} fallback="🔎" />
-            {query ? "No token matches your search." : "No votes yet this round — be the first."}
-            {!query && botUser && (
-              <p>
-                Projects: add{" "}
-                <a href={`https://t.me/${botUser}?startgroup=dexvote`} target="_blank" rel="noopener noreferrer">
-                  @{botUser}
-                </a>{" "}
-                to your group and send <code>/dvsetup &lt;CA&gt;</code>.
-              </p>
+        <main className="dv-main">
+          <div className="dv-toolbar">
+            <nav className="dv-tabs">
+              {TABS.map((t) => (
+                <button key={t.id} className={view === t.id ? "active" : ""} onClick={() => setView(t.id)}>
+                  <PackEmoji id={t.icon} size={16} />
+                  {t.label}
+                </button>
+              ))}
+            </nav>
+            {view !== "rounds" && (
+              <div className="dv-search-wrap">
+                <SearchIcon />
+                <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
             )}
           </div>
-        ) : (
-          <>
-            {podium.length > 0 && <Podium rows={podium} score={score} scoreLabel={scoreLabel} {...voteProps} />}
-            <div className="dv-list">
-              {rest.map((r) => (
-                <Row key={r.tokenKey} r={r} score={score} scoreLabel={scoreLabel} {...voteProps} />
+
+          {loading && !rows.length && view !== "rounds" ? (
+            <div className="dv-card dv-board">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="dv-skel" />
               ))}
             </div>
-          </>
-        )}
-      </main>
-
-      <section className="dv-section">
-        <div className="dv-section-head">
-          <h2>How DexVote works</h2>
-          <p>Bring your community, climb DexRank, get seen across Dexvra.</p>
-        </div>
-        <div className="dv-features">
-          <div className="dv-feature">
-            <div className="dv-feature-icon">
-              <PackEmoji id="rocket" size={28} fallback="🚀" />
+          ) : error && !rows.length ? (
+            <div className="dv-empty">
+              ⚠️ {error}
+              <button className="dv-vote" onClick={load}>
+                Retry
+              </button>
             </div>
-            <div>
-              <h3>Activate in your group</h3>
-              <p>
-                Add {botUser ? `@${botUser}` : "the bot"} to your Telegram group and send <code>/dvsetup</code> with your contract address. The vote card is pinned for you.
-              </p>
+          ) : view === "rounds" ? (
+            <PastRounds rounds={rounds} />
+          ) : !filtered.length ? (
+            <div className="dv-empty">
+              <PackEmoji id="search" size={36} fallback="🔎" />
+              {query ? "No token matches your search." : "No votes yet this round — be the first."}
+              {!query && botUser && (
+                <p>
+                  Projects: add{" "}
+                  <a href={addUrl} target="_blank" rel="noopener noreferrer">
+                    @{botUser}
+                  </a>{" "}
+                  to your group and send <code>/dvsetup &lt;CA&gt;</code>.
+                </p>
+              )}
             </div>
-          </div>
-          <div className="dv-feature">
-            <div className="dv-feature-icon">
-              <PackEmoji id="bolt" size={28} fallback="⚡" />
-            </div>
-            <div>
-              <h3>Vote every {cooldown} seconds</h3>
-              <p>Holders tap ⚡ Dexvote It! in the group or vote right here. Every vote posts a banner in your group and on {channel}.</p>
-            </div>
-          </div>
-          <div className="dv-feature">
-            <div className="dv-feature-icon">
-              <PackEmoji id="trophy" size={28} fallback="🏆" />
-            </div>
-            <div>
-              <h3>{roundHours}h rounds, real winners</h3>
-              <p>DexRank resets every {roundHours} hours. The final Top 3 of each round is kept on the Winners board for good.</p>
-            </div>
-          </div>
-          <div className="dv-feature">
-            <div className="dv-feature-icon">
-              <PackEmoji id="fire" size={28} fallback="🔥" />
-            </div>
-            <div>
-              <h3>Hit DexTrending</h3>
-              <p>
-                {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} puts your token on DexTrending
-                {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}. Need a push? Buy Votes in the bot.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer className="dv-footer">
-        <Diamond size={26} />
-        <div className="dv-footer-links">
-          <a href="https://dexvra.io" target="_top">
-            dexvra.io
-          </a>
-          {botUser && (
-            <a href={`https://t.me/${botUser}`} target="_blank" rel="noopener noreferrer">
-              @{botUser}
-            </a>
+          ) : (
+            <>
+              {podium.length > 0 && <Podium rows={podium} score={score} scoreLabel={scoreLabel} share={share} {...voteProps} />}
+              {rest.length > 0 && (
+                <div className="dv-card dv-board">
+                  <div className="dv-board-head">
+                    <span>#</span>
+                    <span>Token</span>
+                    <span className="dv-board-head-votes">{scoreLabel}</span>
+                  </div>
+                  {rest.map((r) => (
+                    <Row key={r.tokenKey} r={r} score={score} share={share} {...voteProps} />
+                  ))}
+                </div>
+              )}
+            </>
           )}
-          <a href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
-            {channel}
-          </a>
-        </div>
-        <span>DexVote by Dexvra — community voting, no fake votes.</span>
-      </footer>
+        </main>
+
+        <aside className="dv-info">
+          <section className="dv-card dv-project">
+            <h2>Got a token?</h2>
+            <p>Put it on DexRank and let your community vote it up.</p>
+            {addUrl && (
+              <a className="dv-btn dv-btn-primary" href={addUrl} target="_blank" rel="noopener noreferrer">
+                <PackEmoji id="rocket" size={18} fallback="🚀" /> Add DexVote to your group
+              </a>
+            )}
+            <a className="dv-btn dv-btn-soft" href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+              <PackEmoji id="megaphone" size={18} fallback="📣" /> Join {channel}
+            </a>
+          </section>
+
+          <section className="dv-card dv-how">
+            <h2>How DexVote works</h2>
+            <ol>
+              <li>
+                <b>Activate in your group</b>
+                Add {botUser ? `@${botUser}` : "the bot"} to your Telegram group and send <code>/dvsetup</code> with your contract address.
+              </li>
+              <li>
+                <b>Vote every {cooldown} seconds</b>
+                Tap Dexvote here or in the group. Every vote posts a banner in the group and on {channel}.
+              </li>
+              <li>
+                <b>Reach DexTrending</b>
+                {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} puts the token on DexTrending
+                {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}.
+              </li>
+              <li>
+                <b>{roundHours}h rounds</b>
+                All votes reset every {roundHours} hours. The Top 3 of each round stays on Winners.
+              </li>
+            </ol>
+          </section>
+        </aside>
+      </div>
+
+      {!embedded && (
+        <footer className="dv-footer">
+          <div className="dv-footer-links">
+            <a href="https://dexvra.io" target="_top">
+              dexvra.io
+            </a>
+            {botUser && (
+              <a href={`https://t.me/${botUser}`} target="_blank" rel="noopener noreferrer">
+                @{botUser}
+              </a>
+            )}
+            <a href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+              {channel}
+            </a>
+          </div>
+          <span>DexVote by Dexvra — community voting, no fake votes.</span>
+        </footer>
+      )}
 
       {showLogin && !inTelegram && (
         <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && setShowLogin(false)}>

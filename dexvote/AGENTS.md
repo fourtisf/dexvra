@@ -41,6 +41,11 @@ Read `README.md` first; it documents every behaviour.
 - Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
+- **Layout (2026-12-17 redesign):** the board comes first. One top line (name, "Sign in to vote"); then a grid: the
+  board (tabs + search on one toolbar, the three leaders as cards, the rest as ONE panel with a line per token and a
+  bar = share of the leader's votes) with the round card (countdown, tokens / votes / cooldown, "● Live"), "Got a
+  token?" and "How DexVote works" beside it from 1000px, stacked round → board → guide on phones. No hero, and no
+  footer when embedded (dexvra.io has its own).
 - **Look:** Dexvra brand (navy, cyan → blue, the blue diamond `web/public/favicon.svg`; no purple). The site shows the
   pack's animated emoji from dexvra.io's `/brand/emoji/<id>.webm` (medals, chain logos, rank badges 1–20, icons) via
   `PackEmoji`; Apple WebKit cannot draw VP9 alpha, so it gets the plain fallback. dexvra.io's sidebar links `/dexvote`.
