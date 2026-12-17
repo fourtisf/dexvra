@@ -3229,30 +3229,59 @@ body{background:var(--x-bg)}
 .mv-skr{height:60px;padding:0}
 @media (max-width:760px){.mv-list{height:306px}}
 
-/* ── Market Movers in motion (2026-12-17, "saya ingin ada animasi premumnya")
-   Quiet and short: rows rise in one after another when the card first draws
-   and when the timeframe changes (never on the 30s refresh); a card lifts and
-   its own accent glows from the top edge on hover; the leader's chip gets one
-   slow sheen. All of it is off under prefers-reduced-motion. */
-.mv-card{transition:transform .28s cubic-bezier(.2,.7,.2,1),border-color .28s,box-shadow .28s}
-.mv-card::after{content:"";position:absolute;inset:0 0 auto;height:120px;pointer-events:none;opacity:0;transition:opacity .35s;
-  background:radial-gradient(60% 100% at 50% 0,var(--accbg),transparent 72%)}
-.mv-card:hover{border-color:var(--accbd)}
+/* ── Market Movers in motion (2026-12-17, "saya ingin ada animasi premumnya",
+   then "animasi premium")
+
+   · ENTRANCE, when the section scrolls into view (it is below the fold): the
+     three cards rise in turn, then each card's rows, and every percentage
+     counts up to its reading. A new timeframe replays the rows; the 30s
+     refresh replays nothing.
+   · HOVER: the card lifts, a light in its own accent follows the pointer, and
+     a thin beam of that accent travels round its border.
+   · AT REST: the leader's coin breathes a ring of its card's accent and its
+     chip takes one slow sheen.
+   Everything that moves is off under prefers-reduced-motion. */
+@property --mvang{syntax:"<angle>";initial-value:0deg;inherits:false}
+.mv-card{transition:transform .32s cubic-bezier(.2,.7,.2,1),border-color .32s,box-shadow .32s}
+/* the light under the pointer */
+.mv-card::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;
+  background:radial-gradient(260px circle at var(--mx,50%) var(--my,0px),var(--accbg),transparent 70%)}
 .mv-card:hover::after{opacity:1}
-.mv-badge{transition:transform .28s cubic-bezier(.2,.7,.2,1)}
-.mv-card:hover .mv-badge{transform:scale(1.08) rotate(-4deg)}
+/* the beam round the border: a conic gradient shown only in the 1px ring */
+.mv-card::before{content:"";position:absolute;inset:0;height:auto;padding:1px;border-radius:inherit;pointer-events:none;opacity:0;z-index:1;
+  background:conic-gradient(from var(--mvang),transparent 0 62%,var(--accs) 78%,#fff 82%,var(--accs) 86%,transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .35s}
+.mv-card:hover::before{opacity:1}
+.mv-card:hover{border-color:var(--accbd);box-shadow:var(--lm-top),0 26px 60px -28px rgba(0,0,0,.9),0 0 46px -22px var(--accs)}
+.mv-head,.mv-list{position:relative;z-index:2}
+.mv-badge{transition:transform .32s cubic-bezier(.2,.7,.2,1),box-shadow .32s}
+.mv-card:hover .mv-badge{transform:scale(1.1) rotate(-5deg);box-shadow:0 0 22px -4px var(--accs)}
 .mv-all svg{transition:transform .2s}
 .mv-all:hover svg{transform:translateX(3px)}
+.mv-row{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
 .mv-row .coin{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
-.mv-row:hover .coin{transform:scale(1.07)}
-.mv-pct{position:relative;overflow:hidden;transition:background-color .2s,border-color .2s}
-.mv-row:hover .mv-pct.up{border-color:rgba(52,211,153,.42)}
-.mv-row:hover .mv-pct.dn{border-color:rgba(248,113,133,.42)}
-@keyframes mvIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@keyframes mvSheen{0%,72%{transform:translateX(-140%) skewX(-18deg)}100%{transform:translateX(260%) skewX(-18deg)}}
+.mv-row:hover .coin{transform:scale(1.08)}
+.mv-pct{position:relative;overflow:hidden;font-variant-numeric:tabular-nums;transition:background-color .2s,border-color .2s,box-shadow .2s}
+.mv-row:hover .mv-pct.up{border-color:rgba(52,211,153,.5);box-shadow:0 0 18px -6px rgba(52,211,153,.7)}
+.mv-row:hover .mv-pct.dn{border-color:rgba(248,113,133,.5);box-shadow:0 0 18px -6px rgba(248,113,133,.7)}
+@keyframes mvCard{from{opacity:0;transform:translateY(26px) scale(.975);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes mvIn{from{opacity:0;transform:translateX(-14px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes mvSheen{0%,70%{transform:translateX(-140%) skewX(-18deg)}100%{transform:translateX(280%) skewX(-18deg)}}
+@keyframes mvBeam{to{--mvang:360deg}}
+@keyframes mvHalo{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px var(--accbg),0 0 20px -2px var(--accs)}}
 @media (prefers-reduced-motion:no-preference){
-  .mv-card:hover{transform:translateY(-3px)}
-  .mv-row{animation:mvIn .5s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*55ms + 60ms)}
+  .mv-wait .mv-card{opacity:0}
+  .mv-seen .mv-card{animation:mvCard .7s cubic-bezier(.2,.7,.2,1) both}
+  .mv-seen .mv-card:nth-child(2){animation-delay:.12s}
+  .mv-seen .mv-card:nth-child(3){animation-delay:.24s}
+  .mv-card:hover{transform:translateY(-4px)}
+  .mv-card:hover::before{animation:mvBeam 3.2s linear infinite}
+  .mv-row{animation:mvIn .55s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 180ms)}
+  .mv-card:nth-child(2) .mv-row{animation-delay:calc(var(--i,0)*60ms + 300ms)}
+  .mv-card:nth-child(3) .mv-row{animation-delay:calc(var(--i,0)*60ms + 420ms)}
+  .mv-row:hover{transform:translateX(4px)}
+  .mv-row:first-child .coin{border-radius:50%;animation:mvHalo 3.4s ease-in-out infinite}
   .mv-row:first-child .mv-pct:not(.none)::after{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;pointer-events:none;
-    background:linear-gradient(90deg,transparent,rgba(255,255,255,.2),transparent);animation:mvSheen 4.5s ease-in-out infinite}
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.26),transparent);animation:mvSheen 4s ease-in-out infinite}
 }
