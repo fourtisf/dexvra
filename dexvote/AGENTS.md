@@ -67,6 +67,9 @@ Read `README.md` first; it documents every behaviour.
   - One mailbox = one voter as far as an email can say: case, `+tags` and Gmail dots are folded, throwaway-mail domains
     refused, one address mailed at most once a minute and 6 times an hour (`services/emailLogin.js`,
     `test/emailLogin.test.js`). An email is still weaker than a Telegram id: watch the reports channel for abuse.
+  - **dexvra.io's header has the same Log in**, beside Connect Wallet (`src/components/AccountLogin.tsx`,
+    `src/lib/account.ts`): it calls this API at `/dexvote/api` and keeps the session under the SAME localStorage key
+    (`dexvote.session`), and both sides listen for `storage`, so a login or logout on either side reaches the other.
   - The Mini App still signs in by Telegram itself; the bot's `/start dvlogin_` code and `/api/auth/link` still exist
     server-side but the website no longer uses them. Framed by dexvra.io, the login box and toasts follow the reader's
     screen (`embed.js` `trackViewport`).

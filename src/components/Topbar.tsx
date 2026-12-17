@@ -17,6 +17,7 @@ import { changeReading } from "@/lib/home";
 import { parseDsLink } from "@/lib/dsPairLink";
 import { MarketStats } from "./MarketStats";
 import { OPEN_MENU_EVENT } from "./BottomNav";
+import { AccountLogin } from "./AccountLogin";
 
 /** What /api/token-preview hands back for a contract nobody has listed. */
 interface UnlistedHit {
@@ -289,6 +290,7 @@ export function Topbar() {
           header goes back to brand · search · menu · wallet · List Token and
           the home page carries this line instead. */}
       <MarketStats className="hdr-stats" />
+      <AccountLogin />
       <div className="wallet-wrap">
         <button
           className={`btn-wallet ${wallet ? "connected" : ""}`}
