@@ -102,9 +102,9 @@ button { font: inherit; cursor: pointer; }
 .dv-medal.m3 { color: var(--bronze); background: rgba(212, 138, 78, 0.11); box-shadow: inset 0 0 0 1px rgba(212, 138, 78, 0.34); }
 .dv-round-rank { display: inline-grid; place-items: center; width: 30px; color: var(--dim); font-family: var(--fm); font-weight: 700; font-size: 12.5px; }
 .dv-bolt { width: 13px; height: 13px; flex: none; }
-.dv-chain { display: inline-flex; align-items: center; gap: 5px; font-family: var(--fm); font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px 2px 5px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; flex: none; }
-.dv-chain.no-icon { padding-left: 8px; }
-.dv-chain img { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.dv-chain { display: inline-flex; align-items: center; flex: none; }
+.dv-chain.no-icon { font-family: var(--fm); font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.06em; white-space: nowrap; }
+.dv-chain img { width: 16px; height: 16px; border-radius: 50%; display: block; }
 
 /* ── the three leaders ── */
 .dv-podium { display: grid; gap: 12px; margin-bottom: 14px; }
@@ -230,7 +230,7 @@ button { font: inherit; cursor: pointer; }
   .dv-row:first-of-type { border-top: 0; }
   .dv-row-bar { display: none; }
   .dv-row .dv-vote, .dv-pod .dv-vote { min-width: 0; padding: 7px 12px; }
-  .dv-row .dv-chain { display: none; }
+  .dv-row .dv-chain.no-icon { display: none; }
   .dv-cd-cell b { font-size: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {

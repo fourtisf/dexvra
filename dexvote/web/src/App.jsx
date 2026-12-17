@@ -31,10 +31,12 @@ function ChainTag({ chain }) {
   const c = String(chain || "").toLowerCase();
   const [noLogo, setNoLogo] = useState(false);
   if (!c) return null;
+  const name = CHAIN_NAMES[c] || c;
+  // Logo only (operator's choice); the name is the tooltip, and the text is shown only when there is no logo file.
+  if (noLogo) return <span className="dv-chain no-icon">{name}</span>;
   return (
-    <span className={`dv-chain${noLogo ? " no-icon" : ""}`}>
-      {!noLogo && <img src={`/chains/${encodeURIComponent(c)}.svg`} alt="" width="14" height="14" onError={() => setNoLogo(true)} />}
-      {CHAIN_NAMES[c] || c}
+    <span className="dv-chain" title={name}>
+      <img src={`/chains/${encodeURIComponent(c)}.svg`} alt={name} width="16" height="16" onError={() => setNoLogo(true)} />
     </span>
   );
 }

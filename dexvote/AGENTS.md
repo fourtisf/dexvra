@@ -51,7 +51,7 @@ Read `README.md` first; it documents every behaviour.
   Inter for text, ONE accent (cyan). Vote buttons are quiet outlined pills that fill on hover (only rank 1's is solid);
   the top 3 cards carry a gold / silver / bronze hairline. No gradients on buttons, no glow, no purple. **The website
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
-  pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains use dexvra.io's own
+  pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
