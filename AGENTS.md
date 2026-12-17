@@ -11,7 +11,8 @@ Dexvra is a multi-chain token listing & discovery platform:
   Gradient `#9FF8FF → #22D3EE → #12B9E0`, deep blue `#2563EB`.
   Files are in `public/brand/` (`logomark.png`, `logo-horizontal-*.png`) and the vector is `public/icons/icon.svg`.
 - **Palette:** deep navy background (`#03040A`–`#0B0D26`), cyan `#22D3EE`, blue `#2563EB`, light `#7DF9FF`.
-- **Font:** Inter / Inter Display.
+- **Font:** Inter / Inter Display for text and table figures; Sora for titles and headline figures
+  (site theme layer "DEXVRA LUMEN" at the end of `src/app/globals.css`, 2026-12-17: the DexVote look on the whole site).
 - **Originality:** artwork, animation and layouts are Dexvra's own. Do not copy other products' designs
   (MoonVote, FourVote, Fourtis…), even when asked to make something "like" them. Take the idea, not the look.
 

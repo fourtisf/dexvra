@@ -2793,3 +2793,145 @@ a.tick-item:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 .modal.acct-modal .acct-brand{margin-bottom:18px}
 .acct-field input{height:48px}
 .acct-cta{height:48px}
+
+/* ============================================================
+   DEXVRA LUMEN — the whole site in the look the operator accepted for
+   DexVote ("ui ux dexvra skrg jelek", 2026-12-17)
+
+   The STRUCTURE stays the one the operator picked (the rail, the market line,
+   the terminal table, the ten-card spotlight). What changes is the surface:
+   deeper navy, panels with a fine white hairline and one soft top light,
+   Sora for titles and headline figures, larger radii, roomier rows, a quiet
+   lift on the things you can open, and ONE ambient cyan light at the top of
+   the page. No hero, no podium, no gradients on buttons.
+
+   Built on DEXVRA TERMINAL above. The pinned table cells paint solid colours
+   from the same tokens (--x-panel, --x-head, --x-hover), so the board itself
+   carries no gradient: retuning the tokens is what keeps them seamless.
+   The header keeps NO backdrop-filter (the pinned search, see TERMINAL).
+   ============================================================ */
+:root{
+  --fd:'Sora','Inter',-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;
+  --x-bg:#070A11; --x-panel:#0D1119; --x-head:#111622; --x-hover:#141A27; --x-on:#1B2231;
+  --x-line:#1A202C; --x-line2:#283041; --x-div:#131824;
+  --text:#EEF1F6; --muted:#98A0AE; --faint:#646C7B;
+  --lm-r:16px; --lm-hair:rgba(255,255,255,.075);
+  --lm-top:inset 0 1px 0 rgba(255,255,255,.045);
+  --lm-drop:0 18px 40px -26px rgba(0,0,0,.85);
+}
+body{background:var(--x-bg)}
+/* the one ambient light: fixed behind everything, never on a surface */
+.app::before{content:"";position:fixed;inset:0 0 auto 0;height:520px;z-index:-1;pointer-events:none;
+  background:radial-gradient(900px 420px at 62% -140px,rgba(38,198,245,.13),transparent 70%),
+             radial-gradient(700px 360px at 12% -180px,rgba(37,99,235,.10),transparent 70%)}
+
+/* ── type: Sora for titles and headline figures ───────────────────────── */
+.brand-name,.rail-brand,.sec-title h2,.page-head h2,.wcard-head h3,.mv-head h3,.pkg-h,.pkg-name,.pkg-price,
+.mstat b,.spot-sym,.spot-px b,.fg-num,.heat-temp,.modal h3,.acct-title{font-family:var(--fd)}
+.sec-title h2{font-size:20px;font-weight:600;letter-spacing:-.025em}
+.page-head h2{font-size:28px;font-weight:600;letter-spacing:-.03em}
+.wcard-head h3,.mv-head h3{font-size:14.5px;font-weight:600;letter-spacing:-.01em}
+.rail-brand{font-size:19px;font-weight:700;letter-spacing:-.03em}
+
+/* ── rail ─────────────────────────────────────────────────────────────── */
+@media (min-width:1101px){
+  :root{--rail:232px}
+  .rail{padding:16px 14px 18px;gap:14px;background:linear-gradient(180deg,#0B0F17,#090C13);border-right:1px solid var(--lm-hair)}
+  .topbar{height:64px;padding:0 26px;background:transparent;border-bottom:1px solid var(--lm-hair)}
+  .topbar .search-wrap{top:70px;left:14px;width:calc(var(--rail) - 28px)}
+  .topbar .search{height:40px;border-radius:12px}
+  .rail-search-slot{height:40px}
+  .content{padding:24px 26px 32px}
+}
+.rail-nav{gap:3px}
+.rail-nav a,.rail-more,.rail-more-chains{height:36px;padding:0 12px;border-radius:11px;font-size:13.5px}
+.rail-nav a{position:relative}
+.rail-nav a.on{background:linear-gradient(90deg,rgba(38,198,245,.16),rgba(38,198,245,.04));color:#F2FBFF;font-weight:600}
+.rail-nav a.on::before{content:"";position:absolute;left:-14px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#26C6F5}
+.rail-nav a.on2{background:var(--x-on)}
+.rail-nav a.on2::before{content:none}
+.rail-nav em{font-size:11px;min-width:22px;height:18px;padding:0 6px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.05);color:var(--muted)}
+.rail-lbl{padding:14px 12px 4px;letter-spacing:.14em}
+.rail-cta{height:44px;border-radius:13px;font-family:var(--fd);font-weight:600;letter-spacing:-.01em}
+.rail-soc a{height:36px;border-radius:11px;border-color:var(--lm-hair);background:rgba(255,255,255,.02)}
+
+/* ── header ───────────────────────────────────────────────────────────── */
+.topbar{background:rgba(7,10,17,.97)}
+.mstats{gap:34px}
+.mstat small{font-size:10px;letter-spacing:.14em;color:var(--faint)}
+.mstat b{font-size:16.5px;font-weight:600;letter-spacing:-.02em}
+.topmenu-btn,.search,.btn-wallet{height:42px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--lm-hair);box-shadow:var(--lm-top)}
+.topmenu-btn:hover,.btn-wallet:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+.btn-signup{height:42px;border-radius:12px}
+.btn-primary,.fasttrack{border-radius:12px}
+
+/* ── ticker: quiet pills ──────────────────────────────────────────────── */
+.ticker{height:48px;background:transparent;border-bottom:1px solid var(--lm-hair)}
+@media (min-width:1101px){.ticker{padding-left:26px}}
+.tick-item{height:30px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.03);border:1px solid var(--lm-hair)}
+
+/* ── surfaces ─────────────────────────────────────────────────────────── */
+.wcard,.mv-card,.panel,.modal,.pkg,.spot-card,.home-stats{
+  background:linear-gradient(180deg,rgba(255,255,255,.028),rgba(255,255,255,0) 130px),var(--x-panel);
+  border:1px solid var(--lm-hair);border-radius:var(--lm-r);box-shadow:var(--lm-top),var(--lm-drop)}
+.board,.tc-board{background:var(--x-panel);border:1px solid var(--lm-hair);border-radius:var(--lm-r);box-shadow:var(--lm-drop)}
+.wcard:hover,.mv-card:hover{border-color:rgba(255,255,255,.13);box-shadow:var(--lm-top),var(--lm-drop)}
+.wcard-head .ic,.flame,.sec-ic,.tc-ic{width:32px;height:32px;border-radius:10px;
+  background:rgba(38,198,245,.09);border:1px solid rgba(38,198,245,.22);color:#4FD3F8}
+.heat-cell{border-radius:12px;background:rgba(255,255,255,.025);border-color:var(--lm-hair)}
+.mv-head{padding-top:16px;padding-bottom:14px}
+.mv-row{border-radius:10px}
+
+/* ── controls ─────────────────────────────────────────────────────────── */
+.ttabs{padding:4px;border-radius:13px;background:rgba(255,255,255,.03);border:1px solid var(--lm-hair)}
+.ttab{border-radius:9px;min-height:30px}
+.ttab.active{background:#26C6F5;color:#04141B}
+.chain-chip,.tab,.chip-chain,.filter-btn{border-radius:999px;background:rgba(255,255,255,.03);border:1px solid var(--lm-hair)}
+.chain-chip:hover{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+
+/* ── spotlight ────────────────────────────────────────────────────────── */
+.spot{gap:14px}
+.spot-grid{gap:12px}
+.spot-card{position:relative;overflow:hidden;padding:15px 16px 16px;gap:12px;transition:transform .18s,border-color .18s,box-shadow .18s}
+.spot-card:hover{transform:translateY(-2px);border-color:rgba(38,198,245,.42);
+  background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0) 130px),var(--x-panel)}
+.spot-card:is(.spot-top1,.spot-top2,.spot-top3)::after{content:"";position:absolute;right:-50px;top:-50px;width:150px;height:150px;
+  border-radius:50%;pointer-events:none;background:radial-gradient(circle,var(--metal),transparent 68%);opacity:.16}
+.spot-top1{--metal:#F5C451}.spot-top2{--metal:#C9D1DC}.spot-top3{--metal:#D9935B}
+.spot-card:is(.spot-top1,.spot-top2,.spot-top3){border-color:color-mix(in srgb,var(--metal) 26%,var(--lm-hair))}
+.spot-rank{font-family:var(--fd);font-size:12.5px}
+.spot-sym{font-size:15.5px;font-weight:600;letter-spacing:-.02em}
+.spot-px b{font-size:16.5px;font-weight:600;letter-spacing:-.02em}
+.spot-bs{height:3px}
+@media (max-width:1300px){.spot-card{flex:0 0 220px}}
+
+/* ── the table: roomier rows, same pinned-cell tokens ─────────────────── */
+.row.head,.tc-row.tc-head{background:var(--x-head);border-bottom:1px solid var(--x-line);letter-spacing:.08em}
+.board.term .row{padding-top:13px;padding-bottom:13px}
+.board.term .row.head{padding-top:12px;padding-bottom:12px}
+.board.term .tok .coin{width:32px;height:32px}
+.board.term .tok .sym{font-size:14px;font-weight:600}
+.tc-row{padding-top:14px;padding-bottom:14px}
+.board .row:first-child,.tc-row:first-child{border-radius:var(--lm-r) var(--lm-r) 0 0}
+.board,.tc-board{overflow:hidden}
+.board.term{overflow-x:auto}
+.board.term .row.flash-up>:is(.rank,.tok){background:#0F1B1D}
+.board.term .row.flash-dn>:is(.rank,.tok){background:#1A141D}
+.board.term .row.flash-up>.rank{box-shadow:-12px 0 0 0 #0F1B1D}
+.board.term .row.flash-dn>.rank{box-shadow:-12px 0 0 0 #1A141D}
+.board.term .row.flash-up>.tok{box-shadow:-6px 0 0 0 #0F1B1D}
+.board.term .row.flash-dn>.tok{box-shadow:-6px 0 0 0 #1A141D}
+.dscore,.ichip{border-radius:8px;background:rgba(255,255,255,.03)}
+.board-expand{padding-top:15px;padding-bottom:15px;letter-spacing:.1em}
+
+/* ── packages ─────────────────────────────────────────────────────────── */
+.pkg{padding:22px;transition:transform .18s,border-color .18s}
+.pkg:hover{transform:translateY(-2px);border-color:rgba(38,198,245,.35)}
+.pkg-price{letter-spacing:-.03em}
+.pkg-cta{height:46px;border-radius:12px;font-family:var(--fd);font-weight:600}
+
+/* ── footer, phone bar ────────────────────────────────────────────────── */
+.foot{border-top-color:var(--lm-hair);margin-top:40px;padding-top:22px}
+@media (max-width:720px){.bnav{background:rgba(7,10,17,.98);border-top:1px solid var(--lm-hair)}}
+@media (prefers-reduced-motion:reduce){.spot-card,.pkg{transition:none}.spot-card:hover,.pkg:hover{transform:none}}
