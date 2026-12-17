@@ -8,6 +8,7 @@ import { ChainFilter } from "@/components/ChainFilter";
 import { MarketMovers } from "@/components/MarketMovers";
 import { MarketStats } from "@/components/MarketStats";
 import { Spotlight } from "@/components/Spotlight";
+import { DexVoteMini } from "@/components/DexVoteMini";
 import { StdBoard, type SortKey } from "@/components/TokenBoard";
 import { TopCoinsBoard } from "@/components/TopCoins";
 import { useChainParam } from "@/components/useChainParam";
@@ -30,14 +31,17 @@ const RANK_BY: { key: SortKey; label: string }[] = [
 ];
 
 /**
- * Mockup A, "Tabel Terminal" ("yang ini bagus"), with the spotlight the
- * operator asked for on top of it ("minimal 9 atau 10"):
+ * The dashboard the operator approved (2026-12-17, "Terapkan rancangan ini"),
+ * replacing mockup A's stacked sections:
  *
- *   market line     (below 1100px — the header carries it above that)
+ *   Markets         the page title and what is being shown
+ *   market cards    volume · transactions · listed · sentiment
  *   chain row       (below 1100px — the rail carries it above that)
- *   Spotlight       ten trending listings: booked slots, then the ranking
- *   banner row      the paid placements, full width
- *   Trending        timeframe + Rank by over the dense terminal table
+ *   Sponsored       the paid banner row, one module, full width
+ *   board | side    the terminal table with Rank-by tabs and the timeframe in
+ *                   its own header; beside it the Spotlight (every booked slot
+ *                   and the ranking's top-up, the first drawn large) and
+ *                   DexVote's round. Below 1420px the side goes over the board.
  *   Market Movers   what moved — gainers, losers, what just listed
  *   Pulse           per-chain heat · Fear & Greed · Signals
  *   Top Coins       what is actually big here
@@ -69,79 +73,83 @@ export default function HomePage() {
   );
 
   return (
-    <section className="view">
+    <section className="view mk">
+      <header className="mk-head">
+        <div>
+          <h1>Markets</h1>
+          <p>
+            {data
+              ? `${data.live ? "Live" : "Demo"} listings across ${counts.filter((c) => c.count > 0).length} chains`
+              : "Loading listings…"}
+          </p>
+        </div>
+      </header>
       <MarketStats className="home-stats" />
       <ChainFilter counts={counts} value={active} onChange={setChain} total={tokens.length} />
 
-      {/* A search is a lookup, not a ranking — the spotlight steps aside for it
-          like the movers do. */}
-      {!q && <Spotlight tokens={spot} loading={!data} />}
       <HomeBannerStrip />
 
-      <div className="sec-block">
-        <div className="sec-head">
-          <div className="sec-title">
-            <div className="flame">
-              <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M23 6l-9.5 9.5-5-5L1 18" />
-                <path d="M17 6h6v6" />
-              </svg>
+      <div className="mk-grid">
+        <div className="mk-main mk-panel">
+          <div className="mk-tabs">
+            <h2 className="sr-only">Trending Listings</h2>
+            <div className="mk-rank rank-by" role="group" aria-label="Rank by">
+              {RANK_BY.map((r) => (
+                <button
+                  key={r.key}
+                  className={`mk-tab ${sort.key === r.key ? "active" : ""}`}
+                  aria-pressed={sort.key === r.key}
+                  onClick={() => setSort({ key: r.key, dir: -1 })}
+                >
+                  {r.label}
+                </button>
+              ))}
             </div>
-            <h2>Trending Listings</h2>
+            {data && !data.live && <span className="src-pill demo">demo data</span>}
+            <div className="ttabs trend-frames" role="group" aria-label="Timeframe">
+              {PERIODS.map((p) => (
+                <button
+                  key={p}
+                  className={`ttab ${p === period ? "active" : ""}`}
+                  aria-pressed={p === period}
+                  onClick={() => setPeriod(p)}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
           </div>
-          {data && !data.live && <span className="src-pill demo">demo data</span>}
-          {data?.live && <span className="src-pill live">live</span>}
+
+          {/* Opens on ten so the sections under it are reachable without a long
+              scroll, and grows to fifteen in place. Anything past fifteen keeps
+              its way through to the full board. */}
+          <StdBoard
+            tokens={list}
+            period={period}
+            sortable
+            variant="terminal"
+            sort={sort}
+            onSortChange={setSort}
+            onPeriod={setPeriod}
+            loading={!data}
+            emptyText={
+              active !== "all" && onChain.length === 0
+                ? `Nothing listed on ${chainOf(active)?.label ?? active} yet — be the first to list here.`
+                : undefined
+            }
+            limit={HOME_BOARD_ROWS}
+            expandTo={HOME_TRENDING_MAX}
+            expandNoun="trending"
+            viewAllHref="/trending"
+          />
         </div>
 
-        <div className="board-tools">
-          <div className="ttabs trend-frames" role="group" aria-label="Timeframe">
-            {PERIODS.map((p) => (
-              <button
-                key={p}
-                className={`ttab ${p === period ? "active" : ""}`}
-                aria-pressed={p === period}
-                onClick={() => setPeriod(p)}
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-          <div className="ttabs rank-by" role="group" aria-label="Rank by">
-            {RANK_BY.map((r) => (
-              <button
-                key={r.key}
-                className={`ttab ${sort.key === r.key ? "active" : ""}`}
-                aria-pressed={sort.key === r.key}
-                onClick={() => setSort({ key: r.key, dir: -1 })}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Opens on ten so the sections under it are reachable without a long
-            scroll, and grows to fifteen in place. Anything past fifteen keeps
-            its way through to the full board. */}
-        <StdBoard
-          tokens={list}
-          period={period}
-          sortable
-          variant="terminal"
-          sort={sort}
-          onSortChange={setSort}
-          onPeriod={setPeriod}
-          loading={!data}
-          emptyText={
-            active !== "all" && onChain.length === 0
-              ? `Nothing listed on ${chainOf(active)?.label ?? active} yet — be the first to list here.`
-              : undefined
-          }
-          limit={HOME_BOARD_ROWS}
-          expandTo={HOME_TRENDING_MAX}
-          expandNoun="trending"
-          viewAllHref="/trending"
-        />
+        {/* A search is a lookup, not a ranking — the spotlight steps aside for it
+            like the movers do. */}
+        <aside className="mk-side">
+          {!q && <Spotlight tokens={spot} loading={!data} />}
+          <DexVoteMini />
+        </aside>
       </div>
 
       {!q && <MarketMovers tokens={onChain} updatedAt={data?.updatedAt} loading={!data} />}

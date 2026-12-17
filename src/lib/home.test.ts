@@ -533,9 +533,11 @@ test("the home opens on the spotlight, then the board, then the movers and the i
   for (const c of ["<ChainFilter", "<Spotlight", "<HomeBannerStrip", "<StdBoard", "<MarketMovers", "<PulseStrip", "<TopCoinsBoard"])
     assert.ok(at(c) > -1, `${c} is on the page`);
   assert.ok(at("<ChainFilter") < at("<Spotlight"), "the one chain filter governs the spotlight too");
-  assert.ok(at("<Spotlight") < at("<HomeBannerStrip"), "the spotlight leads");
+  // 2026-12-17, the dashboard the operator approved: the paid banner row is one
+  // full-width module over the board, and the spotlight stands BESIDE the board.
   assert.ok(at("<HomeBannerStrip") < at("<StdBoard"), "the paid banners sit over the board");
-  assert.ok(at("<StdBoard") < at("<MarketMovers"), "…then the movers");
+  assert.ok(at('className="mk-grid"') < at("<StdBoard") && at("<StdBoard") < at("<Spotlight"), "the spotlight is the board's side column");
+  assert.ok(at("<Spotlight") < at("<MarketMovers"), "…then the movers");
   assert.ok(at("<MarketMovers") < at("<PulseStrip"), "…then the intel cards");
   assert.ok(at("<PulseStrip") < at("<TopCoinsBoard"), "…and Top Coins closes");
   assert.match(page, /variant="terminal"/, "the home board is the terminal table");

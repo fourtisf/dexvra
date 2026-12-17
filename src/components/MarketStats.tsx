@@ -27,7 +27,7 @@ export function MarketStats({ className = "" }: { className?: string }) {
         <b>{data ? fmtCap(data.trackedVol24h) : "—"}</b>
       </div>
       <div className="mstat">
-        <small>24H Txns</small>
+        <small>24H Transactions</small>
         <b>{totals.txns24h == null ? "—" : fmtNum(totals.txns24h)}</b>
       </div>
       <div className="mstat">
@@ -35,8 +35,14 @@ export function MarketStats({ className = "" }: { className?: string }) {
         <b>{data ? fmtNum(totals.listed) : "—"}</b>
       </div>
       <div className="mstat">
-        <small>Fear &amp; Greed</small>
+        <small>Market Sentiment</small>
         <b className={fgTone}>{fng ? `${fng.value} · ${fng.label}` : "—"}</b>
+        {fng && (
+          <svg className="mstat-gauge" viewBox="0 0 92 52" aria-hidden>
+            <path d="M8 48a38 38 0 0 1 76 0" pathLength={100} />
+            <path className="on" d="M8 48a38 38 0 0 1 76 0" pathLength={100} strokeDasharray={`${Math.max(0, Math.min(100, fng.value))} 100`} />
+          </svg>
+        )}
       </div>
     </div>
   );
