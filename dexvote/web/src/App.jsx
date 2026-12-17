@@ -198,7 +198,7 @@ function LiveBadge({ on, updatedAt }) {
   const age = Math.max(0, Math.round((Date.now() - updatedAt) / 1000));
   return (
     <small className={`dv-live ${on ? "on" : "off"}`} title="DexRank updates the moment a vote lands">
-      {on ? "● Live" : `updated ${age}s ago`}
+      {on ? "Live" : `updated ${age}s ago`}
     </small>
   );
 }
@@ -481,10 +481,10 @@ export default function App() {
     <div className="dv-app">
       <header className="dv-top">
         <a className="dv-brand" href={siteRoot()}>
-          <Diamond size={30} />
+          {!embedded && <Diamond size={32} />}
           <span>
             <span className="dv-brand-name">{brand}</span>
-            <span className="dv-brand-sub">Vote your token to the top</span>
+            <span className="dv-brand-sub">Community rankings, live. One vote per token every {cooldown}s.</span>
           </span>
         </a>
         <div className="dv-top-right">
@@ -525,22 +525,22 @@ export default function App() {
           </div>
           {period?.secondsLeft != null && (
             <>
-              <div className="dv-cd-label">DexRank resets in</div>
+              <div className="dv-cd-label">Votes reset in</div>
               <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
             </>
           )}
           <div className="dv-stats">
             <div className="dv-stat">
               <b>{fmt(rows.length)}</b>
-              <span>{view === "trending" ? "Trending" : "Tokens"}</span>
+              <span>{view === "trending" ? "Tokens trending" : "Tokens ranked"}</span>
             </div>
             <div className="dv-stat">
               <b>{fmt(totalVotes)}</b>
-              <span>{view === "trending" ? "Votes 24h" : "Votes"}</span>
+              <span>{view === "trending" ? "Votes in 24h" : "Votes this round"}</span>
             </div>
             <div className="dv-stat">
               <b>{cooldown}s</b>
-              <span>Cooldown</span>
+              <span>Vote cooldown</span>
             </div>
           </div>
         </section>
