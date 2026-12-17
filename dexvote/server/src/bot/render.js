@@ -180,6 +180,14 @@ function siteUrl(view) {
   return `${root}${view ? `?view=${encodeURIComponent(view)}` : ""}`;
 }
 
+/**
+ * The Mini App itself (web_app buttons). At a base path the website is a page of
+ * dexvra.io that frames this app; Telegram opens the app at <base>/app directly.
+ */
+function appUrl(view) {
+  return `${config.publicUrl}/app${view ? `?view=${encodeURIComponent(view)}` : ""}`;
+}
+
 /** DexRank / Mini App link: t.me/<bot>/<short> when registered, else the website. */
 function leaderboardUrl(view = "rank") {
   const short = process.env.MINIAPP_SHORT_NAME;
@@ -561,6 +569,7 @@ function reportsSummaryText({ windows, sources, generatedAt }) {
 }
 
 module.exports = {
+  appUrl,
   esc,
   fmt,
   medal,

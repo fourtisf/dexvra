@@ -26,7 +26,14 @@ Read `README.md` first; it documents every behaviour.
   channel button could never be premium anyway (`bot/src/channels/postButtons.js`, `POST_BUTTON_ICONS`).
 
 ## Website: https://dexvra.io/dexvote
-- No domain of its own: dexvra.io's `next.config.mjs` forwards `/dexvote/*` to this server (port 8080), path intact.
+- **Part of dexvra.io:** `https://dexvra.io/dexvote` is a page of dexvra.io itself (`src/app/(site)/dexvote`: the site's
+  rail, header, ticker and phone nav) that frames this app at `/dexvote/app` (`src/components/DexVoteFrame.tsx`,
+  `src/lib/dexvoteEmbed.ts`). Framed, the app is "embedded" (`web/src/embed.js`): no page background, links open on
+  dexvra.io (`<base target=_top>`), it reports its height and tab to the page. A browser that lands on `/dexvote/app`
+  is sent back to `/dexvote`; a Telegram launch (`tgWebApp` in the URL) of `/dexvote` goes to `/dexvote/app` alone.
+  Mini App `web_app` buttons open `render.appUrl()` (`/dexvote/app`).
+- dexvra.io's `next.config.mjs` forwards everything UNDER `/dexvote/` (`/dexvote/:path+`) to this server (port 8080),
+  path intact. `/dexvote` itself is the dexvra.io page.
 - Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.

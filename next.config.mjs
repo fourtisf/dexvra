@@ -48,8 +48,11 @@ const nextConfig = {
     const origin = (process.env.DEXVOTE_ORIGIN || "http://127.0.0.1:8080").replace(/\/+$/, "");
     return {
       beforeFiles: [
-        { source: "/dexvote", destination: `${origin}/dexvote` },
-        { source: "/dexvote/:path*", destination: `${origin}/dexvote/:path*` },
+        // /dexvote ITSELF is a page of this site (src/app/(site)/dexvote): the rail and
+        // header around DexVote, which it frames at /dexvote/app. Everything BELOW it
+        // (the app, its API, its assets) is DexVote's. `:path+`, not `:path*`: the
+        // star also matches "/dexvote" and would hand the page to DexVote.
+        { source: "/dexvote/:path+", destination: `${origin}/dexvote/:path+` },
       ],
     };
   },
