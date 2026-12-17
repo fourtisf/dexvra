@@ -4,6 +4,7 @@ const rateLimit = require("express-rate-limit");
 const config = require("../config");
 const { Config, Round, Token } = require("../models");
 const { rankRows, standing, trending24h } = require("../services/leaderboard");
+const webLogin = require("../services/webLogin");
 const { castVote, cooldownLeft, VoteError, STATUS } = require("../services/voteService");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const tgAuth = require("../lib/telegramAuth");
@@ -155,6 +156,30 @@ router.post(
     const token = tgAuth.signSession(user, { secret: config.sessionSecret });
     res.json({ ok: true, token, user });
   })
+);
+
+// Website login through the bot (services/webLogin.js): no Login Widget, so no
+// BotFather domain. The site starts a login, the person confirms it in their own
+// Telegram, the site collects the session with the secret only it holds.
+const webLoginOn = () => Boolean(config.sessionSecret && config.botToken && config.botUsername);
+router.post(
+  "/auth/link",
+  rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false }),
+  (req, res) => {
+    if (!webLoginOn()) return res.status(503).json({ ok: false, error: "Website login is not enabled." });
+    const l = webLogin.start();
+    res.json({ ok: true, ...l, url: `https://t.me/${config.botUsername}?start=dvlogin_${l.code}` });
+  }
+);
+router.post(
+  "/auth/link/claim",
+  rateLimit({ windowMs: 60000, limit: 120, standardHeaders: true, legacyHeaders: false }),
+  (req, res) => {
+    const { code, secret } = req.body || {};
+    const r = webLogin.claim(code, secret);
+    if (r.status !== "ok") return res.json({ ok: true, status: r.status });
+    res.json({ ok: true, status: "ok", user: r.user, token: tgAuth.signSession(r.user, { secret: config.sessionSecret }) });
+  }
 );
 
 router.get(

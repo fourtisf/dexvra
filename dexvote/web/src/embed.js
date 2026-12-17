@@ -58,6 +58,45 @@ export function setupEmbed() {
   const post = () => tellShell({ type: "height", height: Math.ceil(document.documentElement.scrollHeight) });
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(post).observe(document.documentElement);
   window.addEventListener("load", post);
+  trackViewport();
   post();
   return true;
+}
+
+/**
+ * Where the reader's screen is, in this frame's own coordinates. The frame is as
+ * tall as the whole board, so `position: fixed` inside it means "the middle of the
+ * board", not the middle of the screen: the login box opened off screen. The page
+ * is the same origin, so the frame can ask; CSS reads --dv-vt / --dv-vh.
+ */
+function trackViewport() {
+  const root = document.documentElement;
+  let queued = false;
+  const measure = () => {
+    queued = false;
+    try {
+      const frame = window.frameElement;
+      const vh = window.parent.innerHeight;
+      if (!frame || !vh) return;
+      const top = Math.max(0, -frame.getBoundingClientRect().top);
+      root.style.setProperty("--dv-vt", `${Math.max(0, Math.min(top, root.scrollHeight - vh))}px`);
+      root.style.setProperty("--dv-vh", `${vh}px`);
+    } catch {
+      /* not our origin: the CSS fallback (the frame's own box) stays */
+    }
+  };
+  const later = () => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(measure);
+  };
+  try {
+    // capture: dexvra.io may scroll an inner element, and scroll does not bubble
+    window.parent.addEventListener("scroll", later, { passive: true, capture: true });
+    window.parent.addEventListener("resize", later, { passive: true });
+  } catch {
+    /* see above */
+  }
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(later).observe(root);
+  measure();
 }

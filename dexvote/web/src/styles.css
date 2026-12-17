@@ -201,14 +201,25 @@ button { font: inherit; cursor: pointer; }
 .dv-modal-box h3 { margin: 12px 0 6px; font-family: var(--fd); font-weight: 600; font-size: 20px; letter-spacing: -0.02em; }
 .dv-modal-box p { color: var(--muted); margin: 0 0 16px; font-size: 13.5px; }
 .dv-login-widget { min-height: 48px; display: flex; justify-content: center; }
-.dv-open-tg { display: block; margin-top: 14px; font-weight: 600; }
+.dv-modal-box .dv-cta { display: flex; align-items: center; justify-content: center; width: 100%; border: 0; background: var(--cyan); color: #04121a; padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14.5px; text-decoration: none; transition: filter .15s; }
+.dv-modal-box .dv-cta:hover { filter: brightness(1.1); }
+.dv-modal-box .dv-cta.is-waiting { opacity: .55; pointer-events: none; }
+.dv-modal-box .dv-login-err { color: #fda4af; }
+.dv-modal-box .dv-login-wait { margin: 14px 0 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 12.5px; }
+.dv-login-wait i { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); animation: dv-pulse 1.2s ease-in-out infinite; flex: none; }
+@keyframes dv-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.dv-modal-box .dv-login-switch { margin: 16px 0 0; font-size: 13px; }
+.dv-login-switch button { border: 0; background: none; padding: 0; color: var(--cyan); font-weight: 600; font-size: inherit; }
+.dv-user { display: inline-flex; align-items: center; gap: 8px; }
+.dv-user b { color: var(--text); font-weight: 600; }
+.dv-user span { color: var(--dim); font-weight: 500; }
 .dv-close { margin-top: 12px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); padding: 8px 18px; border-radius: 999px; }
 .dv-muted { color: var(--muted); }
 
 @media (max-width: 640px) {
   .dv-app { padding: 12px 12px calc(32px + env(safe-area-inset-bottom)); }
   .dv-brand-name { font-size: 24px; }
-  .dv-brand-sub, .dv-ghost { display: none; }
+  .dv-brand-sub, .dv-ghost:not(.dv-login-btn) { display: none; }
   .dv-top { align-items: center; margin-bottom: 14px; }
   .dv-board-head { display: none; }
   .dv-row { grid-template-columns: 22px 34px minmax(0, 1fr) auto auto; gap: 10px; padding: 11px 12px; }
@@ -226,3 +237,7 @@ button { font: inherit; cursor: pointer; }
 /* Inside dexvra.io (/dexvote frames /dexvote/app): the page around it owns the background and the width. */
 html.dv-embed, html.dv-embed body { background: transparent; min-height: 0; }
 html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
+
+/* Framed by dexvra.io: overlays sit on the reader's SCREEN (embed.js trackViewport), not in the middle of the tall frame. */
+.dv-embed .dv-modal { position: absolute; inset: auto 0 auto 0; top: var(--dv-vt, 0px); height: var(--dv-vh, 100vh); }
+.dv-embed .dv-toast { position: absolute; top: calc(var(--dv-vt, 0px) + 84px); }

@@ -75,23 +75,95 @@ function tokenPage(r) {
 // One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
 const initialView = () => "round";
 
-/* ── Telegram Login Widget (browser only). Redirect flow: no eval, CSP-safe. ── */
-function LoginButton({ botUsername }) {
-  const ref = useRef(null);
+/* ── Log in / sign up through the bot. The site asks the server for a one-time
+   link, the person confirms it in their own Telegram, and the site collects the
+   session (no Login Widget: that one needs a domain set in BotFather). ── */
+function LoginBox({ mode, onDone, onClose, onMode }) {
+  const [link, setLink] = useState(null);
+  const [opened, setOpened] = useState(false);
+  const [err, setErr] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    if (!botUsername || !ref.current) return;
-    ref.current.innerHTML = "";
-    const s = document.createElement("script");
-    s.src = "https://telegram.org/js/telegram-widget.js?22";
-    s.async = true;
-    s.setAttribute("data-telegram-login", botUsername);
-    s.setAttribute("data-size", "large");
-    s.setAttribute("data-radius", "12");
-    s.setAttribute("data-request-access", "write");
-    s.setAttribute("data-auth-url", `${window.location.origin}${embedded ? appPath : siteRoot()}?view=${initialView()}`);
-    ref.current.appendChild(s);
-  }, [botUsername]);
-  return <div ref={ref} className="dv-login-widget" />;
+    let dead = false;
+    setLink(null);
+    setOpened(false);
+    setErr("");
+    api
+      .linkStart()
+      .then((l) => !dead && setLink(l))
+      .catch((e) => !dead && setErr(e.message || "Could not start the sign-in. Try again."));
+    return () => {
+      dead = true;
+    };
+  }, [attempt]);
+
+  useEffect(() => {
+    if (!link) return;
+    let dead = false;
+    const id = setInterval(async () => {
+      try {
+        const r = await api.linkClaim(link.code, link.secret);
+        if (dead) return;
+        if (r.status === "ok") onDone({ token: r.token, user: r.user });
+        else if (r.status === "expired") {
+          setLink(null);
+          setErr("This sign-in expired. Start again.");
+        }
+      } catch {
+        /* a failed poll is tried again */
+      }
+    }, 2000);
+    return () => {
+      dead = true;
+      clearInterval(id);
+    };
+  }, [link, onDone]);
+
+  const signup = mode === "signup";
+  return (
+    <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="dv-modal-box">
+        <Diamond size={40} />
+        <h3>{signup ? "Create your account" : "Log in"}</h3>
+        <p>
+          {signup
+            ? "Your DexVote account is your Telegram account: no password, no email. Confirm once in Telegram and you can vote."
+            : "Log in with your Telegram account. Confirm in Telegram and you are in."}
+        </p>
+        {err ? (
+          <>
+            <p className="dv-login-err">{err}</p>
+            <button className="dv-cta" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </button>
+          </>
+        ) : (
+          <a
+            className={`dv-cta${link ? "" : " is-waiting"}`}
+            href={link ? link.url : undefined}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => link && setOpened(true)}
+          >
+            {link ? (signup ? "Sign up with Telegram" : "Log in with Telegram") : "Preparing…"}
+          </a>
+        )}
+        {opened && !err && (
+          <p className="dv-login-wait">
+            <i /> Waiting for you to press “Yes, sign me in” in Telegram…
+          </p>
+        )}
+        <p className="dv-login-switch">
+          {signup ? "Already have an account?" : "New here?"}{" "}
+          <button onClick={() => onMode(signup ? "login" : "signup")}>{signup ? "Log in" : "Sign up"}</button>
+        </p>
+        <button className="dv-close" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Countdown({ secondsLeft, onEnd }) {
@@ -270,7 +342,7 @@ export default function App() {
   const [cooldowns, setCooldowns] = useState({});
   const [toast, setToast] = useState(null);
   const [session, setSess] = useState(getSession);
-  const [showLogin, setShowLogin] = useState(false);
+  const [showLogin, setShowLogin] = useState(""); // "", "login" or "signup"
   const [, tick] = useState(0);
 
   const say = useCallback((text, kind = "info") => {
@@ -310,6 +382,16 @@ export default function App() {
       })
       .catch((e) => say(e.message || "Login failed", "err"));
   }, [say]);
+
+  const onSignedIn = useCallback(
+    (s) => {
+      setSession(s);
+      setSess(s);
+      setShowLogin("");
+      say(`Signed in as ${s.user.username ? "@" + s.user.username : s.user.first_name}`, "ok");
+    },
+    [say]
+  );
 
   useEffect(() => {
     tellShell({ type: "view", view });
@@ -390,7 +472,7 @@ export default function App() {
 
   const onVote = async (row) => {
     if (!signedIn) {
-      setShowLogin(true);
+      setShowLogin("login");
       return;
     }
     setBusy(row.tokenKey);
@@ -408,7 +490,7 @@ export default function App() {
       } else if (e.status === 401 && !inTelegram) {
         setSession(null);
         setSess(null);
-        setShowLogin(true);
+        setShowLogin("login");
         say("Please sign in again", "err");
       } else {
         say(e.message || "Vote failed", "err");
@@ -464,18 +546,24 @@ export default function App() {
             (session?.user ? (
               <button
                 className="dv-user"
-                title="Sign out"
+                title="Log out"
                 onClick={() => {
                   setSession(null);
                   setSess(null);
                 }}
               >
-                {session.user.username ? `@${session.user.username}` : session.user.first_name} ✕
+                <b>{session.user.username ? `@${session.user.username}` : session.user.first_name}</b>
+                <span>Log out</span>
               </button>
             ) : (
-              <button className="dv-signin" onClick={() => setShowLogin(true)}>
-                Sign in to vote
-              </button>
+              <>
+                <button className="dv-ghost dv-login-btn" onClick={() => setShowLogin("login")}>
+                  Log in
+                </button>
+                <button className="dv-signin" onClick={() => setShowLogin("signup")}>
+                  Sign up
+                </button>
+              </>
             ))}
         </div>
       </header>
@@ -624,26 +712,7 @@ export default function App() {
       )}
 
       {showLogin && !inTelegram && (
-        <div className="dv-modal" onClick={(e) => e.target === e.currentTarget && setShowLogin(false)}>
-          <div className="dv-modal-box">
-            <Diamond size={40} />
-            <h3>Sign in to vote</h3>
-            <p>Voting uses your Telegram account — one person, one vote per cooldown.</p>
-            {meta?.webLogin ? (
-              <LoginButton botUsername={meta.botUsername} />
-            ) : (
-              <p className="dv-muted">Website login is not enabled on this server.</p>
-            )}
-            {meta?.botUsername && (
-              <a className="dv-open-tg" href={`https://t.me/${meta.botUsername}?start=vote`} target="_blank" rel="noopener noreferrer">
-                Or open in Telegram
-              </a>
-            )}
-            <button className="dv-close" onClick={() => setShowLogin(false)}>
-              Close
-            </button>
-          </div>
-        </div>
+        <LoginBox mode={showLogin} onMode={setShowLogin} onClose={() => setShowLogin("")} onDone={onSignedIn} />
       )}
 
       {toast && <div className={`dv-toast ${toast.kind}`}>{toast.text}</div>}

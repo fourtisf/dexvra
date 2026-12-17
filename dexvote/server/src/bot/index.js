@@ -37,6 +37,7 @@ const { registerBuyVotes } = require("./buyVotes");
 const { registerAdminPanel } = require("./adminPanel");
 const { saveBase, resetBase, KINDS } = require("./banner");
 const render = require("./render");
+const webLogin = require("../services/webLogin");
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const ANON_ADMIN_ID = 1087968824; // @GroupAnonymousBot
@@ -225,7 +226,46 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
 
   const addToGroupUrl = () => `https://t.me/${config.botUsername}?startgroup=dexvote&admin=pin_messages+delete_messages`;
 
+  // ── Website login: dexvra.io/dexvote → t.me/<bot>?start=dvlogin_<code> ──
+  // The person CONFIRMS with a button: a link somebody else sent them must not
+  // sign that somebody in as them just because they pressed Start.
+  const LOGIN_RE = /^dvlogin_([A-Za-z0-9_-]{16,40})$/;
+  const loginGone = "⌛ This sign-in link has expired. Go back to dexvra.io/dexvote and press Log in again.";
+  async function loginPrompt(ctx, code) {
+    if (isGroup(ctx)) return;
+    if (!webLogin.pending(code)) return html(ctx, loginGone);
+    const who = ctx.from.username ? `@${ctx.from.username}` : ctx.from.first_name || "you";
+    return html(
+      ctx,
+      `🔐 <b>Sign in to DexVote</b>\n\nSign in on dexvra.io/dexvote as <b>${render.esc(who)}</b>?\n\nConfirm only if you pressed Log in on the website yourself.`,
+      {
+        reply_markup: {
+          inline_keyboard: [[{ text: "✅ Yes, sign me in", callback_data: `dv_login_ok_${code}` }], [{ text: "✖ Cancel", callback_data: `dv_login_no_${code}` }]],
+        },
+      }
+    );
+  }
+  bot.action(/^dv_login_(ok|no)_([A-Za-z0-9_-]{16,40})$/, async (ctx) => {
+    const [, what, code] = ctx.match;
+    const done = (text) => ctx.editMessageText(text, { parse_mode: "HTML" }).catch(() => {});
+    if (what === "no") {
+      webLogin.deny(code);
+      await ctx.answerCbQuery("Cancelled").catch(() => {});
+      return done("✖ Sign-in cancelled.");
+    }
+    const ok = webLogin.approve(code, {
+      id: String(ctx.from.id),
+      username: String(ctx.from.username || ""),
+      first_name: String(ctx.from.first_name || ""),
+      photo_url: "",
+    });
+    await ctx.answerCbQuery(ok ? "Signed in" : "Link expired").catch(() => {});
+    return done(ok ? "✅ <b>Signed in.</b> Go back to dexvra.io/dexvote: you can vote now." : loginGone);
+  });
+
   bot.start(async (ctx) => {
+    const login = String((ctx.message && ctx.message.text) || "").split(/\s+/)[1];
+    if (login && LOGIN_RE.test(login)) return loginPrompt(ctx, login.match(LOGIN_RE)[1]);
     const cfg = await Config.get();
     if (isGroup(ctx)) return html(ctx, helpText(cfg));
     const kb = [
