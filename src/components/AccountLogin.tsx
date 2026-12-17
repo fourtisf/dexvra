@@ -1,10 +1,23 @@
 "use client";
 
 // Log in / Sign up in the site header, beside Connect Wallet. The account is
-// DexVote's (email + a one-time code); see src/lib/account.ts.
+// DexVote's (email + password; the address is proved once with a mailed code);
+// see src/lib/account.ts.
 import { useCallback, useEffect, useState } from "react";
-import { ACCOUNT_API, SESSION_KEY, accountName, looksLikeEmail, parseSession, type AccountSession } from "@/lib/account";
+import {
+  ACCOUNT_API,
+  OPEN_LOGIN_EVENT,
+  SESSION_KEY,
+  accountName,
+  looksLikeEmail,
+  parseSession,
+  passwordProblem,
+  type AccountSession,
+  type LoginMode,
+} from "@/lib/account";
 import { useApp } from "./AppState";
+import { Logo } from "./Logo";
+import { BRAND_NAME } from "@/config/brand";
 
 async function post(path: string, body: unknown) {
   const res = await fetch(`${ACCOUNT_API}${path}`, {
@@ -14,14 +27,19 @@ async function post(path: string, body: unknown) {
     cache: "no-store",
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { secondsLeft: data.secondsLeft as number | undefined });
+  if (!res.ok) {
+    throw Object.assign(new Error(data.error || `HTTP ${res.status}`), {
+      code: data.code as string | undefined,
+      secondsLeft: data.secondsLeft as number | undefined,
+    });
+  }
   return data;
 }
 
 export function AccountLogin() {
   const { toast } = useApp();
   const [session, setSession] = useState<AccountSession | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"" | LoginMode>("");
   const [menu, setMenu] = useState(false);
 
   const read = useCallback(() => {
@@ -33,10 +51,16 @@ export function AccountLogin() {
   }, []);
   useEffect(() => {
     read();
-    // A login or logout inside the framed DexVote app (another document, same origin) lands here.
+    // A logout inside the framed DexVote app (another document, same origin) lands here.
     const on = (e: StorageEvent) => (e.key === null || e.key === SESSION_KEY) && read();
+    // The framed DexVote app has no login box of its own: its buttons open this one.
+    const ask = (e: Event) => setOpen((e as CustomEvent<LoginMode>).detail === "signup" ? "signup" : "login");
     window.addEventListener("storage", on);
-    return () => window.removeEventListener("storage", on);
+    window.addEventListener(OPEN_LOGIN_EVENT, ask);
+    return () => {
+      window.removeEventListener("storage", on);
+      window.removeEventListener(OPEN_LOGIN_EVENT, ask);
+    };
   }, [read]);
 
   const save = (s: AccountSession | null) => {
@@ -57,10 +81,15 @@ export function AccountLogin() {
           <span className="lbl">{accountName(session.user)}</span>
         </button>
       ) : (
-        <button className="btn-wallet btn-acct" onClick={() => setOpen(true)}>
-          <UserIcon />
-          <span className="lbl">Log in</span>
-        </button>
+        <>
+          <button className="btn-wallet btn-acct" onClick={() => setOpen("login")}>
+            <UserIcon />
+            <span className="lbl">Log in</span>
+          </button>
+          <button className="btn-signup" onClick={() => setOpen("signup")}>
+            Sign up
+          </button>
+        </>
       )}
       {session && menu && (
         <div className="wallet-menu" role="menu" onMouseLeave={() => setMenu(false)}>
@@ -80,10 +109,12 @@ export function AccountLogin() {
       )}
       {open && (
         <LoginModal
-          onClose={() => setOpen(false)}
+          mode={open}
+          onMode={setOpen}
+          onClose={() => setOpen("")}
           onDone={(s) => {
             save(s);
-            setOpen(false);
+            setOpen("");
             toast(`Signed in as ${accountName(s.user)}`);
           }}
         />
@@ -98,9 +129,65 @@ const UserIcon = () => (
     <path d="M4.5 20c1.4-3.4 4.2-5 7.500-5s6.100 1.600 7.500 5" />
   </svg>
 );
+const MailIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <rect x="3" y="5" width="18" height="14" rx="3" />
+    <path d="m4 8 8 5.500L20 8" />
+  </svg>
+);
+const LockIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <rect x="5" y="10.500" width="14" height="9.500" rx="2.500" />
+    <path d="M8 10.500V8a4 4 0 0 1 8 0v2.500" />
+  </svg>
+);
 
-function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: AccountSession) => void }) {
+function PasswordField({
+  label,
+  value,
+  onChange,
+  autoComplete,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  autoComplete: string;
+  placeholder: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <label className="acct-field">
+      <span>{label}</span>
+      <div className="acct-input">
+        <LockIcon />
+        <input type={show ? "text" : "password"} autoComplete={autoComplete} placeholder={placeholder} value={value} maxLength={128} onChange={(e) => onChange(e.target.value)} />
+        <button type="button" className="acct-eye" onClick={() => setShow((v) => !v)} aria-label={show ? "Hide password" : "Show password"}>
+          {show ? "Hide" : "Show"}
+        </button>
+      </div>
+    </label>
+  );
+}
+
+type View = LoginMode | "reset";
+
+function LoginModal({
+  mode,
+  onMode,
+  onClose,
+  onDone,
+}: {
+  mode: LoginMode;
+  onMode: (m: LoginMode) => void;
+  onClose: () => void;
+  onDone: (s: AccountSession) => void;
+}) {
+  const [reset, setReset] = useState(false); // "Forgot password?" inside the Log in tab
+  const view: View = mode === "login" && reset ? "reset" : mode;
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [login, setLogin] = useState<{ code: string; secret: string; to: string } | null>(null);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
@@ -118,19 +205,41 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
     return () => window.removeEventListener("keydown", on);
   }, [onClose]);
 
-  const send = async (e?: React.FormEvent) => {
+  const go = (m: LoginMode, forgot = false) => {
+    setErr("");
+    setPassword("");
+    setConfirm("");
+    setLogin(null);
+    setReset(forgot);
+    onMode(m);
+  };
+
+  // What stops the form, in the person's words; "" when it can be sent.
+  const blocked = !looksLikeEmail(email)
+    ? " "
+    : view === "login"
+      ? password
+        ? ""
+        : " "
+      : passwordProblem(password) || (view === "signup" && confirm !== password ? (confirm ? "The two passwords do not match." : " ") : "");
+
+  const submit = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (busy || !looksLikeEmail(email)) return;
+    if (busy || blocked) return;
     setBusy(true);
     setErr("");
     try {
-      const l = await post("/auth/email", { email: email.trim() });
+      if (view === "login") {
+        const r = await post("/auth/login", { email: email.trim(), password });
+        return onDone({ token: r.token, user: { ...r.user, id: String(r.user.id) } });
+      }
+      const l = await post("/auth/email", { email: email.trim(), password, mode: view });
       setLogin({ code: l.code, secret: l.secret, to: l.to });
       setOtp("");
       setWait(60);
     } catch (x) {
-      const er = x as Error & { secondsLeft?: number };
-      if (er.secondsLeft) setWait(er.secondsLeft);
+      const er = x as Error & { secondsLeft?: number; code?: string };
+      if (er.code === "WAIT" && er.secondsLeft) setWait(er.secondsLeft);
       setErr(er.message || "Network error. Try again.");
     } finally {
       setBusy(false);
@@ -158,43 +267,105 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
     }
   };
 
+  const title = view === "signup" ? "Create your account" : view === "reset" ? "Reset your password" : "Welcome back";
+  const sub =
+    view === "signup"
+      ? `One account for ${BRAND_NAME} and DexVote.`
+      : view === "reset"
+        ? "Enter your email and a new password. We email you a code to confirm it."
+        : "Log in with your email and password.";
+  const cta = view === "signup" ? "Create account" : view === "reset" ? "Send confirmation code" : "Log in";
+
   return (
     <div className="modal-ov on" onClick={onClose}>
-      <div className="modal acct-modal" role="dialog" aria-modal="true" aria-label="Log in" onClick={(e) => e.stopPropagation()}>
+      <div className="modal acct-modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <button className="modal-x" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
+        <div className="acct-brand">
+          <Logo size={34} gid="dxvAcct" />
+          <span>{BRAND_NAME}</span>
+        </div>
         {!login ? (
-          <form onSubmit={send}>
-            <h3 className="acct-title">Log in or sign up</h3>
-            <p className="acct-sub">Enter your email and we send you a 6-digit code. No password needed.</p>
+          <form onSubmit={submit}>
+            {view !== "reset" && (
+              <div className="acct-tabs" role="tablist">
+                <button type="button" role="tab" aria-selected={view === "login"} className={view === "login" ? "on" : ""} onClick={() => go("login")}>
+                  Log in
+                </button>
+                <button type="button" role="tab" aria-selected={view === "signup"} className={view === "signup" ? "on" : ""} onClick={() => go("signup")}>
+                  Create account
+                </button>
+              </div>
+            )}
+            <h3 className="acct-title">{title}</h3>
+            <p className="acct-sub">{sub}</p>
             <label className="acct-field">
-              <span>Email</span>
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoFocus
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => {
-                  setErr("");
-                  setEmail(e.target.value);
-                }}
-              />
+              <span>Email address</span>
+              <div className="acct-input">
+                <MailIcon />
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoFocus
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => {
+                    setErr("");
+                    setEmail(e.target.value);
+                  }}
+                />
+              </div>
             </label>
-            {err && <p className="acct-err">{err}</p>}
-            <button className="acct-cta" type="submit" disabled={busy || !looksLikeEmail(email)}>
-              {busy ? "Sending…" : "Continue"}
+            <PasswordField
+              label={view === "reset" ? "New password" : "Password"}
+              value={password}
+              onChange={(v) => {
+                setErr("");
+                setPassword(v);
+              }}
+              autoComplete={view === "login" ? "current-password" : "new-password"}
+              placeholder={view === "login" ? "Your password" : "At least 8 characters"}
+            />
+            {view === "signup" && (
+              <PasswordField
+                label="Confirm password"
+                value={confirm}
+                onChange={(v) => {
+                  setErr("");
+                  setConfirm(v);
+                }}
+                autoComplete="new-password"
+                placeholder="Type it again"
+              />
+            )}
+            {view === "login" && (
+              <div className="acct-forgot">
+                <button type="button" onClick={() => go("login", true)}>
+                  Forgot password?
+                </button>
+              </div>
+            )}
+            {(err || (blocked.trim() && password)) && <p className="acct-err">{err || blocked}</p>}
+            <button className="acct-cta" type="submit" disabled={busy || Boolean(blocked)}>
+              {busy ? "One moment…" : cta}
             </button>
+            {view === "signup" && <p className="acct-note">We email you a 6-digit code to confirm the address. Your email is never shown publicly.</p>}
+            <p className="acct-switch">
+              {view === "signup" ? "Already have an account?" : view === "reset" ? "Remembered it?" : `New to ${BRAND_NAME}?`}{" "}
+              <button type="button" onClick={() => go(view === "login" ? "signup" : "login")}>
+                {view === "login" ? "Create account" : "Log in"}
+              </button>
+            </p>
           </form>
         ) : (
           <form onSubmit={verify}>
             <h3 className="acct-title">Check your email</h3>
             <p className="acct-sub">
-              We sent a 6-digit code to <b>{login.to}</b>.
+              We sent a 6-digit code to <b>{login.to}</b>. Enter it to {view === "reset" ? "set your new password" : "finish creating your account"}.
             </p>
             <label className={`acct-otp${err ? " bad" : ""}`}>
               <input
@@ -217,10 +388,10 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
             </label>
             {err && <p className="acct-err">{err}</p>}
             <button className="acct-cta" type="submit" disabled={otp.length !== 6 || busy}>
-              {busy ? "Checking…" : "Log in"}
+              {busy ? "Checking…" : view === "reset" ? "Set new password" : "Create account"}
             </button>
             <div className="acct-row">
-              <button type="button" onClick={() => send()} disabled={wait > 0 || busy}>
+              <button type="button" onClick={() => submit()} disabled={wait > 0 || busy}>
                 {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
               </button>
               <button
@@ -230,7 +401,7 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
                   setErr("");
                 }}
               >
-                Use another email
+                Back
               </button>
             </div>
           </form>

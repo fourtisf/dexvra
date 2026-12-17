@@ -51,10 +51,11 @@ function live(code, now = Date.now()) {
 const MAX_TRIES = 5;
 
 /** The bot's side: make (or remake) the OTP for this login. → "123456", or null when the login is gone. */
-function issue(code, user, now) {
+function issue(code, user, now, extra) {
   const l = live(code, now);
   if (!l) return null;
   l.user = user;
+  l.extra = extra || null; // what the caller wants back with the session (an account to create)
   l.otp = String(crypto.randomInt(0, 1000000)).padStart(6, "0");
   l.tries = 0;
   l.status = "sent";
@@ -83,7 +84,7 @@ function claim(code, secret, otp, now) {
     return { status: "wrong", left: MAX_TRIES - l.tries };
   }
   logins.delete(String(code));
-  return { status: "ok", user: l.user };
+  return { status: "ok", user: l.user, extra: l.extra || null };
 }
 
 module.exports = { start, issue, claim, TTL_MS, MAX_TRIES, _reset: () => logins.clear() };
