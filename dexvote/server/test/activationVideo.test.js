@@ -164,3 +164,91 @@ test("the token's own vote video: the intro scene with its card, rendered once; 
   // No logo: the card would be empty, so no render.
   expect(await v.renderVote({ ...t, logoUrl: "" })).toBeNull();
 });
+
+test("the operators are TOLD: once when videos go down, again after repeatMs, once when they work again", async () => {
+  const status = [];
+  let clock = 0;
+  let mode = "missing";
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    retryMs: 1000,
+    repeatMs: 10000,
+    now: () => clock,
+    log: quiet,
+    renderImpl: async (o) => {
+      if (mode === "missing") throw new Error("Playwright requires Node.js 20 or higher");
+      fs.writeFileSync(o.out, "own");
+    },
+  });
+  v.setStatusListener((s) => status.push(s));
+  await v.renderVote(token);
+  expect(status).toHaveLength(1);
+  expect(status[0]).toMatchObject({ ok: false });
+  expect(status[0].reason).toMatch(/requires Node/);
+  expect(status[0].fix).toMatch(/run check/);
+  clock += 1000; // pause over, still broken: no second message yet
+  await v.renderVote({ ...token, tokenKey: "bsc:0x2" });
+  expect(status).toHaveLength(1);
+  clock += 10000; // still broken after repeatMs: said again
+  await v.renderVote({ ...token, tokenKey: "bsc:0x3" });
+  expect(status).toHaveLength(2);
+  clock += 1000;
+  mode = "ok";
+  await v.renderVote(token);
+  expect(status).toHaveLength(3);
+  expect(status[2]).toEqual({ ok: true });
+  await v.renderVote({ ...token, tokenKey: "bsc:0x4" });
+  expect(status).toHaveLength(3); // a healthy render says nothing
+});
+
+test("renders that keep failing (not a missing renderer) are reported after failAlertAfter in a row", async () => {
+  const status = [];
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    failAlertAfter: 3,
+    log: quiet,
+    renderImpl: async () => {
+      throw new Error("page crashed");
+    },
+  });
+  v.setStatusListener((s) => status.push(s));
+  for (let i = 0; i < 2; i++) await v.renderVote({ ...token, tokenKey: `bsc:0x${i}` });
+  expect(status).toHaveLength(0);
+  await v.renderVote({ ...token, tokenKey: "bsc:0x9" });
+  expect(status).toHaveLength(1);
+  expect(status[0].reason).toMatch(/3 renders in a row failed.*page crashed/);
+});
+
+test("the boot probe reports the check's own ✗ line and fix, and pauses rendering", async () => {
+  const status = [];
+  let rendered = 0;
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    log: quiet,
+    probeImpl: async () => ({ ok: false, out: "✓ Node 18.19.1 · Playwright 1.61.1\n✗ Chromium does not launch: Executable doesn't exist\n  fix: cd /opt/x && npx playwright install chromium\n" }),
+    renderImpl: async () => {
+      rendered += 1;
+    },
+  });
+  v.setStatusListener((s) => status.push(s));
+  await v.probe();
+  expect(status).toEqual([{ ok: false, reason: "Chromium does not launch: Executable doesn't exist", fix: "cd /opt/x && npx playwright install chromium" }]);
+  expect(v.renderEnabled).toBe(false);
+  expect(await v.renderVote(token)).toBeNull();
+  expect(rendered).toBe(0);
+});
+
+test("a passing boot probe says nothing to the operators", async () => {
+  const status = [];
+  const v = createActivationVideo({ dir: path.join(tmp, "videos"), generic, renderEnabled: true, log: quiet, probeImpl: async () => ({ ok: true, out: "" }) });
+  v.setStatusListener((s) => status.push(s));
+  await v.probe();
+  expect(status).toHaveLength(0);
+  expect(v.renderEnabled).toBe(true);
+});

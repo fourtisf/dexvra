@@ -58,6 +58,26 @@ function spawnRender({ scene = "activated", logo, ticker, name, chain, out, time
   });
 }
 
+/** Runs video/check.js; { ok, out }. */
+function spawnCheck({ timeoutMs = 120000 } = {}) {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [path.join(path.dirname(RENDER_SCRIPT), "check.js")], { stdio: ["ignore", "pipe", "pipe"] });
+    let out = "";
+    const add = (d) => (out = (out + d).slice(-4000));
+    child.stdout.on("data", add);
+    child.stderr.on("data", add);
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ ok: false, out: String(e.message) });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ ok: code === 0, out });
+    });
+  });
+}
+
 function createActivationVideo({
   dir = path.join(config.dataDir, "videos"),
   generic = GENERIC,
@@ -66,6 +86,9 @@ function createActivationVideo({
   renderImpl = spawnRender,
   timeoutMs = 10 * 60 * 1000,
   retryMs = 30 * 60 * 1000,
+  failAlertAfter = 3,
+  repeatMs = 12 * 60 * 60 * 1000,
+  probeImpl = spawnCheck,
   now = Date.now,
   log = console,
 } = {}) {
@@ -77,6 +100,37 @@ function createActivationVideo({
   // starts rendering on its own, instead of posting the generic clip for ever.
   let offUntil = 0;
   const on = () => !!renderEnabled && now() >= offUntil;
+
+  // ── The SYMPTOM is reported, not only logged ──────────────────────────────
+  // Votes posted the generic clip for days because the renderer was missing on
+  // the server, and the only trace was a pm2 log line: the operator found it by
+  // looking at the group. Now a renderer that goes down (missing, refused, or
+  // failing renders in a row) calls the status listener ONCE, and a render that
+  // works again after that calls it once more. poster.js turns both into a
+  // message to the reports channel (or the operators' DMs).
+  let listener = () => {};
+  let down = null; // the reason, while down
+  let fails = 0;
+  const fixLine = `npm --prefix ${path.dirname(RENDER_SCRIPT)} run check`;
+  let downSaidAt = 0;
+  function setDown(reason, fix = fixLine) {
+    // Once per outage, and again every repeatMs while it lasts: one message is
+    // scrolled past by day two.
+    if (down && now() - downSaidAt < repeatMs) return;
+    down = reason;
+    downSaidAt = now();
+    try {
+      listener({ ok: false, reason, fix });
+    } catch (_) {}
+  }
+  function setUp() {
+    fails = 0;
+    if (!down) return;
+    down = null;
+    try {
+      listener({ ok: true });
+    } catch (_) {}
+  }
 
   const symbolOf = (token) => String(token.symbol || "").replace(/^\$+/, "").trim();
   function pathFor(token) {
@@ -132,6 +186,7 @@ function createActivationVideo({
       });
       if (!exists(tmp)) throw new Error("render wrote nothing");
       fs.renameSync(tmp, out);
+      setUp();
       log.log(`[video] the ${what} is ready (${Math.round((Date.now() - started) / 1000)}s): ${path.basename(out)}`);
       return out;
     } catch (e) {
@@ -140,12 +195,15 @@ function createActivationVideo({
       if (/ENOENT|Cannot find module|Executable doesn't exist|ffmpeg|requires Node|Node\.js \d+ or higher/i.test(msg)) {
         // No usable renderer on this server: rest, the generic clips stay meanwhile.
         offUntil = now() + retryMs;
+        setDown(`renderer unavailable: ${msg.split("\n")[0]}`);
         log.warn(
           `[video] per-token videos are paused for ${Math.round(retryMs / 60000)} min (renderer unavailable): ${msg.split("\n")[0]}` +
             ` — run: npm --prefix ${path.dirname(RENDER_SCRIPT)} run check`
         );
       } else {
         log.warn(`[video] render failed for ${token.tokenKey}: ${msg.split("\n")[0]}`);
+        fails += 1;
+        if (fails >= failAlertAfter) setDown(`${fails} renders in a row failed, the last: ${msg.split("\n")[0]}`);
       }
       return null;
     }
@@ -184,6 +242,33 @@ function createActivationVideo({
     return p;
   }
 
+  /**
+   * At boot: can this server render at all? Runs video/check.js (the one owner
+   * of that question, the same check the deploy prints). A box that cannot is
+   * reported at once, not at the first vote, and rendering rests meanwhile.
+   */
+  async function probe() {
+    if (!renderEnabled) return null;
+    let r;
+    try {
+      r = await probeImpl();
+    } catch (e) {
+      r = { ok: false, out: String((e && e.message) || e) };
+    }
+    if (r.ok) {
+      log.log("[video] renderer check passed: per-token videos are on");
+      setUp();
+      return r;
+    }
+    const lines = String(r.out || "").split("\n").map((l) => l.trim());
+    const bad = lines.find((l) => l.startsWith("✗")) || lines.find(Boolean) || "the check failed";
+    const fix = (lines.find((l) => l.startsWith("fix:")) || "").replace(/^fix:\s*/, "") || fixLine;
+    offUntil = now() + retryMs;
+    log.warn(`[video] renderer check failed: ${bad} — fix: ${fix}`);
+    setDown(bad.replace(/^✗\s*/, ""), fix);
+    return r;
+  }
+
   const media = (p) => fileIds.get(p) || { source: fs.readFileSync(p), filename: "dexvote-activated.mp4" };
   function remember(p, msg) {
     const m = msg && typeof msg === "object" ? msg : {};
@@ -192,6 +277,13 @@ function createActivationVideo({
   }
 
   return {
+    probe,
+    setStatusListener(fn) {
+      listener = typeof fn === "function" ? fn : () => {};
+    },
+    get down() {
+      return down;
+    },
     pick,
     pickVote,
     voteReady,

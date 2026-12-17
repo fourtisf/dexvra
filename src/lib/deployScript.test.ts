@@ -760,3 +760,33 @@ test("⚠️ …and one that is AHEAD of the checkout cannot swallow the pull", 
   assert.ok(/pm2 restart dexvra-tradebot/.test(calls(w)), "the pull was swallowed by a starting commit from the future:\n" + r.out);
   assert.ok(!/nothing new to pull/.test(r.out));
 });
+
+// ⚠️ EVERY PACKAGE THE SERVER RUNS MUST BE INSTALLED BY THE DEPLOY.
+// dexvote/video (the DexVote video renderer) had its own package.json and
+// lockfile, and deploy.sh never ran `npm ci` there. Its Playwright pin
+// therefore never reached the box, every render failed, and votes posted the
+// generic clip for days, with nothing but a pm2 log line to say so. A new
+// package directory now fails this test until the deploy installs it, or it
+// is listed below with the reason it needs nothing.
+const NEEDS_NO_INSTALL: Record<string, string> = {
+  dexvote: "scripts only (install:all, build, start, test); no dependencies of its own",
+};
+test("every package.json in the repo is installed by deploy.sh (or exempt with a reason)", () => {
+  const sh = fs.readFileSync(path.join(REPO, "scripts", "deploy.sh"), "utf8");
+  const dirs = execFileSync("git", ["ls-files", "*package.json"], { cwd: REPO, encoding: "utf8" })
+    .split("\n")
+    .filter((f) => f && !f.includes("node_modules/") && !f.startsWith(".next/"))
+    .map((f) => path.posix.dirname(f));
+  assert.ok(dirs.includes("dexvote/video"), "the scan sees dexvote/video (vacuity check)");
+  const missing = dirs.filter((d) => {
+    if (NEEDS_NO_INSTALL[d]) {
+      const pkg = JSON.parse(fs.readFileSync(path.join(REPO, d, "package.json"), "utf8"));
+      assert.ok(!pkg.dependencies || !Object.keys(pkg.dependencies).length, `${d} is exempt but has dependencies`);
+      return false;
+    }
+    if (d === ".") return !/^\s*npm ci --no-audit --no-fund\s*$/m.test(sh);
+    const esc = d.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+    return !new RegExp(`cd ${esc} && npm ci`).test(sh);
+  });
+  assert.deepEqual(missing, [], "these packages are never installed by npm run deploy");
+});

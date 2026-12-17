@@ -55,6 +55,9 @@ const fakeVideo = {
   get renderEnabled() {
     return vid.renderEnabled;
   },
+  setStatusListener: (fn) => {
+    vid.statusListener = fn;
+  },
 };
 
 let tg;
@@ -125,7 +128,7 @@ beforeAll(async () => {
   await connectTestDb("bot");
   tg = createBot("123:abc", {
     log: { log() {}, warn: (...a) => process.env.DEBUG_BOT && console.error(...a), error: (...a) => process.env.DEBUG_BOT && console.error(...a) },
-    posterOptions: { gapMs: 0, channelGapMs: 0, video: fakeVideo },
+    posterOptions: { gapMs: 0, channelGapMs: 0, video: fakeVideo, alertTo: ["-100777"] },
     wallets,
     pollMs: 5,
   });
@@ -198,6 +201,19 @@ test("⚡ Activate DexVote on the main bot's pasted-CA card: admins only, activa
 
   await tg.bot.handleUpdate(cb(ADMIN, "dv_actca_notanaddressatall_xxxxxxxx"));
   expect(toasts().pop()).toBe("That is not a token address.");
+});
+
+test("a renderer that goes down (and comes back) is a message to the operators, not only a log line", async () => {
+  vid.statusListener({ ok: false, reason: "renderer unavailable: Playwright requires Node.js 20", fix: "npm --prefix /opt/dexvra/dexvote/video run check" });
+  await flush();
+  const down = sent("sendMessage").filter((c) => c.payload.chat_id === "-100777");
+  expect(down).toHaveLength(1);
+  expect(down[0].payload.text).toMatch(/DexVote videos are paused/);
+  expect(down[0].payload.text).toMatch(/requires Node\.js 20/);
+  expect(down[0].payload.text).toMatch(/run check/);
+  vid.statusListener({ ok: true });
+  await flush();
+  expect(sent("sendMessage").filter((c) => c.payload.chat_id === "-100777").pop().payload.text).toMatch(/rendering again/);
 });
 
 test("activation posts the ACTIVATED video, pins it, then swaps in the token's own render", async () => {

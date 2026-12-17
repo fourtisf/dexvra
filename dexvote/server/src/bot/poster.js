@@ -94,7 +94,15 @@ function createChatQueue({ gapMs = 3000, log = console } = {}) {
 
 function createPoster(
   telegram,
-  { log = console, gapMs, channelGapMs, video, channels = [config.announceChannel, config.trendingChannel] } = {}
+  {
+    log = console,
+    gapMs,
+    channelGapMs,
+    video,
+    channels = [config.announceChannel, config.trendingChannel],
+    // Where an operator alert goes: the reports channel, else every operator's DM.
+    alertTo = config.reportsChannel ? [config.reportsChannel] : config.adminIds,
+  } = {}
 ) {
   // null turns the video off entirely (tests); undefined = the real one.
   if (video === undefined) video = createActivationVideo({ log });
@@ -338,6 +346,33 @@ function createPoster(
     listeners.summary();
   }
 
+  /** A message for the operators (reports channel, else their DMs). Never throws. */
+  function opsAlert(html) {
+    for (const chat of alertTo || []) {
+      if (!chat) continue;
+      channelQ.enqueue(chat, null, () =>
+        telegram
+          .sendMessage(chat, html, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
+          .catch((e) => log.warn(`[poster] ops alert to ${chat}: ${errText(e)}`))
+      );
+    }
+  }
+  if (video && typeof video.setStatusListener === "function") {
+    video.setStatusListener((s) =>
+      opsAlert(
+        s.ok
+          ? "✅ <b>DexVote videos are rendering again.</b>\nVotes get the token's own video from now on."
+          : "⚠️ <b>DexVote videos are paused.</b>\nVotes post the generic clip instead of the token's own video.\n\n" +
+              `Reason: <code>${render.esc(s.reason)}</code>\nFix on the server: <code>${render.esc(s.fix)}</code>`
+      )
+    );
+  }
+  /** At boot: tell the operators now if this server cannot render videos. */
+  const probeVideo = () =>
+    video && typeof video.probe === "function"
+      ? video.probe().catch((e) => log.warn(`[poster] video check: ${errText(e)}`))
+      : Promise.resolve(null);
+
   function reportActivation(token, activator) {
     if (!config.reportsChannel) return;
     channelQ.enqueue(config.reportsChannel, null, () =>
@@ -416,6 +451,8 @@ function createPoster(
     afterVote,
     dmVoter,
     reportActivation,
+    opsAlert,
+    probeVideo,
     groupQ,
     channelQ,
     listeners,

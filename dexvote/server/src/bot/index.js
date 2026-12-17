@@ -726,6 +726,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       await syncEmojiPack();
       jobs.start();
       buyVotes.start();
+      poster.probeVideo(); // in the background: alerts the operators if videos cannot render
       log.log(`[bot] @${config.botUsername} relay mode: updates arrive from the main Dexvra bot (POST /internal/telegram)`);
       if (!config.relaySecret) log.error("[bot] DEXVOTE_RELAY_SECRET is not set: the main bot's updates will be refused, nothing will answer");
       return;
@@ -734,6 +735,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     await syncEmojiPack();
     jobs.start();
     buyVotes.start();
+    poster.probeVideo();
     // Long polling; the promise only settles when the bot stops.
     bot.launch({ allowedUpdates: ["message", "callback_query", "my_chat_member"] }).catch((e) => {
       log.error("[bot] launch failed:", e.message);
