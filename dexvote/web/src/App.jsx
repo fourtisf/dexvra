@@ -7,12 +7,6 @@ const REFRESH_MS = 5000;
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
-const TABS = [
-  { id: "round", label: "DexRank" },
-  { id: "trending", label: "DexTrending" },
-  { id: "rounds", label: "Winners" },
-];
-
 const CHAIN_NAMES = {
   solana: "Solana", ethereum: "Ethereum", bsc: "BNB", base: "Base", robinhood: "Robinhood", tron: "Tron",
   elysium: "Elysium", ton: "TON", sui: "Sui", polygon: "Polygon", arbitrum: "Arbitrum", optimism: "Optimism",
@@ -78,14 +72,8 @@ function tokenPage(r) {
   return `https://dexvra.io/token/${encodeURIComponent(String(r.chain).toLowerCase())}/${encodeURIComponent(r.address)}`;
 }
 
-function initialView() {
-  const q = new URLSearchParams(window.location.search).get("view");
-  const sp = tg?.initDataUnsafe?.start_param;
-  const v = q || sp || "";
-  if (v === "trending") return "trending";
-  if (v === "rounds") return v;
-  return "round";
-}
+// One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
+const initialView = () => "round";
 
 /* ── Telegram Login Widget (browser only). Redirect flow: no eval, CSP-safe. ── */
 function LoginButton({ botUsername }) {
@@ -264,39 +252,17 @@ function Row({ r, score, share, ...vote }) {
   );
 }
 
-function PastRounds({ rounds }) {
-  if (!rounds.length) return <div className="dv-empty">No finished rounds yet.</div>;
-  return rounds.map((rd) => (
-    <div key={rd.number} className="dv-round">
-      <div className="dv-round-head">
-        Round {rd.number} <span>{new Date(rd.endedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</span>
-      </div>
-      {rd.top.length === 0 && <div className="dv-empty small">No votes that round.</div>}
-      {rd.top.map((t, i) => (
-        <div key={t.tokenKey} className="dv-round-row">
-          {i < 3 ? <Medal rank={i + 1} /> : <span className="dv-round-rank">{i + 1}</span>}
-          <Logo url={t.logoUrl} symbol={t.symbol} size={30} />
-          <b>${t.symbol}</b>
-          <ChainTag chain={t.chain} />
-          <span className="dv-round-votes">{fmt(t.votes)}</span>
-        </div>
-      ))}
-    </div>
-  ));
-}
-
 export default function App() {
-  const [view, setView] = useState(initialView);
+  const view = initialView();
   const [meta, setMeta] = useState(null);
   const [period, setPeriod] = useState(null);
   // Rows are tagged with the view they were loaded FOR: a late answer for another tab
-  // (Trending's 24h list arriving after a switch to DexRank) must never be shown as DexRank.
+  // (another tab's list arriving after a switch to DexRank) must never be shown as DexRank.
   const [board, setBoard] = useState({ view: null, rows: [] });
   const rows = board.view === view ? board.rows : [];
   const [updatedAt, setUpdatedAt] = useState(0);
   const [liveOn, setLiveOn] = useState(false);
   const loadSeq = useRef(0);
-  const [rounds, setRounds] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -354,13 +320,12 @@ export default function App() {
     try {
       const [p, data] = await Promise.all([
         api.period(),
-        view === "trending" ? api.trending() : view === "rounds" ? api.rounds() : api.leaderboard(),
+        api.leaderboard(),
       ]);
       // An older request that finished late is dropped: only the newest answer is drawn.
       if (seq !== loadSeq.current) return;
       setPeriod(p);
-      if (view === "rounds") setRounds(data.rounds || []);
-      else setBoard({ view, rows: data.rows || [] });
+      setBoard({ view, rows: data.rows || [] });
       setUpdatedAt(Date.now());
       setError("");
     } catch (e) {
@@ -453,14 +418,14 @@ export default function App() {
     }
   };
 
-  const score = view === "trending" ? (r) => r.votes24h : (r) => r.totalVotes;
-  const scoreLabel = view === "trending" ? "votes 24h" : "dexvotes";
+  const score = (r) => r.totalVotes;
+  const scoreLabel = "dexvotes";
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter((r) => [r.symbol, r.name, r.address, r.chain].some((v) => String(v || "").toLowerCase().includes(q)));
   }, [rows, query]);
-  const podium = !query && view !== "trending" ? filtered.slice(0, 3) : [];
+  const podium = !query ? filtered.slice(0, 3) : [];
   const rest = podium.length ? filtered.slice(3) : filtered;
   const voteProps = { busy, cooldownOf, onVote };
   const brand = period?.brand || "DexVote";
@@ -534,11 +499,11 @@ export default function App() {
           <div className="dv-stats">
             <div className="dv-stat">
               <b>{fmt(rows.length)}</b>
-              <span>{view === "trending" ? "Tokens trending" : "Tokens ranked"}</span>
+              <span>Tokens ranked</span>
             </div>
             <div className="dv-stat">
               <b>{fmt(totalVotes)}</b>
-              <span>{view === "trending" ? "Votes in 24h" : "Votes this round"}</span>
+              <span>Votes this round</span>
             </div>
             <div className="dv-stat">
               <b>{cooldown}s</b>
@@ -549,22 +514,13 @@ export default function App() {
 
         <main className="dv-main">
           <div className="dv-toolbar">
-            <nav className="dv-tabs">
-              {TABS.map((t) => (
-                <button key={t.id} className={view === t.id ? "active" : ""} onClick={() => setView(t.id)}>
-                  {t.label}
-                </button>
-              ))}
-            </nav>
-            {view !== "rounds" && (
-              <div className="dv-search-wrap">
-                <SearchIcon />
-                <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
-              </div>
-            )}
+            <div className="dv-search-wrap">
+              <SearchIcon />
+              <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
           </div>
 
-          {loading && !rows.length && view !== "rounds" ? (
+          {loading && !rows.length ? (
             <div className="dv-card dv-board">
               {[0, 1, 2, 3, 4].map((i) => (
                 <div key={i} className="dv-skel" />
@@ -577,8 +533,6 @@ export default function App() {
                 Retry
               </button>
             </div>
-          ) : view === "rounds" ? (
-            <PastRounds rounds={rounds} />
           ) : !filtered.length ? (
             <div className="dv-empty">
               {query ? "No token matches your search." : "No votes yet this round — be the first."}
@@ -637,13 +591,13 @@ export default function App() {
                 Tap Dexvote here or in the group. Every vote posts a banner in the group and on {channel}.
               </li>
               <li>
-                <b>Reach DexTrending</b>
-                {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} puts the token on DexTrending
+                <b>Earn the Hot badge</b>
+                {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} marks the token Hot
                 {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}.
               </li>
               <li>
                 <b>{roundHours}h rounds</b>
-                All votes reset every {roundHours} hours. The Top 3 of each round stays on Winners.
+                All votes reset every {roundHours} hours, and every token stays on the board.
               </li>
             </ol>
           </section>
