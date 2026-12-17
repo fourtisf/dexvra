@@ -6,7 +6,9 @@
  * content-hashed and immutable; letting the SW cache them risks serving a
  * stale chunk after a redeploy → ChunkLoadError / blank "client-side
  * exception" page. We hand /_next/ straight to the network/browser cache. */
-const CACHE = "app-cache-v2";
+// v3: v2 held DexVote's API answers (see the /dexvote/ rule below); a new name
+// makes `activate` delete that cache on every visitor's device.
+const CACHE = "app-cache-v3";
 const PRECACHE = ["/manifest.webmanifest", "/icons/icon.svg"];
 
 self.addEventListener("install", (e) => {
@@ -30,6 +32,13 @@ self.addEventListener("fetch", (e) => {
 
   // Never touch Next.js build chunks — let the browser fetch them directly.
   if (url.pathname.startsWith("/_next/")) return;
+
+  // Never touch DexVote (/dexvote/...: its app, its API, its live stream). Its
+  // API lives at /dexvote/api/, which is NOT "/api/", so it fell into the
+  // cache-FIRST branch below: the first /dexvote/api/leaderboard a browser ever
+  // saw was served for ever ("1 token" on the site while the channel pinned 13),
+  // and only a hard refresh, which bypasses a service worker, showed the truth.
+  if (url.pathname === "/dexvote" || url.pathname.startsWith("/dexvote/")) return;
 
   const networkFirst = url.pathname.startsWith("/api/") || e.request.mode === "navigate";
   if (networkFirst) {

@@ -32,6 +32,10 @@ Read `README.md` first; it documents every behaviour.
   dexvra.io (`<base target=_top>`), it reports its height and tab to the page. A browser that lands on `/dexvote/app`
   is sent back to `/dexvote`; a Telegram launch (`tgWebApp` in the URL) of `/dexvote` goes to `/dexvote/app` alone.
   Mini App `web_app` buttons open `render.appUrl()` (`/dexvote/app`).
+- **dexvra.io's service worker never touches `/dexvote`** (`public/sw.js`). DexVote's API is `/dexvote/api/`, not
+  `/api/`, so it fell into the worker's cache-FIRST branch: a browser kept the first leaderboard it ever fetched (the
+  site showed 1 token while the channel pinned 13; a hard refresh showed the truth). The cache name was bumped so old
+  copies are deleted, and every API GET carries `_=<time>` (`src/lib/serviceWorker.test.ts` runs the worker).
 - dexvra.io's `next.config.mjs` forwards everything UNDER `/dexvote/` (`/dexvote/:path+`) to this server (port 8080),
   path intact. `/dexvote` itself is the dexvra.io page.
 - Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
