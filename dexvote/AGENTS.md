@@ -41,16 +41,18 @@ Read `README.md` first; it documents every behaviour.
 - Every public route is mounted under the path of `PUBLIC_URL` and at the root; the web build reads the same
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
-- **Layout (2026-12-17 redesign):** the board comes first. One top line (name, "Sign in to vote"); then a grid: the
-  board (ONE board, DexRank: the DexTrending and Winners tabs were removed at the operator's request on 2026-12-17,
-  old `?view=` links land on DexRank; a search box, the three leaders as cards, the rest as ONE panel with a line per token and a
-  bar = share of the leader's votes) with the round card (countdown, tokens / votes / cooldown, "● Live"), "Got a
-  token?" and "How DexVote works" beside it from 1000px, stacked round → board → guide on phones. No hero, and no
-  footer when embedded (dexvra.io has its own).
+- **Layout (2026-12-17, its own shape):** ONE column. A top line (name, Log in / Sign up); a round STRIP on one line
+  ("● Live", round, "resets in", tokens, votes, cooldown); ONE leader spotlight (the token in front, its votes and its
+  lead over #2, shown only once it has a vote and not while searching); then the whole board as one panel ("Leaderboard"
+  + search in its header, a line per token with a bar = share of the leader's votes, a trophy in the rank cell for the
+  top 3); under it "Got a token?" as a band and "how it works" as four steps in a row. One board only (DexRank): the
+  DexTrending and Winners tabs were removed, old `?view=` links land on DexRank. **No three-card podium and no side
+  column**: that arrangement is FourVote's, and the operator asked for DexVote not to look like it. No footer when
+  embedded (dexvra.io has its own).
 - **Look:** dexvra.io's own visual language, so the framed app reads as one page with the site: near-black surfaces
   (`--bg #090c12`, `--panel`, `--card`), white hairlines, Sora for titles and figures, JetBrains Mono for small labels,
-  Inter for text, ONE accent (cyan). Every vote button is the SAME quiet outlined pill that fills on hover (no solid one for rank 1), and every vote count is in Sora;
-  the top 3 cards carry a gold / silver / bronze hairline. No gradients on buttons, no glow, no purple. **The website
+  Inter for text, ONE accent (cyan). Row vote buttons are the SAME quiet outlined pill that fills on hover; the leader spotlight has the one solid
+  button. Every vote count is in Sora. No gradients on buttons, no glow, no purple. **The website
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
   pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
