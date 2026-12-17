@@ -42,10 +42,12 @@ function ChainTag({ chain }) {
 /** A board position: a plain number. */
 const RankBadge = ({ rank }) => <span>{rank}</span>;
 
-/** The three leaders: a gold, silver or bronze number. */
+/** The three leaders: a trophy in gold, silver or bronze (drawn, not an emoji). */
 const Medal = ({ rank }) => (
-  <span className={`dv-medal m${rank}`} title={`#${rank}`}>
-    {rank}
+  <span className={`dv-medal m${rank}`} title={`#${rank}`} role="img" aria-label={`Rank ${rank}`}>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.300 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.730V7zm10 0v2.730A2 2 0 0 0 18 8V7h-1z" />
+    </svg>
   </span>
 );
 

@@ -48,7 +48,7 @@ Read `README.md` first; it documents every behaviour.
   footer when embedded (dexvra.io has its own).
 - **Look:** Dexvra brand (navy, cyan → blue, the blue diamond `web/public/favicon.svg`; no purple). **The website
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
-  pack is for Telegram messages only). Ranks are numbers (1–3 gold / silver / bronze), chains use dexvra.io's own
+  pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains use dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
