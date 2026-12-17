@@ -3,17 +3,17 @@
 import { useMemo, useState } from "react";
 import type { BoardToken, PeriodKey } from "@/lib/types";
 import { fmtCap, fmtPrice } from "@/lib/format";
-import { HOME_BOARD_ROWS, changeReading, topCoins, type CoinSort } from "@/lib/home";
+import { HOME_BOARD_ROWS, changeReading, figureReading, topCoins, type CoinSort } from "@/lib/home";
 import { scoreTier } from "@/lib/score";
 import { useApp } from "./AppState";
 import { SkeletonRows } from "./TokenBoard";
 import { Coin } from "./Coin";
 import { TierTag } from "./TierTag";
 
-const SORTS: { key: CoinSort; label: string }[] = [
-  { key: "mcap", label: "Market Cap" },
-  { key: "vol", label: "Volume" },
-  { key: "score", label: "DXS Score" },
+const SORTS: { key: CoinSort; label: string; by: string }[] = [
+  { key: "mcap", label: "Market Cap", by: "Every listed token, ranked by market cap" },
+  { key: "vol", label: "Volume", by: "Every listed token, ranked by traded volume" },
+  { key: "score", label: "DXS Score", by: "Every listed token, ranked by Dexvra Score: on-chain signal, not what a project paid" },
 ];
 
 /**
@@ -30,6 +30,12 @@ const SORTS: { key: CoinSort; label: string }[] = [
  * It opens on ten rows and grows in place. There is no "view all" link because
  * there is no page that answers THIS question — sending someone to /trending
  * for a market-cap ranking would be a link that quietly changes the subject.
+ *
+ * LAYOUT (2026-12-17, "ini untuk apa? dan buatkan ui ux premium"): one panel
+ * like the trending board. Its head says what the ranking IS, in a sentence
+ * that follows the chosen sort; the sorted column is lit; volume has its own
+ * column (it is one of the three sorts and was not on screen); the score is a
+ * meter beside its number. Still no medals and no flicker.
  */
 export function TopCoinsBoard({
   tokens,
@@ -54,15 +60,11 @@ export function TopCoinsBoard({
   const hidden = Math.max(0, pool - rows.length);
 
   return (
-    <div className="topcoins">
-      <div className="sec-head">
-        <div className="sec-title">
-          <div className="sec-ic tc-ic">
-            <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
-            </svg>
-          </div>
+    <div className="topcoins tc-panel mk-panel">
+      <div className="tc-top">
+        <div className="tc-ttl">
           <h2>Top Coins</h2>
+          <p>{SORTS.find((x) => x.key === sort)!.by}</p>
         </div>
         <div className="ttabs tc-sorts">
           {SORTS.map((s) => (
@@ -84,8 +86,9 @@ export function TopCoinsBoard({
           <div className="c-num">Price</div>
           <div className="c-num tc-h1">1h</div>
           <div className="c-num">{period}</div>
-          <div className="c-num tc-cap">Market Cap</div>
-          <div className="c-num tc-dxs">DXS</div>
+          <div className={`c-num tc-vol ${sort === "vol" ? "tc-on" : ""}`}>Volume</div>
+          <div className={`c-num tc-cap ${sort === "mcap" ? "tc-on" : ""}`}>Market Cap</div>
+          <div className={`c-num tc-dxs ${sort === "score" ? "tc-on" : ""}`}>DXS</div>
         </div>
 
         {loading ? (
@@ -99,11 +102,12 @@ export function TopCoinsBoard({
             const h1 = changeReading(t, "1h");
             const hp = changeReading(t, period);
             const st = scoreTier(t.score);
+            const pct = Math.max(0, Math.min(100, t.score));
             return (
               <div className="tc-row" key={t.key} onClick={() => openDetail(t)}>
                 <div className="tc-rank">{i + 1}</div>
                 <div className="tc-tok">
-                  <Coin token={t} size={30} fontSize={14} />
+                  <Coin token={t} size={34} fontSize={14} />
                   <div className="tc-id">
                     {/* ticker on its own line, the tag beside the name — see TokenBoard */}
                     <div className="tc-sym">
@@ -115,17 +119,25 @@ export function TopCoinsBoard({
                     </div>
                   </div>
                 </div>
-                <div className="c-num tc-px">{fmtPrice(t.priceUsd)}</div>
-                <div className={`c-num tc-chg tc-h1 ${(h1 ?? 0) >= 0 ? "up" : "dn"}`}>
+                <div className="c-num tc-px">{fmtPrice(figureReading(t, t.priceUsd))}</div>
+                <div className={`c-num tc-chg tc-h1 ${h1 == null ? "none" : h1 >= 0 ? "up" : "dn"}`}>
                   {h1 == null ? "—" : `${h1 >= 0 ? "+" : ""}${h1.toFixed(2)}%`}
                 </div>
-                <div className={`c-num tc-chg ${(hp ?? 0) >= 0 ? "up" : "dn"}`}>
+                <div className={`c-num tc-chg ${hp == null ? "none" : hp >= 0 ? "up" : "dn"}`}>
                   {hp == null ? "—" : `${hp >= 0 ? "+" : ""}${hp.toFixed(2)}%`}
                 </div>
-                <div className="c-num tc-cap tc-mono">{fmtCap(t.mcap)}</div>
+                <div className={`c-num tc-vol tc-mono ${sort === "vol" ? "tc-on" : ""}`}>
+                  {fmtCap(figureReading(t, t.vol[period]))}
+                </div>
+                <div className={`c-num tc-cap tc-mono ${sort === "mcap" ? "tc-on" : ""}`}>
+                  {fmtCap(figureReading(t, t.mcap))}
+                </div>
                 <div className="c-num tc-dxs">
-                  <span className="dscore" style={{ color: st.color }} title={`Dexvra Score — ${st.label}`}>
-                    {t.score}
+                  <span className="tc-score" title={`Dexvra Score — ${st.label}`}>
+                    <i aria-hidden>
+                      <u style={{ width: `${pct}%`, background: st.color }} />
+                    </i>
+                    <b style={{ color: st.color }}>{t.score}</b>
                   </span>
                 </div>
               </div>

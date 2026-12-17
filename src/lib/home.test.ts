@@ -327,7 +327,7 @@ test("every tc template declares exactly as many columns as the row has cells â€
   const head = TOPCOINS.slice(TOPCOINS.indexOf('className="tc-row tc-head"'));
   const block = head.slice(0, head.indexOf("</div>\n\n"));
   const total = (block.match(/<div/g) ?? []).length;
-  assert.strictEqual(total, 7, "Coin, Price, 1h, period, Market Cap, DXS, and #");
+  assert.strictEqual(total, 8, "Coin, Price, 1h, period, Volume, Market Cap, DXS, and #");
 
   const { cols, hides } = tcColumns();
   // Phones used to HIDE columns down a breakpoint ladder; the operator asked

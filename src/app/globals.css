@@ -1420,7 +1420,7 @@ button.astat:hover{border-color:var(--line2);background:rgba(255,255,255,.04)}
   background:linear-gradient(180deg,rgba(255,255,255,.02),transparent 14%),var(--card);box-shadow:0 14px 36px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.05)}
 .tc-board::-webkit-scrollbar{height:7px}
 .tc-board::-webkit-scrollbar-thumb{background:rgba(255,255,255,.13);border-radius:99px}
-.tc-row{display:grid;grid-template-columns:44px minmax(170px,1.6fr) 108px 84px 84px 118px 62px;
+.tc-row{display:grid;grid-template-columns:44px minmax(170px,1.6fr) 108px 84px 84px 100px 118px 62px;
   align-items:center;gap:8px;padding:10px 18px;border-top:1px solid var(--line);transition:background .12s}
 .tc-row.tc-head{border-top:none;padding:10px 18px;background:rgba(255,255,255,.03);
   font-family:var(--fm);font-size:9.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
@@ -1819,7 +1819,7 @@ body{
   .sec-head .filter-btn{order:4;margin-left:auto}
   .sec-head .ttabs{order:9}
   /* Top Coins: the same contract — full seven columns, identity sticky */
-  .tc-row{grid-template-columns:30px 168px 96px 76px 80px 104px 60px;gap:6px;
+  .tc-row{grid-template-columns:30px 168px 96px 76px 80px 92px 104px 96px;gap:6px;
     padding:10px 12px;width:max-content;min-width:100%}
   .tc-row>.tc-rank,.tc-row.tc-head>:first-child{position:sticky;left:12px;z-index:2;background:#0C1017;
     box-shadow:-12px 0 0 0 #0C1017}
@@ -2722,7 +2722,7 @@ a.tick-item:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
    column-count guard holds; the numbers now share the room. Phones keep their
    fixed sideways-scrolling template. */
 @media (min-width:601px){
-  .tc-row{grid-template-columns:44px minmax(190px,2fr) minmax(100px,1fr) minmax(76px,.8fr) minmax(84px,.8fr) minmax(112px,1fr) 62px}
+  .tc-row{grid-template-columns:44px minmax(190px,2fr) minmax(100px,1fr) minmax(76px,.8fr) minmax(84px,.8fr) minmax(96px,.9fr) minmax(112px,1fr) 108px}
 }
 /* the plain head on boards whose page owns the order */
 .board.term .row.head>.c-num{white-space:nowrap}
@@ -3150,4 +3150,48 @@ body{background:var(--x-bg)}
   .rail-card{padding:0;border:0;background:none;box-shadow:none}
   .rail-card b{display:none}
   .rail-soc{margin:4px 0}
+}
+
+/* ============================================================
+   TOP COINS — one panel, like the trending board above it (2026-12-17,
+   "ini untuk apa? dan buatkan ui ux premium"). The head says what the ranking
+   is; the sorted column is lit; the score is a meter beside its number.
+   Eight cells now (volume has its own column): every .tc-row template above
+   declares eight tracks, and phones still scroll sideways with the identity
+   pinned, so the panel is the solid --x-panel those pinned cells paint.
+   ============================================================ */
+.tc-panel{gap:0;background:var(--x-panel);overflow:hidden}
+.tc-top{display:flex;align-items:center;justify-content:space-between;gap:14px 20px;flex-wrap:wrap;padding:18px 20px 16px;border-bottom:1px solid var(--lm-hair)}
+.tc-ttl{min-width:0}
+.tc-ttl h2{margin:0;font-family:var(--fd);font-size:18px;font-weight:600;letter-spacing:-.025em;line-height:1.2}
+.tc-ttl p{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.4}
+.tc-sorts .ttab{font-weight:600}
+.tc-sorts .ttab.active{background:var(--x-on);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.tc-panel .tc-board{border:0;border-radius:0;box-shadow:none;background:transparent}
+.tc-panel .tc-row:first-child{border-radius:0}
+.tc-panel .tc-row{padding-left:20px;padding-right:20px;align-items:center}
+.tc-panel .tc-row:not(.tc-head){padding-top:13px;padding-bottom:13px;transition:background-color .12s}
+.tc-panel .tc-row:not(.tc-head):last-child{border-bottom:0}
+.tc-row.tc-head .tc-on{color:#22D3EE}
+.tc-row:not(.tc-head) .tc-mono.tc-on{color:#fff;font-weight:600}
+.tc-panel .tc-rank{font-family:var(--fd);font-size:13px;color:var(--faint)}
+.tc-panel .tc-row:nth-child(-n+4) .tc-rank{color:#E6EAF0}
+.tc-panel .tc-tok{gap:12px}
+.tc-panel .tc-px{color:#fff}
+.tc-chg.none{color:var(--faint)}
+.tc-row.tc-head .tc-dxs{justify-content:flex-end}
+.tc-score{display:inline-flex;align-items:center;gap:9px}
+.tc-score i{display:block;width:44px;height:4px;border-radius:9px;background:rgba(255,255,255,.07);overflow:hidden}
+.tc-score u{display:block;height:100%;border-radius:9px;text-decoration:none;opacity:.9}
+.tc-score b{min-width:20px;text-align:right;font-family:var(--fd);font-size:13.5px;font-weight:600}
+.tc-panel .tc-foot{padding:13px 20px;border-top:1px solid var(--lm-hair);color:var(--faint);font-size:12px;letter-spacing:0;text-transform:none}
+.tc-panel .tc-more{margin-left:auto;height:32px;padding:0 14px;border-radius:9px;border:1px solid var(--lm-hair);background:rgba(255,255,255,.03);
+  color:var(--text);font-family:inherit;font-size:12.5px;font-weight:600;letter-spacing:0;text-transform:none;cursor:pointer}
+.tc-panel .tc-more:hover{background:rgba(255,255,255,.07)}
+@media (max-width:600px){
+  .tc-top{padding:14px}
+  .tc-sorts{width:100%}
+  .tc-sorts .ttab{flex:1}
+  .tc-panel .tc-row{padding-left:12px;padding-right:12px}
+  .tc-panel .tc-foot{padding:12px 14px}
 }
