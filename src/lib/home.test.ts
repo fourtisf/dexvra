@@ -260,7 +260,7 @@ test("the homepage renders the movers and the trending board", () => {
     assert.match(page, new RegExp(`<${c}`), `${c} is on the page`);
 });
 
-test("the market area reads Trending, then the movers; Top Coins is off the page", () => {
+test("the market area reads the movers, then the board; Top Coins is off the page", () => {
   // The ORDER is the operator's call, not an implementation detail: Trending
   // is the paid inventory and leads, the movers read under it, Top Coins
   // closes. Pinned because a reorder is a one-line edit nothing else would
@@ -269,7 +269,7 @@ test("the market area reads Trending, then the movers; Top Coins is off the page
   const page = read("src/app/(site)/page.tsx");
   const at = (c: string) => page.indexOf(`<${c}`);
   assert.ok(at("ChainFilter") < at("StdBoard"), "the one chain filter sits above the market area");
-  assert.ok(at("StdBoard") < at("MarketMovers"), "Trending leads");
+  assert.ok(at("MarketMovers") < at("StdBoard"), "the movers read first; the board closes the page");
   assert.ok(!/<TopCoinsBoard/.test(page), "Top Coins is off the home page: the board's Top and Volume tabs rank the same listings");
 });
 
@@ -526,18 +526,20 @@ test("every class a page still renders has a style — .board-loading kept its c
 // opens on the market: the spotlight, then the terminal board, with the intel
 // cards under the movers. The rail lives in the SITE layout, not on this page.
 
-test("the home opens on the spotlight, then the board, then the movers and the intel", () => {
+test("the home opens on the spotlight, then the movers and the intel, and the board closes it", () => {
   const page = read("src/app/(site)/page.tsx");
   const at = (m: string) => page.indexOf(m);
   for (const c of ["<ChainFilter", "<Spotlight", "<HomeBannerStrip", "<StdBoard", "<MarketMovers", "<PulseStrip"])
     assert.ok(at(c) > -1, `${c} is on the page`);
   assert.ok(at("<ChainFilter") < at("<Spotlight"), "the one chain filter governs the spotlight too");
-  // 2026-12-17, the dashboard the operator approved: the paid banner row is one
-  // full-width module over the board, and the spotlight stands BESIDE the board.
-  assert.ok(at("<HomeBannerStrip") < at("<StdBoard"), "the paid banners sit over the board");
-  assert.ok(at('className="mk-grid"') < at("<StdBoard") && at("<StdBoard") < at("<Spotlight"), "the spotlight is the board's side column");
+  // 2026-12-17: the board closes the page ("ini tampilanya taro d pling bawah
+  // aja"). The banners, Top Gainers and DexVote, the movers and the intel
+  // cards lead; the table is last and takes the whole width.
+  assert.ok(at("<HomeBannerStrip") < at("<Spotlight"), "the paid banners sit over the summaries");
   assert.ok(at("<Spotlight") < at("<MarketMovers"), "…then the movers");
   assert.ok(at("<MarketMovers") < at("<PulseStrip"), "…then the intel cards");
+  assert.ok(at("<PulseStrip") < at("<StdBoard"), "…and the board closes the page");
+  assert.ok(!page.includes("mk-grid"), "no side column: the board is not beside anything");
   assert.match(page, /variant="terminal"/, "the home board is the terminal table");
   assert.match(page, /spotlight\(onChain\)/, "the spotlight reads the chain-filtered list, not the raw payload");
   // the rejected shapes must not creep back
