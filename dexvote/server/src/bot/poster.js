@@ -421,6 +421,7 @@ function createPoster(
   }
 
   async function dmVoter(token, voter, st, cfg) {
+    if (!/^\d+$/.test(String(voter.id))) return; // an email account has no Telegram chat
     let returnUrl = null;
     if (token.groupUsername) returnUrl = `https://t.me/${token.groupUsername}`;
     await telegram

@@ -5,6 +5,8 @@ const config = require("../config");
 const { Config, Round, Token } = require("../models");
 const { rankRows, standing, trending24h } = require("../services/leaderboard");
 const webLogin = require("../services/webLogin");
+const mailer = require("../services/mailer");
+const emailLogin = require("../services/emailLogin");
 const { castVote, cooldownLeft, VoteError, STATUS } = require("../services/voteService");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const tgAuth = require("../lib/telegramAuth");
@@ -182,6 +184,30 @@ router.post(
   }
 );
 
+// Website login by email: a 6-digit code is mailed to the address; the site trades it
+// (plus the secret only that browser holds) for a session at /auth/link/claim, like the bot code.
+router.post(
+  "/auth/email",
+  rateLimit({ windowMs: 60000, limit: 6, standardHeaders: true, legacyHeaders: false }),
+  wrap(async (req, res) => {
+    if (!config.sessionSecret || !mailer.enabled()) return res.status(503).json({ ok: false, code: "EMAIL_OFF", error: "Email login is not set up yet." });
+    const email = emailLogin.normalize(req.body && req.body.email);
+    if (!email) return res.status(400).json({ ok: false, code: "BAD_EMAIL", error: "Enter a valid email address." });
+    const may = emailLogin.maySend(email);
+    if (!may.ok) return res.status(429).json({ ok: false, code: "WAIT", secondsLeft: may.wait, error: `A code was just sent. Try again in ${may.wait}s.` });
+    const l = webLogin.start();
+    const otp = webLogin.issue(l.code, emailLogin.userOf(email, config.sessionSecret));
+    try {
+      await mailer.sendOtp(email, otp);
+    } catch (e) {
+      emailLogin.unsend(email);
+      console.warn(`[auth] login email not sent: ${e.message}`);
+      return res.status(502).json({ ok: false, code: "SEND_FAILED", error: "We could not send the email. Try again in a moment." });
+    }
+    res.json({ ok: true, ...l, to: emailLogin.mask(email) });
+  })
+);
+
 router.get(
   "/me/cooldowns",
   wrap(async (req, res) => {
@@ -206,7 +232,7 @@ router.post(
   voteLimiter,
   wrap(async (req, res) => {
     const who = resolveVoter(req);
-    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Sign in with Telegram to vote" });
+    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Log in to vote" });
     const tokenKey = String((req.body && req.body.tokenKey) || "");
     if (!tokenKey || tokenKey.length > 200) return res.status(400).json({ ok: false, code: "BAD_REQUEST", error: "tokenKey required" });
     const r = await castVote({ tokenKey, voter: who.user, source: who.source });
