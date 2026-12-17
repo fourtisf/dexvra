@@ -110,6 +110,10 @@ Read `README.md` first; it documents every behaviour.
 - **The renderer runs on the server's Node (18.19.1 today).** Playwright 1.62+ needs Node 20, so `video/package.json`
   pins **1.61.1**, the last release that accepts Node 18. Do not bump it without upgrading Node on the server for every
   process. `npm --prefix video run check` tells an operator whether the box can render and what to fix.
+- **`npm run deploy` installs the renderer** (`dexvote/video`: `npm ci` + `playwright install chromium`, then
+  `check.js`) on every dexvote/ change. Before that it never did, so the 1.61.1 pin never reached the box and every
+  render failed: votes kept the generic clip. A missing or refused renderer (incl. "requires Node 20") now PAUSES
+  rendering for 30 min and is tried again, so a box fixed by hand recovers without a restart.
 - **Intro video:** `video/scene.html`. Scenes are pure functions of time (`window.render(t)`), so every frame is deterministic.
 - **Telegram encoding:** H.264 Main profile, `yuv420p`. GIF-like loops have **no audio track**, so Telegram's
   `sendAnimation` loops them.

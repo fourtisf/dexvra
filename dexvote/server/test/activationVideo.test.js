@@ -46,7 +46,40 @@ test("bytes first, the Telegram file_id once Telegram has the file", () => {
   expect(v.media(generic)).toBe("AAA");
 });
 
-test("no renderer on the server: logged once, then the generic video for good", async () => {
+test("no renderer on the server: logged once, paused, then tried again (a fixed box recovers without a restart)", async () => {
+  const warns = [];
+  let calls = 0;
+  let clock = 1000;
+  let fixed = false;
+  const v = createActivationVideo({
+    dir: path.join(tmp, "videos"),
+    generic,
+    renderEnabled: true,
+    retryMs: 60000,
+    now: () => clock,
+    log: { ...quiet, warn: (m) => warns.push(m) },
+    renderImpl: async (o) => {
+      calls += 1;
+      if (!fixed) throw new Error("Cannot find module 'playwright'");
+      fs.writeFileSync(o.out, "own");
+    },
+  });
+  expect(await v.render(token)).toBeNull();
+  expect(await v.render({ ...token, tokenKey: "bsc:0xdef" })).toBeNull();
+  expect(calls).toBe(1);
+  expect(v.renderEnabled).toBe(false);
+  expect(warns).toHaveLength(1);
+  expect(warns[0]).toMatch(/run check/);
+  expect(v.pick(token)).toBe(generic);
+  // The operator fixes the box; after the pause the next ask renders.
+  fixed = true;
+  clock += 60000;
+  expect(v.renderEnabled).toBe(true);
+  expect(await v.renderVote(token)).toBe(v.votePathFor(token));
+  expect(v.pickVote(token)).toBe(v.votePathFor(token));
+});
+
+test("Playwright refusing this Node (needs 20) counts as no renderer, not as one failed render", async () => {
   const warns = [];
   let calls = 0;
   const v = createActivationVideo({
@@ -56,15 +89,13 @@ test("no renderer on the server: logged once, then the generic video for good", 
     log: { ...quiet, warn: (m) => warns.push(m) },
     renderImpl: async () => {
       calls += 1;
-      throw new Error("Cannot find module 'playwright'");
+      throw new Error("Playwright requires Node.js 20 or higher. Your current version is 18.19.1.");
     },
   });
-  expect(await v.render(token)).toBeNull();
-  expect(await v.render({ ...token, tokenKey: "bsc:0xdef" })).toBeNull();
+  expect(await v.renderVote(token)).toBeNull();
+  expect(await v.renderVote({ ...token, tokenKey: "bsc:0xdef" })).toBeNull();
   expect(calls).toBe(1);
-  expect(v.renderEnabled).toBe(false);
-  expect(warns).toHaveLength(1);
-  expect(v.pick(token)).toBe(generic);
+  expect(warns[0]).toMatch(/paused/);
 });
 
 test("a failed render leaves no file and is tried again next time", async () => {

@@ -65,12 +65,18 @@ function createActivationVideo({
   renderEnabled = config.videoRender,
   renderImpl = spawnRender,
   timeoutMs = 10 * 60 * 1000,
+  retryMs = 30 * 60 * 1000,
+  now = Date.now,
   log = console,
 } = {}) {
   const fileIds = new Map(); // local path → Telegram file_id
   const inflight = new Map(); // cache path → Promise<path|null>
   let chain = Promise.resolve();
-  let enabled = !!renderEnabled;
+  // A renderer that is missing (or refuses this Node) rests for retryMs, then is
+  // tried again: a server fixed without a restart (npm ci, playwright install)
+  // starts rendering on its own, instead of posting the generic clip for ever.
+  let offUntil = 0;
+  const on = () => !!renderEnabled && now() >= offUntil;
 
   const symbolOf = (token) => String(token.symbol || "").replace(/^\$+/, "").trim();
   function pathFor(token) {
@@ -107,7 +113,7 @@ function createActivationVideo({
   const pickVote = (token) => voteReady(token) || (voteClip && exists(voteClip) ? voteClip : pick(token));
 
   async function doRender(token, out, scene = "activated") {
-    if (!enabled) return null;
+    if (!on()) return null;
     if (exists(out)) return out;
     fs.mkdirSync(dir, { recursive: true });
     const tmp = `${out}.${process.pid}.tmp.mp4`;
@@ -131,10 +137,13 @@ function createActivationVideo({
     } catch (e) {
       fs.rmSync(tmp, { force: true });
       const msg = String((e && e.message) || e);
-      if (/ENOENT|Cannot find module|Executable doesn't exist|ffmpeg/i.test(msg)) {
-        // No renderer on this server: stop trying, the generic video stays.
-        enabled = false;
-        log.warn(`[video] per-token ACTIVATED videos are off (renderer unavailable): ${msg.split("\n")[0]}`);
+      if (/ENOENT|Cannot find module|Executable doesn't exist|ffmpeg|requires Node|Node\.js \d+ or higher/i.test(msg)) {
+        // No usable renderer on this server: rest, the generic clips stay meanwhile.
+        offUntil = now() + retryMs;
+        log.warn(
+          `[video] per-token videos are paused for ${Math.round(retryMs / 60000)} min (renderer unavailable): ${msg.split("\n")[0]}` +
+            ` — run: npm --prefix ${path.dirname(RENDER_SCRIPT)} run check`
+        );
       } else {
         log.warn(`[video] render failed for ${token.tokenKey}: ${msg.split("\n")[0]}`);
       }
@@ -144,7 +153,7 @@ function createActivationVideo({
 
   /** The token's own video, rendering it (queued, one at a time) when needed. */
   function render(token) {
-    if (!enabled || !symbolOf(token)) return Promise.resolve(null);
+    if (!on() || !symbolOf(token)) return Promise.resolve(null);
     const out = pathFor(token);
     if (exists(out)) return Promise.resolve(out);
     if (inflight.has(out)) return inflight.get(out);
@@ -157,7 +166,7 @@ function createActivationVideo({
   /** The token's vote video (the intro scene), rendered in the same one-at-a-time queue. */
   const noLogo = new Set();
   function renderVote(token) {
-    if (!enabled || !symbolOf(token)) return Promise.resolve(null);
+    if (!on() || !symbolOf(token)) return Promise.resolve(null);
     if (!token.logoUrl) {
       // Said once per token: without a logo the card would be empty, so the generic clip stays.
       if (!noLogo.has(token.tokenKey)) {
@@ -194,7 +203,7 @@ function createActivationVideo({
     remember,
     pathFor,
     get renderEnabled() {
-      return enabled;
+      return on();
     },
   };
 }
