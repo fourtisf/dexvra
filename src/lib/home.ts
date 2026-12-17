@@ -523,17 +523,19 @@ export function spotlightTier(t: BoardToken): ListingTier {
   return publicTier(t.tier);
 }
 
-/** The spotlight: booked slots first, topped up from the 24h ranking. */
+/** The spotlight: the day's top gainers (operator, 2026-12-17: "spot light
+ *  ganti ke top gainers aja kan trending udah ada d bawahnya"). The booked
+ *  Trending slots are the board directly under it, so drawing them twice said
+ *  nothing new.
+ *
+ *  It is `movers`' own ranking, so "top gainer" means one thing on this page:
+ *  a readable 24h change above zero on a token that traded enough. A short
+ *  market renders a short spotlight; it is never padded with rows that fell or
+ *  that nobody could rank. A row without a price gets no card.
+ *
+ *  `featuredSlots` is still the /trending rail's order. */
 export function spotlight(tokens: readonly BoardToken[], n = SPOTLIGHT_SIZE): BoardToken[] {
-  const booked = featuredSlots(tokens).slice(0, n);
-  if (booked.length >= n) return booked;
-  const taken = new Set(booked.map((t) => t.key));
-  const fill = byChange(
-    tokens.filter((t) => !taken.has(t.key) && hasCardPrice(t) && Number.isFinite(changeRank(t, "24h"))),
-    "24h",
-    -1,
-  );
-  return [...booked, ...fill.slice(0, n - booked.length)];
+  return movers(tokens.filter(hasCardPrice), "gainers", "24h", n);
 }
 
 /** The header's market line. Every figure goes through `figureReading`, and a
