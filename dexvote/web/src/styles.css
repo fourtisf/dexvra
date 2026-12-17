@@ -272,15 +272,32 @@ html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
 }
 
 
-/* ── 2026-12-17 layout: one quiet column. A summary line (clock + three figures), one board of every
-   token, then the project band. Flat surfaces, hairlines, no gradients. (No podium, no side column.) ── */
-.dv-sum { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 1fr)); margin-bottom: 32px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
-.dv-sum-cell { display: grid; gap: 8px; padding: 18px 24px; min-width: 0; }
-.dv-sum-cell + .dv-sum-cell { border-left: 1px solid var(--line); }
-.dv-sum-cell > span { display: flex; align-items: center; gap: 10px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.dv-sum-cell > b { font-family: var(--fd); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
-.dv-clock { display: inline-flex; gap: 10px; font-family: var(--fb); font-size: 13px; color: var(--dim); white-space: nowrap; line-height: 1.1; }
-.dv-clock b { margin-right: 2px; font-family: var(--fd); font-size: 22px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+/* ── 2026-12-17 layout: one column. A round panel (headline, clock tiles, three figures), then the board as
+   a list of cards, then the project band. Depth comes from soft light and fine borders. (No podium, no side column.) ── */
+.dv-app { position: relative; isolation: isolate; }
+.dv-app::before { content: ""; position: absolute; z-index: -1; left: 50%; top: -40px; width: min(1100px, 100%); height: 420px; transform: translateX(-50%); pointer-events: none; background: radial-gradient(closest-side, rgba(34, 211, 238, 0.10), transparent 70%); }
+.dv-logo-fallback { color: hsl(var(--h, 190) 90% 88%); background: linear-gradient(140deg, hsl(var(--h, 190) 62% 38%), hsl(calc(var(--h, 190) + 40) 58% 22%)); font-family: var(--fd); font-weight: 600; letter-spacing: 0; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 1px rgba(255, 255, 255, 0.10); }
+
+.dv-sum { position: relative; margin-bottom: 36px; border-radius: 22px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.10);
+  background: radial-gradient(700px 260px at 0% 0%, rgba(34, 211, 238, 0.10), transparent 70%), linear-gradient(180deg, #111827, #0c111b);
+  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.dv-sum-top { display: flex; align-items: center; justify-content: space-between; gap: 28px 40px; flex-wrap: wrap; padding: 30px 34px; }
+.dv-sum-text { min-width: 0; flex: 1 1 340px; }
+.dv-sum-eyebrow { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.dv-sum-eyebrow .dv-live { padding: 4px 10px; border-radius: 999px; background: rgba(61, 245, 159, 0.08); border: 1px solid rgba(61, 245, 159, 0.22); }
+.dv-sum h2 { margin: 0; font-family: var(--fd); font-size: 30px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.12; color: var(--text); }
+.dv-sum p { margin: 10px 0 0; max-width: 460px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.dv-sum-clock { display: grid; gap: 10px; flex: none; }
+.dv-sum-clock > span { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.dv-clock { display: flex; gap: 10px; }
+.dv-clock-cell { display: grid; justify-items: center; gap: 6px; width: 74px; padding: 14px 0 11px; border-radius: 14px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02)); border: 1px solid rgba(255, 255, 255, 0.09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.dv-clock-cell b { font-family: var(--fd); font-size: 28px; font-weight: 600; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
+.dv-clock-cell span { font-size: 11px; font-weight: 500; color: var(--dim); }
+.dv-sum-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); background: rgba(0, 0, 0, 0.22); }
+.dv-sum-stats > div { display: flex; align-items: baseline; gap: 10px; padding: 16px 34px; min-width: 0; }
+.dv-sum-stats > div + div { border-left: 1px solid var(--line); }
+.dv-sum-stats b { font-family: var(--fd); font-size: 20px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.dv-sum-stats span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .dv-section-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin: 0 2px 14px; }
 .dv-section-head.sub { margin-top: 30px; }
@@ -288,20 +305,26 @@ html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
 .dv-section-head p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 .dv-section-head .dv-search-wrap { flex: 0 1 340px; }
 
-.dv-card.dv-board { background: var(--panel); border-color: var(--line); border-radius: 16px; box-shadow: none; }
-.dv-board .dv-board-head, .dv-board .dv-row { grid-template-columns: 36px 38px minmax(0, 1fr) 96px 116px; gap: 16px; padding: 14px 24px; }
-.dv-board .dv-board-head { padding-top: 12px; padding-bottom: 12px; font-family: var(--fb); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--dim); }
-.dv-board .dv-board-head span:nth-child(2) { grid-column: 2 / span 2; }
-.dv-board .dv-board-head span:nth-child(3) { text-align: right; }
-.dv-board .dv-row:hover { background: rgba(255, 255, 255, 0.02); }
-.dv-board .dv-rank { text-align: center; display: grid; place-items: center; font-family: var(--fd); font-size: 13.5px; font-weight: 500; }
-.dv-rank .dv-medal { width: 28px; height: 28px; }
-.dv-rank .dv-medal svg { width: 15px; height: 15px; }
-.dv-board .dv-row-sym { font-size: 14.5px; }
-.dv-board .dv-row-name { font-size: 12.5px; margin-top: 1px; }
-.dv-board .dv-row-votes { font-size: 16px; }
-.dv-board .dv-vote { justify-self: end; }
+.dv-list { display: grid; gap: 10px; overflow: visible; }
+.dv-list .dv-row { grid-template-columns: 40px 44px minmax(0, 1fr) auto 128px; gap: 18px; padding: 14px 20px 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.012)), var(--panel); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04); transition: border-color .16s, transform .16s, box-shadow .16s, background .16s; }
+.dv-list .dv-row:hover { border-color: rgba(34, 211, 238, 0.32); transform: translateY(-1px); box-shadow: 0 14px 34px -18px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+.dv-list .dv-row.top { border-color: color-mix(in srgb, var(--metal) 30%, transparent); background: linear-gradient(90deg, color-mix(in srgb, var(--metal) 9%, transparent), transparent 46%), linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.012)), var(--panel); }
+.dv-list .dv-row.top .dv-logo { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--metal) 70%, transparent), 0 0 0 5px color-mix(in srgb, var(--metal) 10%, transparent); }
+.dv-row.t1 { --metal: var(--gold); }
+.dv-row.t2 { --metal: var(--silver); }
+.dv-row.t3 { --metal: var(--bronze); }
+.dv-list .dv-rank { display: grid; place-items: center; font-family: var(--fd); font-size: 15px; font-weight: 500; color: var(--dim); }
+.dv-rank .dv-medal { width: 32px; height: 32px; }
+.dv-rank .dv-medal svg { width: 16px; height: 16px; }
+.dv-list .dv-row-sym { font-family: var(--fd); font-size: 15.5px; font-weight: 600; letter-spacing: -0.01em; }
+.dv-list .dv-row-name { font-size: 12.5px; margin-top: 2px; }
+.dv-list .dv-row-votes { display: grid; justify-items: end; gap: 1px; min-width: 64px; }
+.dv-list .dv-row-votes b { font-family: var(--fd); font-size: 19px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.dv-list .dv-row-votes span { font-family: var(--fb); font-size: 11.5px; font-weight: 400; color: var(--dim); }
+.dv-list .dv-vote { justify-self: end; width: 100%; padding: 10px 16px; font-size: 13.5px; }
+.dv-list .dv-skel { height: 76px; border: 1px solid var(--line); border-radius: 16px; }
 
+.dv-card.dv-join { border-radius: 18px; }
 .dv-card.dv-join { background: var(--panel); border-color: var(--line); border-radius: 16px; box-shadow: none; }
 .dv-join { display: flex; align-items: center; justify-content: space-between; gap: 18px 28px; flex-wrap: wrap; padding: 20px 24px; margin-top: 30px; }
 .dv-join h2 { margin: 0; font-family: var(--fd); font-size: 18px; font-weight: 600; letter-spacing: -0.01em; text-transform: none; color: var(--text); }
@@ -316,22 +339,31 @@ html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
 .dv-steps code { font-family: var(--fm); color: var(--text); background: rgba(255, 255, 255, 0.06); padding: 1px 6px; border-radius: 6px; font-size: 11.5px; }
 
 @media (max-width: 900px) {
-  .dv-sum { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .dv-sum-time { grid-column: 1 / -1; border-bottom: 1px solid var(--line); }
-  .dv-sum-time + .dv-sum-cell { border-left: 0; }
   .dv-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dv-steps > div:nth-child(3) { border-left: 0; }
   .dv-steps > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 640px) {
-  .dv-sum { margin-bottom: 24px; }
-  .dv-sum-cell { padding: 14px 16px; }
-  .dv-sum-cell > span { font-size: 11.5px; }
-  .dv-sum-cell > b { font-size: 18px; }
+  .dv-sum { margin-bottom: 26px; border-radius: 18px; }
+  .dv-sum-top { padding: 22px 18px; gap: 22px; }
+  .dv-sum h2 { font-size: 24px; }
+  .dv-sum-clock { width: 100%; }
+  .dv-clock { gap: 8px; }
+  .dv-clock-cell { flex: 1; width: auto; padding: 12px 0 10px; }
+  .dv-clock-cell b { font-size: 24px; }
+  .dv-sum-stats > div { flex-direction: column; gap: 2px; padding: 13px 14px; }
+  .dv-sum-stats b { font-size: 17px; }
+  .dv-sum-stats span { font-size: 11.5px; }
   .dv-section-head { flex-direction: column; align-items: stretch; }
   .dv-section-head .dv-search-wrap { flex: none; }
-  .dv-board .dv-row { grid-template-columns: 28px 36px minmax(0, 1fr) auto auto; gap: 10px; padding: 12px 14px; }
-  .dv-board .dv-row-votes { font-size: 15px; }
+  .dv-list { gap: 8px; }
+  .dv-list .dv-row { grid-template-columns: 26px 40px minmax(0, 1fr) auto auto; gap: 10px; padding: 12px 12px 12px 10px; border-radius: 14px; }
+  .dv-list .dv-row > .dv-logo { width: 40px !important; height: 40px !important; }
+  .dv-rank .dv-medal { width: 26px; height: 26px; }
+  .dv-list .dv-row-votes { min-width: 0; }
+  .dv-list .dv-row-votes b { font-size: 16px; }
+  .dv-list .dv-row-votes span { display: none; }
+  .dv-list .dv-vote { width: auto; padding: 9px 12px; }
   .dv-join { padding: 16px; }
   .dv-join-actions, .dv-join-actions .dv-btn { width: 100%; }
   .dv-steps { grid-template-columns: minmax(0, 1fr); }

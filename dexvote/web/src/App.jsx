@@ -256,14 +256,14 @@ function Countdown({ secondsLeft, onEnd }) {
     [left % 60, "Sec"],
   ];
   return (
-    <span className="dv-clock">
+    <div className="dv-clock">
       {cells.map(([v, l]) => (
-        <span key={l}>
+        <div key={l} className="dv-clock-cell">
           <b>{pad(v)}</b>
-          {l[0].toLowerCase()}
-        </span>
+          <span>{l}</span>
+        </div>
       ))}
-    </span>
+    </div>
   );
 }
 
@@ -272,8 +272,10 @@ function Logo({ url, symbol, size = 44 }) {
   useEffect(() => setBroken(false), [url]);
   const style = { width: size, height: size };
   if (!url || broken) {
+    // A token without artwork gets a monogram in its own colour (from its ticker), not a grey disc.
+    const hue = [...String(symbol || "?")].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
     return (
-      <div className="dv-logo dv-logo-fallback" style={style}>
+      <div className="dv-logo dv-logo-fallback" style={{ ...style, "--h": hue, fontSize: Math.round(size * 0.34) }}>
         {(symbol || "?").slice(0, 2).toUpperCase()}
       </div>
     );
@@ -325,32 +327,45 @@ function LiveBadge({ on, updatedAt }) {
   );
 }
 
-/* The round in one quiet line: the clock and three figures. */
-function Summary({ period, stats, live, onEnd }) {
+/* The round: what is running, when it resets, and three figures. */
+function Summary({ period, stats, live, onEnd, hours }) {
   return (
     <section className="dv-sum">
-      <div className="dv-sum-cell dv-sum-time">
-        <span>
-          {period?.round ? `Round ${period.round} resets in` : "Round resets in"} {live}
-        </span>
-        {period?.secondsLeft != null ? <Countdown secondsLeft={period.secondsLeft} onEnd={onEnd} /> : <b>—</b>}
-      </div>
-      {stats.map(([label, value]) => (
-        <div key={label} className="dv-sum-cell">
-          <span>{label}</span>
-          <b>{value}</b>
+      <div className="dv-sum-top">
+        <div className="dv-sum-text">
+          <div className="dv-sum-eyebrow">
+            {live}
+            <span>{period?.round ? `Round ${period.round}` : "Current round"}</span>
+          </div>
+          <h2>Vote your token to the top</h2>
+          <p>Every vote counts once. The board resets every {hours} hours and every token stays on it.</p>
         </div>
-      ))}
+        {period?.secondsLeft != null && (
+          <div className="dv-sum-clock">
+            <span>Round resets in</span>
+            <Countdown secondsLeft={period.secondsLeft} onEnd={onEnd} />
+          </div>
+        )}
+      </div>
+      <div className="dv-sum-stats">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <b>{value}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
 
-/* One line of the board: rank, token, votes, vote. */
+/* One token on the board, as its own card: rank, token, votes, vote. */
 function Row({ r, score, ...vote }) {
+  const top = r.rank <= 3 && Number(score(r)) > 0;
   return (
-    <div className="dv-row">
-      <div className="dv-rank">{r.rank <= 3 && Number(score(r)) > 0 ? <Medal rank={r.rank} /> : <RankBadge rank={r.rank} />}</div>
-      <Logo url={r.logoUrl} symbol={r.symbol} size={38} />
+    <div className={`dv-row${top ? ` top t${r.rank}` : ""}`}>
+      <div className="dv-rank">{top ? <Medal rank={r.rank} /> : <RankBadge rank={r.rank} />}</div>
+      <Logo url={r.logoUrl} symbol={r.symbol} size={44} />
       <div className="dv-row-main">
         <div className="dv-row-sym">
           <TokenLink r={r}>${r.symbol}</TokenLink>
@@ -359,7 +374,10 @@ function Row({ r, score, ...vote }) {
         </div>
         <div className="dv-row-name">{r.name}</div>
       </div>
-      <div className="dv-row-votes">{fmt(score(r))}</div>
+      <div className="dv-row-votes">
+        <b>{fmt(score(r))}</b>
+        <span>votes</span>
+      </div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
     </div>
   );
@@ -605,6 +623,7 @@ export default function App() {
         period={period}
         live={<LiveBadge on={liveOn && !error} updatedAt={updatedAt} />}
         onEnd={load}
+        hours={roundHours}
         stats={[
           ["Tokens", fmt(rows.length)],
           ["Votes this round", fmt(totalVotes)],
@@ -653,13 +672,7 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="dv-card dv-board">
-                <div className="dv-board-head">
-                  <span>#</span>
-                  <span>Token</span>
-                  <span>Votes</span>
-                  <span />
-                </div>
+              <div className="dv-board dv-list">
                 {filtered.map((r) => (
                   <Row key={r.tokenKey} r={r} score={score} {...voteProps} />
                 ))}
