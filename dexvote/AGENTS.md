@@ -46,9 +46,13 @@ Read `README.md` first; it documents every behaviour.
   bar = share of the leader's votes) with the round card (countdown, tokens / votes / cooldown, "● Live"), "Got a
   token?" and "How DexVote works" beside it from 1000px, stacked round → board → guide on phones. No hero, and no
   footer when embedded (dexvra.io has its own).
-- **Look:** Dexvra brand (navy, cyan → blue, the blue diamond `web/public/favicon.svg`; no purple). The site shows the
-  pack's animated emoji from dexvra.io's `/brand/emoji/<id>.webm` (medals, chain logos, rank badges 1–20, icons) via
-  `PackEmoji`; Apple WebKit cannot draw VP9 alpha, so it gets the plain fallback. dexvra.io's sidebar links `/dexvote`.
+- **Look:** dexvra.io's own visual language, so the framed app reads as one page with the site: near-black surfaces
+  (`--bg #090c12`, `--panel`, `--card`), white hairlines, Sora for titles and figures, JetBrains Mono for small labels,
+  Inter for text, ONE accent (cyan). Vote buttons are quiet outlined pills that fill on hover (only rank 1's is solid);
+  the top 3 cards carry a gold / silver / bronze hairline. No gradients on buttons, no glow, no purple. **The website
+  draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
+  pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
+  `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
   `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in
