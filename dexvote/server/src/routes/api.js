@@ -7,9 +7,49 @@ const { rankRows, standing, trending24h } = require("../services/leaderboard");
 const { castVote, cooldownLeft, VoteError, STATUS } = require("../services/voteService");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const tgAuth = require("../lib/telegramAuth");
+const live = require("../services/live");
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+// Live numbers: never cached by a browser, Telegram's webview or a CDN in front
+// of dexvra.io. A cached /leaderboard is a website behind the pinned board.
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store, max-age=0");
+  res.set("CDN-Cache-Control", "no-store");
+  next();
+});
+
+const LIVE_PING_MS = 25000;
+const liveClients = new Set();
+
+/**
+ * Server-Sent Events: "board" is pushed the moment a vote, a reset or a new
+ * token changes DexRank (services/live.js), so the website reloads in the same
+ * second the pinned channel board is re-edited. A comment line every 25 s keeps
+ * proxies from closing an idle stream.
+ */
+router.get("/live", (req, res) => {
+  res.set({
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "no-cache, no-store, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders();
+  res.write(`retry: 3000\nevent: hello\ndata: ${live.current()}\n\n`);
+  const send = (v) => res.write(`event: board\ndata: ${v}\n\n`);
+  const off = live.onBoard(send);
+  const ping = setInterval(() => res.write(": ping\n\n"), LIVE_PING_MS);
+  if (ping.unref) ping.unref();
+  liveClients.add(res);
+  req.on("close", () => {
+    off();
+    clearInterval(ping);
+    liveClients.delete(res);
+  });
+});
+router.liveClients = liveClients;
 
 /**
  * Who is calling? Mini App initData (header) wins; else the website session

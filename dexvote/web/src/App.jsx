@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, tg, inTelegram, getSession, setSession } from "./api.js";
+import { api, liveUrl, tg, inTelegram, getSession, setSession } from "./api.js";
 
-const REFRESH_MS = 10000;
+// Fallback poll; the live stream (/api/live) reloads the board the moment it changes.
+const REFRESH_MS = 5000;
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
@@ -221,6 +222,17 @@ const TokenLink = ({ r, className, children }) => {
   );
 };
 
+/* "● Live" while the push stream is up; otherwise how old the numbers on screen are. */
+function LiveBadge({ on, updatedAt }) {
+  if (!updatedAt) return null;
+  const age = Math.max(0, Math.round((Date.now() - updatedAt) / 1000));
+  return (
+    <small className={`dv-live ${on ? "on" : "off"}`} title="DexRank updates the moment a vote lands">
+      {on ? "● Live" : `updated ${age}s ago`}
+    </small>
+  );
+}
+
 function Podium({ rows, score, scoreLabel, ...vote }) {
   const order = rows.length === 3 ? [rows[1], rows[0], rows[2]] : rows;
   return (
@@ -292,7 +304,13 @@ export default function App() {
   const [view, setView] = useState(initialView);
   const [meta, setMeta] = useState(null);
   const [period, setPeriod] = useState(null);
-  const [rows, setRows] = useState([]);
+  // Rows are tagged with the view they were loaded FOR: a late answer for another tab
+  // (Trending's 24h list arriving after a switch to DexRank) must never be shown as DexRank.
+  const [board, setBoard] = useState({ view: null, rows: [] });
+  const rows = board.view === view ? board.rows : [];
+  const [updatedAt, setUpdatedAt] = useState(0);
+  const [liveOn, setLiveOn] = useState(false);
+  const loadSeq = useRef(0);
   const [rounds, setRounds] = useState([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -343,19 +361,23 @@ export default function App() {
   }, [say]);
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     try {
       const [p, data] = await Promise.all([
         api.period(),
         view === "trending" ? api.trending() : view === "rounds" ? api.rounds() : api.leaderboard(),
       ]);
+      // An older request that finished late is dropped: only the newest answer is drawn.
+      if (seq !== loadSeq.current) return;
       setPeriod(p);
       if (view === "rounds") setRounds(data.rounds || []);
-      else setRows(data.rows || []);
+      else setBoard({ view, rows: data.rows || [] });
+      setUpdatedAt(Date.now());
       setError("");
     } catch (e) {
-      setError(e.message || "Network error");
+      if (seq === loadSeq.current) setError(e.message || "Network error");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [view]);
 
@@ -366,8 +388,25 @@ export default function App() {
     setLoading(true);
     load();
     const t = setInterval(load, REFRESH_MS);
-    return () => clearInterval(t);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [load]);
+  // Live: the server pushes "board" the moment a vote or a reset changes DexRank,
+  // the same change that re-edits the pinned board in the channel.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return undefined;
+    const es = new EventSource(liveUrl());
+    es.addEventListener("board", () => loadRef.current());
+    es.addEventListener("hello", () => setLiveOn(true));
+    es.onerror = () => setLiveOn(false);
+    return () => es.close();
+  }, []);
   useEffect(() => {
     const t = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(t);
@@ -515,6 +554,7 @@ export default function App() {
             <div>
               <b>{fmt(rows.length)}</b>
               <span>{view === "trending" ? "Tokens trending" : "Tokens ranked"}</span>
+              <LiveBadge on={liveOn && !error} updatedAt={updatedAt} />
             </div>
           </div>
           <div className="dv-stat">
