@@ -3,7 +3,7 @@ const { Token, Config, Cooldown, Voter, Round, Vote } = require("../src/models")
 const { activate, ActivationError } = require("../src/services/tokenService");
 const { castVote, VoteError } = require("../src/services/voteService");
 const { rankRows, standing, trending24h } = require("../src/services/leaderboard");
-const { rolloverIfExpired } = require("../src/services/rounds");
+const { rolloverIfExpired, topUpSeeds } = require("../src/services/rounds");
 
 const CA = "0x" + "1".repeat(40);
 const CA2 = "0x" + "2".repeat(40);
@@ -153,4 +153,31 @@ test("rollover: archives the Top, resets every count to 0, KEEPS the activations
   expect(r.token.totalVotes).toBe(1);
   expect((await Config.get()).roundNumber).toBe(2);
   expect(await rolloverIfExpired({ seedDeps })).toBeNull(); // new round not due yet
+});
+
+test("seeds: a seed people VOTED for survives the reset (votes back to 0); unvoted seeds are replaced", async () => {
+  await setup();
+  const A = "So11111111111111111111111111111111111111112";
+  const B = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+  const C = "EPjFWFd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+  const meta = { [A]: "AAA", [B]: "BBB", [C]: "CCC" };
+  let list = [A, B];
+  const seedDeps = {
+    boosted: async () => list.map((address) => ({ chain: "solana", address })),
+    lookup: async (address) => ({ chain: "solana", address, name: meta[address], symbol: meta[address], logoUrl: "", pairUrl: "" }),
+    log: { warn() {} },
+  };
+  await Config.get(); // creates the doc, so the update below lands
+  await Config.updateOne({ _id: "dexvote" }, { $set: { seedLimit: 2 } });
+  // Between rounds the board is topped up (it used to wait for the 48 h boundary).
+  expect(await topUpSeeds(seedDeps)).toBe(2);
+  expect(await topUpSeeds(seedDeps)).toBe(0); // already full
+  const a = await Token.findOne({ symbol: "AAA" }).lean();
+  await castVote({ tokenKey: a.tokenKey, voter: alice, source: "web" }); // organic vote on a seed
+  list = [C, B, A];
+  await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400000), periodDays: 2 } });
+  await rolloverIfExpired({ seedDeps });
+  const seeds = await Token.find({ groupId: "dexvote-global" }).lean();
+  expect(seeds.map((t) => t.symbol).sort()).toEqual(["AAA", "CCC"]);
+  expect(seeds.every((t) => t.totalVotes === 0)).toBe(true);
 });

@@ -7,7 +7,9 @@
  *      Activations STAY — the groups keep voting on the same pinned
  *      banner, nobody runs /dvsetup again (operator's choice),
  *   4. reseed the board with DexScreener's top boosted tokens under
- *      SEED_GROUP_ID (FourVote reseeded its top gainers).
+ *      SEED_GROUP_ID (FourVote reseeded its top gainers). A seed that got
+ *      real votes in the round stays (votes reset like everyone's).
+ * Between boundaries, jobs.js tops the board up to seedLimit (topUpSeeds).
  * The groups that were running are kept on the Round, so the results
  * (and "activate again") reach them.
  */
@@ -22,20 +24,23 @@ function roundEndsAt(cfg) {
   return new Date(new Date(cfg.periodStartedAt).getTime() + cfg.periodDays * 86400000);
 }
 
-/** Replace the seeded tokens with the current top boosted ones. Never throws. */
-async function reseed(limit, { lookup = lookupToken, boosted = topBoostedTokens, log = console } = {}) {
-  if (!(limit > 0)) return 0;
+/**
+ * Add DexScreener's top boosted tokens under SEED_GROUP_ID until `want` are on
+ * the board. A token already on the board (seeded, or activated by a group)
+ * is skipped: that doc carries its votes. Never throws.
+ */
+async function addSeeds(want, { lookup = lookupToken, boosted = topBoostedTokens, log = console } = {}) {
+  if (!(want > 0)) return 0;
   let picks = [];
   try {
-    picks = await boosted({ limit: limit * 2 });
+    picks = await boosted({ limit: want * 3 });
   } catch (e) {
     log.warn(`[rounds] seed list unavailable: ${e.message}`);
     return 0;
   }
-  await Token.deleteMany({ groupId: SEED_GROUP_ID });
   let n = 0;
   for (const p of picks) {
-    if (n >= limit) break;
+    if (n >= want) break;
     let meta = null;
     try {
       meta = await lookup(p.address, { chain: p.chain });
@@ -44,9 +49,8 @@ async function reseed(limit, { lookup = lookupToken, boosted = topBoostedTokens,
     }
     if (!meta) continue;
     const key = tokenKey(meta.chain, meta.address);
-    // Already running in a real group: that doc carries the votes.
     if (await Token.exists({ tokenKey: key, active: true })) continue;
-    await Token.create({
+    const made = await Token.create({
       tokenKey: key,
       chain: meta.chain,
       tokenAddress: meta.address,
@@ -57,12 +61,49 @@ async function reseed(limit, { lookup = lookupToken, boosted = topBoostedTokens,
       groupId: SEED_GROUP_ID,
       groupTitle: "DexScreener Top Boosted",
       activatedBy: "seed",
-    }).catch((e) => {
-      if (e.code !== 11000) throw e;
-    });
-    n += 1;
+    }).then(
+      () => true,
+      (e) => {
+        if (e.code !== 11000) throw e;
+        return false;
+      }
+    );
+    if (made) n += 1;
   }
   return n;
+}
+
+/**
+ * At a round boundary: replace the seeded tokens with the current top boosted
+ * ones. A seeded token that people VOTED for in the finished round (`keep`) is
+ * organic now and stays on the board; only the unvoted seeds are replaced.
+ * Never throws.
+ */
+async function reseed(limit, deps = {}, keep = []) {
+  if (!(limit > 0)) return 0;
+  try {
+    await (deps.boosted || topBoostedTokens)({ limit: 1 }); // the list answers: only then clear the old seeds
+  } catch (e) {
+    (deps.log || console).warn(`[rounds] seed list unavailable: ${e.message}`);
+    return 0;
+  }
+  await Token.deleteMany({ groupId: SEED_GROUP_ID, tokenKey: { $nin: keep } });
+  const have = await Token.countDocuments({ groupId: SEED_GROUP_ID, active: true });
+  return addSeeds(limit - have, deps);
+}
+
+/**
+ * Between rounds: top the board up to `seedLimit` seeded tokens. Seeding used
+ * to happen ONLY at a round boundary, so a new board (or one whose seeds were
+ * deleted) stayed short for up to 48 h. Seeds are never removed here, and their
+ * votes are never touched: they reset with everyone's at the boundary.
+ */
+async function topUpSeeds(deps = {}) {
+  const cfg = await Config.get();
+  const limit = cfg.seedLimit || 0;
+  if (!(limit > 0)) return 0;
+  const have = await Token.countDocuments({ groupId: SEED_GROUP_ID, active: true });
+  return addSeeds(limit - have, deps);
 }
 
 /** @returns {Promise<null|{number:number, top:Array}>} the archived round when THIS call rolled */
@@ -95,11 +136,13 @@ async function rolloverIfExpired({ force = false, seedDeps } = {}) {
   await Round.create({ number: cfg.roundNumber, startedAt: cfg.periodStartedAt, endedAt: now, top, groups }).catch((e) => {
     if (e.code !== 11000) throw e;
   });
-  // Like FourVote: every token document is deleted. Groups activate again
-  // with /dvsetup (their pinned banner then answers "no longer active").
+  // Every token STAYS on the board (groups keep their pinned banner, nobody
+  // runs /dvsetup again); only the counts go back to 0.
+  // Seeded tokens that got real votes this round are kept: read before the reset.
+  const voted = await Token.distinct("tokenKey", { groupId: SEED_GROUP_ID, totalVotes: { $gt: 0 } });
   await Token.updateMany({}, { $set: { totalVotes: 0, periodVotes: 0, lastTrendingThreshold: 0, trendingUntil: null } });
-  const seeded = await reseed(claimed.seedLimit, seedDeps);
+  const seeded = await reseed(claimed.seedLimit, seedDeps, voted);
   return { number: cfg.roundNumber, top, seeded, groups, nextEndsAt: roundEndsAt(claimed) };
 }
 
-module.exports = { rolloverIfExpired, roundEndsAt, reseed };
+module.exports = { rolloverIfExpired, roundEndsAt, reseed, topUpSeeds };

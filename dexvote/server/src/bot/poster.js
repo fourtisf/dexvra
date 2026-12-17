@@ -326,12 +326,10 @@ function createPoster(
     });
   }
 
-  /** Global channel mirror (FourVote's @fourvoted): no keyboard. */
+  /** Global channel mirror (FourVote's @fourvoted): no buttons (the 📊 DexRank button was removed on request). */
   function mirrorToChannel(token, caption, cfg) {
     channelQ.enqueue(config.announceChannel, `mirror:${token.tokenKey}`, () =>
-      sendBanner(config.announceChannel, token, "vote", caption, {
-        inline_keyboard: [[{ text: "📊 DexRank", url: render.rankUrl() }]],
-      }, cfg)
+      sendBanner(config.announceChannel, token, "vote", caption, null, cfg)
     );
   }
 
@@ -401,9 +399,7 @@ function createPoster(
     const cfg = await Config.get();
     if (config.trendingChannel) {
       channelQ.enqueue(config.trendingChannel, null, () =>
-        sendBanner(config.trendingChannel, token, "trending", render.trendingChannelCaption({ token, cfg, by }), {
-          inline_keyboard: [[{ text: "📊 DexRank", url: render.rankUrl() }]],
-        }, cfg)
+        sendBanner(config.trendingChannel, token, "trending", render.trendingChannelCaption({ token, cfg, by }), null, cfg)
       );
     }
     if (!isTelegramGroup(token.groupId)) return;

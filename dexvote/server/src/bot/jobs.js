@@ -23,7 +23,7 @@ const config = require("../config");
 const { Token, Config, Round, Vote } = require("../models");
 const { isTelegramGroup } = require("../models/Token");
 const { rankRows } = require("../services/leaderboard");
-const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
+const { rolloverIfExpired, roundEndsAt, topUpSeeds } = require("../services/rounds");
 const { isGone, isNotModified, errText } = require("./poster");
 const render = require("./render");
 
@@ -232,6 +232,15 @@ function createJobs(telegram, poster, { log = console } = {}) {
   function start() {
     every(() => postIdle("reminder"), TICK_MS, "reminder", 30000);
     every(announceRounds, 30000, "rounds", 5000);
+    // The board is filled with real top boosted tokens (0 votes) at any time,
+    // not only at a round boundary.
+    every(async () => {
+      const n = await topUpSeeds({ log });
+      if (n > 0) {
+        log.log(`[jobs] board topped up with ${n} seeded token(s)`);
+        triggerBoard();
+      }
+    }, 30 * 60000, "seed", 15000);
     if (config.announceChannel) every(updateBoard, 15000, "board", 10000);
     if (config.reportsChannel) every(updateSummary, 5 * 60000, "summary", 20000);
   }
