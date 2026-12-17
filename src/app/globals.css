@@ -3204,3 +3204,84 @@ body{background:var(--x-bg)}
 .sfoot-bar a:hover{color:#22D3EE}
 @media (max-width:1100px){.sfoot-top{grid-template-columns:repeat(4,minmax(0,1fr))}.sfoot-brand{grid-column:1/-1}}
 @media (max-width:640px){.sfoot{margin-top:32px;padding-top:28px}.sfoot-top{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 20px}}
+
+/* ── Market Movers, cleaner (2026-12-17, "premium and clean") ─────────────
+   Bigger coin with its chain mark, hairlines between rows, no sparkline, and
+   the reading in one quiet tinted chip of a fixed width so the three cards'
+   right edges line up. Five whole rows show; the rest scroll, bar hidden. */
+.mv-list{height:306px;padding:6px 16px 0;gap:0}
+.mv-row{height:60px;padding:0;gap:12px;border-radius:0;grid-template-columns:18px 36px minmax(0,1fr) auto;
+  border-top:1px solid rgba(255,255,255,.05)}
+.mv-row:has(.mv-age){grid-template-columns:18px 36px minmax(0,1fr) auto auto}
+.mv-row:first-child{border-top:0}
+.mv-row:hover{background:none}
+.mv-row:hover .mv-sym{color:#22D3EE}
+.mv-row .cbadge{display:flex}
+.mv-rank{text-align:left;color:var(--faint)}
+.mv-row:nth-child(-n+3) .mv-rank{color:#E6EAF0}
+.mv-sym{font-size:14px;transition:color .15s}
+.mv-nm{font-size:12px}
+.mv-pct{min-width:84px;height:30px;padding:0 10px;display:inline-flex;align-items:center;justify-content:flex-end;gap:5px;
+  border-radius:9px;font-family:var(--fd);font-size:13px;font-weight:600;border:1px solid transparent}
+.mv-pct.up{background:rgba(52,211,153,.09)!important;border-color:rgba(52,211,153,.16)}
+.mv-pct.dn{background:rgba(248,113,133,.09)!important;border-color:rgba(248,113,133,.16)}
+.mv-pct.none{background:rgba(255,255,255,.03)!important;border-color:rgba(255,255,255,.06)}
+.mv-skr{height:60px;padding:0}
+@media (max-width:760px){.mv-list{height:306px}}
+
+/* ── Market Movers in motion (2026-12-17, "saya ingin ada animasi premumnya",
+   then "animasi premium")
+
+   · ENTRANCE, when the section scrolls into view (it is below the fold): the
+     three cards rise in turn, then each card's rows, and every percentage
+     counts up to its reading. A new timeframe replays the rows; the 30s
+     refresh replays nothing.
+   · HOVER: the card lifts, a light in its own accent follows the pointer, and
+     a thin beam of that accent travels round its border.
+   · AT REST: the leader's coin breathes a ring of its card's accent and its
+     chip takes one slow sheen.
+   Everything that moves is off under prefers-reduced-motion. */
+@property --mvang{syntax:"<angle>";initial-value:0deg;inherits:false}
+.mv-card{transition:transform .32s cubic-bezier(.2,.7,.2,1),border-color .32s,box-shadow .32s}
+/* the light under the pointer */
+.mv-card::after{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;
+  background:radial-gradient(260px circle at var(--mx,50%) var(--my,0px),var(--accbg),transparent 70%)}
+.mv-card:hover::after{opacity:1}
+/* the beam round the border: a conic gradient shown only in the 1px ring */
+.mv-card::before{content:"";position:absolute;inset:0;height:auto;padding:1px;border-radius:inherit;pointer-events:none;opacity:0;z-index:1;
+  background:conic-gradient(from var(--mvang),transparent 0 62%,var(--accs) 78%,#fff 82%,var(--accs) 86%,transparent 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);transition:opacity .35s}
+.mv-card:hover::before{opacity:1}
+.mv-card:hover{border-color:var(--accbd);box-shadow:var(--lm-top),0 26px 60px -28px rgba(0,0,0,.9),0 0 46px -22px var(--accs)}
+.mv-head,.mv-list{position:relative;z-index:2}
+.mv-badge{transition:transform .32s cubic-bezier(.2,.7,.2,1),box-shadow .32s}
+.mv-card:hover .mv-badge{transform:scale(1.1) rotate(-5deg);box-shadow:0 0 22px -4px var(--accs)}
+.mv-all svg{transition:transform .2s}
+.mv-all:hover svg{transform:translateX(3px)}
+.mv-row{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
+.mv-row .coin{transition:transform .22s cubic-bezier(.2,.7,.2,1)}
+.mv-row:hover .coin{transform:scale(1.08)}
+.mv-pct{position:relative;overflow:hidden;font-variant-numeric:tabular-nums;transition:background-color .2s,border-color .2s,box-shadow .2s}
+.mv-row:hover .mv-pct.up{border-color:rgba(52,211,153,.5);box-shadow:0 0 18px -6px rgba(52,211,153,.7)}
+.mv-row:hover .mv-pct.dn{border-color:rgba(248,113,133,.5);box-shadow:0 0 18px -6px rgba(248,113,133,.7)}
+@keyframes mvCard{from{opacity:0;transform:translateY(26px) scale(.975);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+@keyframes mvIn{from{opacity:0;transform:translateX(-14px);filter:blur(4px)}to{opacity:1;transform:none;filter:none}}
+@keyframes mvSheen{0%,70%{transform:translateX(-140%) skewX(-18deg)}100%{transform:translateX(280%) skewX(-18deg)}}
+@keyframes mvBeam{to{--mvang:360deg}}
+@keyframes mvHalo{0%,100%{box-shadow:0 0 0 0 transparent}50%{box-shadow:0 0 0 4px var(--accbg),0 0 20px -2px var(--accs)}}
+@media (prefers-reduced-motion:no-preference){
+  .mv-wait .mv-card{opacity:0}
+  .mv-seen .mv-card{animation:mvCard .7s cubic-bezier(.2,.7,.2,1) both}
+  .mv-seen .mv-card:nth-child(2){animation-delay:.12s}
+  .mv-seen .mv-card:nth-child(3){animation-delay:.24s}
+  .mv-card:hover{transform:translateY(-4px)}
+  .mv-card:hover::before{animation:mvBeam 3.2s linear infinite}
+  .mv-row{animation:mvIn .55s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 180ms)}
+  .mv-card:nth-child(2) .mv-row{animation-delay:calc(var(--i,0)*60ms + 300ms)}
+  .mv-card:nth-child(3) .mv-row{animation-delay:calc(var(--i,0)*60ms + 420ms)}
+  .mv-row:hover{transform:translateX(4px)}
+  .mv-row:first-child .coin{border-radius:50%;animation:mvHalo 3.4s ease-in-out infinite}
+  .mv-row:first-child .mv-pct:not(.none)::after{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;pointer-events:none;
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.26),transparent);animation:mvSheen 4s ease-in-out infinite}
+}

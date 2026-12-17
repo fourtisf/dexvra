@@ -1,13 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import type { BoardToken, PeriodKey } from "@/lib/types";
 import { fmtAge, fmtCap } from "@/lib/format";
 import { changeReading, freshness, movers, tradedEnough, type MoverKind } from "@/lib/home";
 import { useApp } from "./AppState";
 import { Coin } from "./Coin";
-import { Spark } from "./Spark";
 
 const FRAMES: PeriodKey[] = ["1h", "6h", "24h"];
 
@@ -85,7 +84,6 @@ function MvSkeleton() {
             <span className="sk sk-line" style={{ width: "52%" }} />
             <span className="sk sk-line thin" style={{ width: "74%" }} />
           </span>
-          <span className="sk sk-spark" />
           <span className="sk sk-pill" />
         </div>
       ))}
@@ -93,22 +91,58 @@ function MvSkeleton() {
   );
 }
 
+/** Counts up to a reading once, when it first draws (a new timeframe remounts
+ *  the list, so it counts again). It ends ON the reading and later refreshes
+ *  just set it: the figure on screen at rest is always the measured one. With
+ *  reduced motion it is the reading from the first frame. */
+function CountUp({ to }: { to: number }) {
+  const [v, setV] = useState(to);
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setV(to);
+      return;
+    }
+    done.current = true;
+    const t0 = performance.now();
+    const ms = 900;
+    let raf = 0;
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / ms);
+      setV(to * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    setV(0);
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to]);
+  return <>{v.toFixed(1)}</>;
+}
+
+/** The glow under the pointer: the card only records where the pointer is. */
+function trackPointer(e: PointerEvent<HTMLElement>) {
+  const r = e.currentTarget.getBoundingClientRect();
+  e.currentTarget.style.setProperty("--mx", `${e.clientX - r.left}px`);
+  e.currentTarget.style.setProperty("--my", `${e.clientY - r.top}px`);
+}
+
 function MoverRow({ t, i, frame, kind }: { t: BoardToken; i: number; frame: PeriodKey; kind: MoverKind }) {
   const { openDetail } = useApp();
   const chg = changeReading(t, frame);
   const up = (chg ?? 0) >= 0;
   return (
-    <button className="mv-row" onClick={() => openDetail(t)} title={`${t.symbol} — ${t.name}`}>
+    <button className="mv-row" style={{ "--i": i } as CSSProperties} onClick={() => openDetail(t)} title={`${t.symbol} — ${t.name}`}>
       <span className="mv-rank">{i + 1}</span>
-      <Coin token={t} size={28} fontSize={13} />
+      <Coin token={t} size={36} fontSize={14} />
       <span className="mv-id">
         <span className="mv-sym">{t.symbol}</span>
         <span className="mv-nm">{t.name}</span>
       </span>
-      {kind === "fresh" ? (
+      {/* No sparkline (2026-12-17): its points are synthesised from the ticker
+          and the 24h change, so it repeated the percentage beside it as a
+          drawing. The row is who, how old (new listings), and the reading. */}
+      {kind === "fresh" && (
         <span className="mv-age" title="Listed on Dexvra">{fmtAge(t.listedMinutesAgo)} ago</span>
-      ) : (
-        <Spark points={t.trend} up={up} />
       )}
       {chg == null ? (
         <span className="mv-pct none" title="No market reading yet — too new for the indexers">
@@ -116,7 +150,7 @@ function MoverRow({ t, i, frame, kind }: { t: BoardToken; i: number; frame: Peri
         </span>
       ) : (
         <span className={`mv-pct ${up ? "up" : "dn"}`}>
-          {up ? "▲" : "▼"} {Math.abs(chg).toFixed(1)}%
+          {up ? "▲" : "▼"} <CountUp to={Math.abs(chg)} />%
         </span>
       )}
     </button>
@@ -152,6 +186,25 @@ export function MarketMovers({
   // is rendered rather than on what was rendered.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  // The section sits below the fold, so its entrance waits until it is seen:
+  // played on mount, nobody would be there to watch it.
+  const root = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setSeen(true);
+    const io = new IntersectionObserver(
+      (es) => {
+        if (es.some((x) => x.isIntersecting)) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.18 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
   const lists = useMemo(
     () => DECKS.map((d) => ({ deck: d, rows: movers(tokens, d.kind, frame) })),
     [tokens, frame],
@@ -159,7 +212,7 @@ export function MarketMovers({
   const vol = useMemo(() => tokens.reduce((s, t) => s + t.vol[frame], 0), [tokens, frame]);
 
   return (
-    <div className="movers">
+    <div className={`movers ${seen ? "mv-seen" : "mv-wait"}`} ref={root}>
       <div className="sec-head">
         <div className="sec-title">
           <div className="sec-ic mv-ic">
@@ -184,7 +237,7 @@ export function MarketMovers({
 
       <div className="mv-grid">
         {lists.map(({ deck, rows }) => (
-          <section className={`mv-card acc-${deck.accent}`} key={deck.kind}>
+          <section className={`mv-card acc-${deck.accent}`} key={deck.kind} onPointerMove={trackPointer}>
             <header className="mv-head">
               <span className="mv-badge">{deck.icon}</span>
               <h3>{deck.title}</h3>
@@ -195,7 +248,9 @@ export function MarketMovers({
                 </svg>
               </Link>
             </header>
-            <div className="mv-list">
+            {/* keyed by the timeframe, so choosing another one replays the rows' entrance;
+                a 30s refresh keeps the same key and animates nothing */}
+            <div className="mv-list" key={`${frame}${seen ? "" : "-wait"}`}>
               {loading ? (
                 <MvSkeleton />
               ) : rows.length === 0 ? (
