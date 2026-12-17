@@ -8,27 +8,11 @@ const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
 const TABS = [
-  { id: "round", label: "DexRank", icon: "trend", fb: "📊" },
-  { id: "trending", label: "DexTrending", icon: "fire", fb: "🔥" },
-  { id: "rounds", label: "Winners", icon: "trophy", fb: "🏆" },
+  { id: "round", label: "DexRank" },
+  { id: "trending", label: "DexTrending" },
+  { id: "rounds", label: "Winners" },
 ];
 
-/* ── Dexvra premium emoji on the web ──────────────────────────────────────
- * The pack's animated emoji (public/brand/emoji/<id>.webm on dexvra.io, the
- * same artwork as the Telegram pack). VP9 with alpha: Chromium and Firefox
- * draw it; Apple WebKit (Safari, every iOS browser, Telegram iOS) does not
- * draw the transparency, so there the plain fallback is shown instead. */
-const EMOJI_BASE = "/brand/emoji/";
-const WEBM_ALPHA = (() => {
-  try {
-    const ua = navigator.userAgent || "";
-    if (/iPhone|iPad|iPod/.test(ua)) return false;
-    if (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|OPR|Android/.test(ua)) return false;
-    return Boolean(document.createElement("video").canPlayType('video/webm; codecs="vp9"'));
-  } catch {
-    return false;
-  }
-})();
 const CHAIN_NAMES = {
   solana: "Solana", ethereum: "Ethereum", bsc: "BNB", base: "Base", robinhood: "Robinhood", tron: "Tron",
   elysium: "Elysium", ton: "TON", sui: "Sui", polygon: "Polygon", arbitrum: "Arbitrum", optimism: "Optimism",
@@ -36,57 +20,40 @@ const CHAIN_NAMES = {
   apechain: "ApeChain", berachain: "Berachain", hyperevm: "HyperEVM", plasma: "Plasma", sei: "Sei", aptos: "Aptos",
 };
 
-function PackEmoji({ id, fallback = null, size = 22, title }) {
-  const [failed, setFailed] = useState(!WEBM_ALPHA);
-  if (failed || !id) {
-    return fallback == null ? null : (
-      <span className="dv-pe-fb" style={{ fontSize: Math.round(size * 0.82), width: size, height: size }} title={title}>
-        {fallback}
-      </span>
-    );
-  }
-  return (
-    <video
-      className="dv-pe"
-      src={`${EMOJI_BASE}${id}.webm`}
-      width={size}
-      height={size}
-      autoPlay
-      loop
-      muted
-      playsInline
-      preload="auto"
-      aria-hidden="true"
-      title={title}
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
 /** The Dexvra diamond, in blue, transparent (the brand mark). */
 function Diamond({ size = 30 }) {
   return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="Dexvra" width={size} height={size} />;
 }
 
+/* The website draws no emoji (operator's choice: the pack's animated emoji looked
+ * out of place here). Chains use dexvra.io's own chain logos, ranks are numbers. */
 function ChainTag({ chain }) {
   const c = String(chain || "").toLowerCase();
+  const [noLogo, setNoLogo] = useState(false);
   if (!c) return null;
-  const name = CHAIN_NAMES[c] || c;
-  return WEBM_ALPHA ? (
-    <span className="dv-chain">
-      <PackEmoji id={`chain-${c}`} size={16} title={name} />
-      {name}
+  return (
+    <span className={`dv-chain${noLogo ? " no-icon" : ""}`}>
+      {!noLogo && <img src={`/chains/${encodeURIComponent(c)}.svg`} alt="" width="14" height="14" onError={() => setNoLogo(true)} />}
+      {CHAIN_NAMES[c] || c}
     </span>
-  ) : (
-    <span className="dv-chain no-icon">{name}</span>
   );
 }
 
-/** Rank badge: the pack's 1–20 badges, else the number. */
-const RankBadge = ({ rank, size = 26 }) =>
-  rank >= 1 && rank <= 20 ? <PackEmoji id={`n${rank}`} size={size} fallback={rank} title={`#${rank}`} /> : <span>{rank}</span>;
+/** A board position: a plain number. */
+const RankBadge = ({ rank }) => <span>{rank}</span>;
 
-const Medal = ({ rank, size = 34 }) => <PackEmoji id={`medal${rank}`} size={size} fallback={["🥇", "🥈", "🥉"][rank - 1]} title={`#${rank}`} />;
+/** The three leaders: a gold, silver or bronze number. */
+const Medal = ({ rank }) => (
+  <span className={`dv-medal m${rank}`} title={`#${rank}`}>
+    {rank}
+  </span>
+);
+
+const BoltIcon = () => (
+  <svg className="dv-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" />
+  </svg>
+);
 
 const SearchIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -200,7 +167,7 @@ function VoteButton({ row, cooldown, busy, onVote }) {
         `${cooldown}s`
       ) : (
         <>
-          <PackEmoji id="bolt" size={16} fallback="⚡" />
+          <BoltIcon />
           <span className="dv-vote-label">Dexvote</span>
         </>
       )}
@@ -209,7 +176,7 @@ function VoteButton({ row, cooldown, busy, onVote }) {
 }
 
 const isHot = (r) => r.trendingUntil && new Date(r.trendingUntil) > new Date();
-const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">🔥 Hot</span> : null);
+const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">Hot</span> : null);
 
 /** The token's name/symbol, linked to its Dexvra page. */
 const TokenLink = ({ r, className, children }) => {
@@ -241,7 +208,7 @@ function Podium({ rows, score, scoreLabel, share, ...vote }) {
       {rows.map((r) => (
         <article key={r.tokenKey} className={`dv-pod rank-${r.rank}`}>
           <div className="dv-pod-top">
-            <Medal rank={r.rank} size={30} />
+            <Medal rank={r.rank} />
             <Hot r={r} />
             <ChainTag chain={r.chain} />
           </div>
@@ -303,7 +270,7 @@ function PastRounds({ rounds }) {
       {rd.top.length === 0 && <div className="dv-empty small">No votes that round.</div>}
       {rd.top.map((t, i) => (
         <div key={t.tokenKey} className="dv-round-row">
-          {i < 3 ? <Medal rank={i + 1} size={26} /> : <RankBadge rank={i + 1} size={22} />}
+          {i < 3 ? <Medal rank={i + 1} /> : <span className="dv-round-rank">{i + 1}</span>}
           <Logo url={t.logoUrl} symbol={t.symbol} size={30} />
           <b>${t.symbol}</b>
           <ChainTag chain={t.chain} />
@@ -581,7 +548,6 @@ export default function App() {
             <nav className="dv-tabs">
               {TABS.map((t) => (
                 <button key={t.id} className={view === t.id ? "active" : ""} onClick={() => setView(t.id)}>
-                  <PackEmoji id={t.icon} size={16} />
                   {t.label}
                 </button>
               ))}
@@ -602,7 +568,7 @@ export default function App() {
             </div>
           ) : error && !rows.length ? (
             <div className="dv-empty">
-              ⚠️ {error}
+              {error}
               <button className="dv-vote" onClick={load}>
                 Retry
               </button>
@@ -611,7 +577,6 @@ export default function App() {
             <PastRounds rounds={rounds} />
           ) : !filtered.length ? (
             <div className="dv-empty">
-              <PackEmoji id="search" size={36} fallback="🔎" />
               {query ? "No token matches your search." : "No votes yet this round — be the first."}
               {!query && botUser && (
                 <p>
@@ -648,11 +613,11 @@ export default function App() {
             <p>Put it on DexRank and let your community vote it up.</p>
             {addUrl && (
               <a className="dv-btn dv-btn-primary" href={addUrl} target="_blank" rel="noopener noreferrer">
-                <PackEmoji id="rocket" size={18} fallback="🚀" /> Add DexVote to your group
+                Add DexVote to your group
               </a>
             )}
             <a className="dv-btn dv-btn-soft" href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
-              <PackEmoji id="megaphone" size={18} fallback="📣" /> Join {channel}
+              Join {channel}
             </a>
           </section>
 
