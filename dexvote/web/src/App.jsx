@@ -396,6 +396,12 @@ export default function App() {
   const [cooldowns, setCooldowns] = useState({});
   const [toast, setToast] = useState(null);
   const [session, setSess] = useState(getSession);
+  // dexvra.io's header has the same Log in (one account, one stored session): follow it.
+  useEffect(() => {
+    const on = (e) => (e.key === null || e.key === "dexvote.session") && setSess(getSession());
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
   const [showLogin, setShowLogin] = useState(""); // "", "login" or "signup"
   const [, tick] = useState(0);
 
