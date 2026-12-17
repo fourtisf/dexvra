@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ACCOUNT_API, SESSION_KEY, accountName, looksLikeEmail, parseSession, type AccountSession } from "@/lib/account";
 import { useApp } from "./AppState";
+import { Logo } from "./Logo";
+import { BRAND_NAME } from "@/config/brand";
 
 async function post(path: string, body: unknown) {
   const res = await fetch(`${ACCOUNT_API}${path}`, {
@@ -21,7 +23,7 @@ async function post(path: string, body: unknown) {
 export function AccountLogin() {
   const { toast } = useApp();
   const [session, setSession] = useState<AccountSession | null>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"" | "login" | "signup">("");
   const [menu, setMenu] = useState(false);
 
   const read = useCallback(() => {
@@ -57,10 +59,15 @@ export function AccountLogin() {
           <span className="lbl">{accountName(session.user)}</span>
         </button>
       ) : (
-        <button className="btn-wallet btn-acct" onClick={() => setOpen(true)}>
-          <UserIcon />
-          <span className="lbl">Log in</span>
-        </button>
+        <>
+          <button className="btn-wallet btn-acct" onClick={() => setOpen("login")}>
+            <UserIcon />
+            <span className="lbl">Log in</span>
+          </button>
+          <button className="btn-signup" onClick={() => setOpen("signup")}>
+            Sign up
+          </button>
+        </>
       )}
       {session && menu && (
         <div className="wallet-menu" role="menu" onMouseLeave={() => setMenu(false)}>
@@ -80,10 +87,12 @@ export function AccountLogin() {
       )}
       {open && (
         <LoginModal
-          onClose={() => setOpen(false)}
+          mode={open}
+          onMode={setOpen}
+          onClose={() => setOpen("")}
           onDone={(s) => {
             save(s);
-            setOpen(false);
+            setOpen("");
             toast(`Signed in as ${accountName(s.user)}`);
           }}
         />
@@ -99,7 +108,18 @@ const UserIcon = () => (
   </svg>
 );
 
-function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: AccountSession) => void }) {
+function LoginModal({
+  mode,
+  onMode,
+  onClose,
+  onDone,
+}: {
+  mode: "login" | "signup";
+  onMode: (m: "login" | "signup") => void;
+  onClose: () => void;
+  onDone: (s: AccountSession) => void;
+}) {
+  const signup = mode === "signup";
   const [email, setEmail] = useState("");
   const [login, setLogin] = useState<{ code: string; secret: string; to: string } | null>(null);
   const [otp, setOtp] = useState("");
@@ -160,35 +180,65 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
 
   return (
     <div className="modal-ov on" onClick={onClose}>
-      <div className="modal acct-modal" role="dialog" aria-modal="true" aria-label="Log in" onClick={(e) => e.stopPropagation()}>
+      <div className="modal acct-modal" role="dialog" aria-modal="true" aria-label={signup ? "Create account" : "Log in"} onClick={(e) => e.stopPropagation()}>
         <button className="modal-x" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
         </button>
+        <div className="acct-brand">
+          <Logo size={34} gid="dxvAcct" />
+          <span>{BRAND_NAME}</span>
+        </div>
         {!login ? (
           <form onSubmit={send}>
-            <h3 className="acct-title">Log in or sign up</h3>
-            <p className="acct-sub">Enter your email and we send you a 6-digit code. No password needed.</p>
+            <div className="acct-tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={!signup} className={signup ? "" : "on"} onClick={() => onMode("login")}>
+                Log in
+              </button>
+              <button type="button" role="tab" aria-selected={signup} className={signup ? "on" : ""} onClick={() => onMode("signup")}>
+                Create account
+              </button>
+            </div>
+            <h3 className="acct-title">{signup ? "Create your account" : "Welcome back"}</h3>
+            <p className="acct-sub">
+              {signup ? `One account for ${BRAND_NAME} and DexVote. Enter your email to get started.` : "Enter the email of your account and we send you a login code."}
+            </p>
             <label className="acct-field">
-              <span>Email</span>
-              <input
-                type="email"
-                inputMode="email"
-                autoComplete="email"
-                autoFocus
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => {
-                  setErr("");
-                  setEmail(e.target.value);
-                }}
-              />
+              <span>Email address</span>
+              <div className="acct-input">
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  <rect x="3" y="5" width="18" height="14" rx="3" />
+                  <path d="m4 8 8 5.500L20 8" />
+                </svg>
+                <input
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoFocus
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => {
+                    setErr("");
+                    setEmail(e.target.value);
+                  }}
+                />
+              </div>
             </label>
             {err && <p className="acct-err">{err}</p>}
             <button className="acct-cta" type="submit" disabled={busy || !looksLikeEmail(email)}>
-              {busy ? "Sending…" : "Continue"}
+              {busy ? "Sending code…" : signup ? "Create account" : "Continue"}
             </button>
+            <ul className="acct-points">
+              <li>No password to remember: a 6-digit code is sent to your email.</li>
+              <li>Your email is never shown publicly.</li>
+            </ul>
+            <p className="acct-switch">
+              {signup ? "Already have an account?" : `New to ${BRAND_NAME}?`}{" "}
+              <button type="button" onClick={() => onMode(signup ? "login" : "signup")}>
+                {signup ? "Log in" : "Create account"}
+              </button>
+            </p>
           </form>
         ) : (
           <form onSubmit={verify}>
@@ -217,7 +267,7 @@ function LoginModal({ onClose, onDone }: { onClose: () => void; onDone: (s: Acco
             </label>
             {err && <p className="acct-err">{err}</p>}
             <button className="acct-cta" type="submit" disabled={otp.length !== 6 || busy}>
-              {busy ? "Checking…" : "Log in"}
+              {busy ? "Checking…" : signup ? "Create account" : "Log in"}
             </button>
             <div className="acct-row">
               <button type="button" onClick={() => send()} disabled={wait > 0 || busy}>

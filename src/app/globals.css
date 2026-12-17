@@ -2758,3 +2758,24 @@ a.tick-item:focus-visible{outline:2px solid var(--cyan);outline-offset:1px}
 @media (max-width:1000px){.btn-acct .lbl{display:none}}
 @media (min-width:1101px){.topbar .acct-wrap{margin-left:auto}.topbar .acct-wrap + .wallet-wrap{margin-left:-12px}}
 .btn-acct.on svg{color:#22D3EE}
+
+/* Account box, second pass: brand, Log in / Create account tabs */
+.btn-signup{height:40px;padding:0 16px;border-radius:10px;background:#22D3EE;color:#04121a;font-weight:700;font-size:13.5px;white-space:nowrap;transition:filter .15s}
+.btn-signup:hover{filter:brightness(1.1)}
+.acct-wrap{gap:8px}
+.modal.acct-modal{width:min(420px,100%);padding:28px 30px 24px;border-radius:22px;background:radial-gradient(420px 170px at 0% 0%,rgba(34,211,238,.08),transparent 70%),#0E131C;border:1px solid rgba(255,255,255,.10);box-shadow:0 40px 90px -20px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.06);scrollbar-width:none}
+.modal.acct-modal .modal-x{right:18px;top:18px;border-radius:50%;background:rgba(255,255,255,.05)}
+.acct-brand{display:flex;align-items:center;gap:10px;margin-bottom:22px;font-family:var(--fd);font-weight:700;font-size:17px;letter-spacing:-.01em}
+.acct-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:22px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07)}
+.acct-tabs button{height:38px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted);transition:background .15s,color .15s}
+.acct-tabs button:hover{color:var(--text)}
+.acct-tabs button.on{background:rgba(255,255,255,.09);color:var(--text);box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.acct-input{position:relative}
+.acct-input svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);width:18px;height:18px;fill:none;stroke:var(--faint);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.acct-field .acct-input input{padding-left:44px}
+.acct-points{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px}
+.acct-points li{position:relative;padding-left:22px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.acct-points li::before{content:"";position:absolute;left:2px;top:5px;width:9px;height:5px;border-left:2px solid #3df59f;border-bottom:2px solid #3df59f;transform:rotate(-45deg)}
+.acct-switch{margin:20px 0 0;padding-top:16px;border-top:1px solid rgba(255,255,255,.08);text-align:center;font-size:13px;color:var(--muted)}
+.acct-switch button{color:#22D3EE;font-weight:600}
+@media (max-width:1100px){.btn-signup{display:none}}
