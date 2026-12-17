@@ -49,7 +49,7 @@ Read `README.md` first; it documents every behaviour.
   footer when embedded (dexvra.io has its own).
 - **Look:** dexvra.io's own visual language, so the framed app reads as one page with the site: near-black surfaces
   (`--bg #090c12`, `--panel`, `--card`), white hairlines, Sora for titles and figures, JetBrains Mono for small labels,
-  Inter for text, ONE accent (cyan). Vote buttons are quiet outlined pills that fill on hover (only rank 1's is solid);
+  Inter for text, ONE accent (cyan). Every vote button is the SAME quiet outlined pill that fills on hover (no solid one for rank 1), and every vote count is in Sora;
   the top 3 cards carry a gold / silver / bronze hairline. No gradients on buttons, no glow, no purple. **The website
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
   pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own

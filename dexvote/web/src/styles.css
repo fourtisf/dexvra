@@ -151,7 +151,7 @@ button { font: inherit; cursor: pointer; }
 .dv-row-sym a, .dv-row-sym > span:first-child { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dv-row-sym a:hover { color: var(--cyan); }
 .dv-row-name { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dv-row-votes { text-align: right; font-family: var(--fm); font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dv-row-votes { text-align: right; font-family: var(--fd); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* The vote button is quiet until it is wanted: an outline that fills on hover.
    Twenty solid buttons in a column is a wall; twenty outlines is a table. */
@@ -160,9 +160,6 @@ button { font: inherit; cursor: pointer; }
 .dv-vote:active:not(:disabled) { transform: scale(.97); }
 .dv-vote:disabled { opacity: .6; cursor: default; }
 .dv-vote.is-cooling { background: transparent; border-color: var(--line-2); color: var(--muted); font-family: var(--fm); font-variant-numeric: tabular-nums; }
-/* the leader's button is the one solid one */
-.dv-pod.rank-1 > .dv-vote:not(.is-cooling) { background: var(--cyan); color: #04121a; border-color: var(--cyan); }
-.dv-pod.rank-1 > .dv-vote:not(.is-cooling):hover:not(:disabled) { filter: brightness(1.1); }
 
 .dv-hot { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-family: var(--fm); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em; color: #ff9d4d; border: 1px solid rgba(255, 157, 77, 0.4); white-space: nowrap; text-transform: uppercase; flex: none; }
 
