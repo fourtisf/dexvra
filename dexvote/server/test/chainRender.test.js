@@ -98,3 +98,11 @@ test("counts and ranks are premium badges: 1–20 one badge, above digit by digi
   expect(caption).toMatch(/Total Dexvotes:<\/b><\/u> <tg-emoji emoji-id="907">/);
   expect(caption).toMatch(/DexRank:<\/b><\/u> <tg-emoji emoji-id="901">/);
 });
+
+test("11–20 are the 1st…10th 🔢 of the set even when something sits between them (same rule as the main bot)", () => {
+  const mixed = [PACK[9], PACK[10], { emoji: "💎", custom_emoji_id: "998" }, ...PACK.slice(11, 20)];
+  const ids = numberIdsOf(mixed);
+  expect(ids["11"]).toBe("911");
+  expect(ids["12"]).toBe("912");
+  expect(ids["20"]).toBe("920");
+});

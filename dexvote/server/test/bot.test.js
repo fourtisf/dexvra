@@ -416,8 +416,7 @@ test("with the ACTIVATED video on, the vote post uses it, not the drawn banner; 
   expect(row.map((b) => b.text)).toEqual(["📊 DexRank", "⚡ DexVote"]); // no pack ids in this fixture: plain labels
   const dm = sent("sendMessage").find((c) => c.payload.chat_id === "22");
   expect(dm.payload.reply_markup.inline_keyboard[2].map((b) => b.url)).toEqual(["https://dexvra.io/dexvote?view=rank", "https://t.me/dexvravote"]);
-  const mirror = sent("sendAnimation").find((c) => c.payload.chat_id === "@dexvravote");
-  if (mirror) expect(mirror.payload.reply_markup.inline_keyboard[0][0].url).toBe("https://dexvra.io/dexvote?view=rank");
+  // The channel copy (no buttons) is covered by test/channelVote.test.js, which turns the channel on.
 });
 
 test("votes use the vote clip, the activation keeps ACTIVATED; a channel gets the clip by path", async () => {

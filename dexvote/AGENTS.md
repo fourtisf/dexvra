@@ -47,6 +47,9 @@ Read `README.md` first; it documents every behaviour.
   - Needs: the premium account is an admin of @dexvravote with "Post messages" and "Edit messages of others" (to edit
     the board the bot posted earlier); `DEXVOTE_RELAY_SECRET` (or `INTERNAL_API_TOKEN`) the same on both sides.
   - `DEXVOTE_CHANNEL_PROXY=0` turns it off (either side); `DEXVOTE_CHANNEL_PORT` / `DEXVOTE_CHANNEL_PROXY_URL` move it.
+- **Every vote reaches the channel:** a vote on a token in NO group (a seeded token voted from the website or the
+  Mini App) is posted to @dexvravote by `poster.postChannelVote`; before, it reached no chat at all
+  (`test/channelVote.test.js`, the one test that turns the channel on).
 - **Speed:** the channel copy of a vote is queued BEFORE the group post (it used to wait for it), and the main bot
   uploads each clip file ONCE: later posts reuse the sent media (`bot/src/gramjs.js` media cache, keyed by path, size
   and mtime; a refused copy is uploaded again). Each channel vote logs its lag:
@@ -87,7 +90,8 @@ Read `README.md` first; it documents every behaviour.
   🔶 bsc, 🔵 base, 🪶 robinhood, 🔺 tron, 🌀 elysium; each is the first pack emoji uploaded under that character, see
   `public/brand/emoji/manifest.json`), else `[chain]`.
 - **Numbers are premium badges:** the pack has number badges **1–20** (`n1`…`n20`; 11–20 all uploaded under 🔢, in
-  order). `premiumEmoji.numberIdsOf` reads them by pack order into `Config.numberIds` (once, at import or at boot).
+  order). `premiumEmoji.numberIdsOf` reads them into `Config.numberIds` (once, at import or at boot): the k-th 🔢 of the
+  set is 10+k, the same rule as the main bot's `npm run emoji:ids`.
   `render.countEmoji` writes 1–20 as one badge and larger numbers digit by digit; `render.rankLabel` writes
   "DexRank: #2" as the 2 badge; board positions 4–20 use the badges too. The pack has no 0, so a number above 20
   containing 0 stays plain.

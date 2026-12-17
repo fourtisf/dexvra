@@ -289,25 +289,26 @@ const ALIASES = {
 
 /**
  * The pack's number badges 1–20 → { "1": id, …, "20": id }. 1️⃣…9️⃣ and 🔟 are
- * found by character; 11–20 were all uploaded under 🔢, so they are the first
- * ten 🔢 AFTER 🔟, in pack order (public/brand/emoji/manifest.json: n11…n20).
+ * found by character; 11–20 were all uploaded under 🔢, so the k-th 🔢 of the
+ * set is 10+k (manifest n11…n20, uploaded in that order). The same rule as the
+ * main bot's `npm run emoji:ids` (a character used twice goes to its uploads in
+ * turn), so both bots read the same badge for the same number.
  */
 function numberIdsOf(stickers) {
-  const list = (stickers || []).filter((s) => s && s.custom_emoji_id && s.emoji);
+  const list = (stickers || []).filter((s) => s && /^\d+$/.test(String(s.custom_emoji_id || "")) && s.emoji);
   const out = {};
   for (let d = 1; d <= 9; d++) {
     const hit = list.find((s) => norm(s.emoji) === norm(`${d}\uFE0F\u20E3`));
     if (hit) out[String(d)] = String(hit.custom_emoji_id);
   }
-  const ten = list.findIndex((s) => norm(s.emoji) === norm("🔟"));
-  if (ten >= 0) {
-    out["10"] = String(list[ten].custom_emoji_id);
-    let n = 11;
-    for (let i = ten + 1; i < list.length && n <= 20; i++) {
-      if (norm(list[i].emoji) !== norm("🔢")) break; // the run of 11…20 is unbroken in the pack
-      out[String(n++)] = String(list[i].custom_emoji_id);
-    }
-  }
+  const ten = list.find((s) => norm(s.emoji) === norm("🔟"));
+  if (ten) out["10"] = String(ten.custom_emoji_id);
+  list
+    .filter((s) => norm(s.emoji) === norm("🔢"))
+    .slice(0, 10)
+    .forEach((s, k) => {
+      out[String(11 + k)] = String(s.custom_emoji_id);
+    });
   return out;
 }
 
