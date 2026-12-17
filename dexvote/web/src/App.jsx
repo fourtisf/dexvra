@@ -325,44 +325,101 @@ function LiveBadge({ on, updatedAt }) {
   );
 }
 
-/* The leaders: three cards, #1 first and widest. */
-/* The token in front, alone and wide: who leads, by how much, and the vote button. */
-function Leader({ r, next, score, ...vote }) {
-  const lead = next ? (Number(score(r)) || 0) - (Number(score(next)) || 0) : 0;
+/* The round at a glance: who leads (and by how much), the top five as a race, and
+   how far the round has run. One panel, the first thing on the page. */
+function Hero({ leader, next, race, score, share, period, stats, live, onEnd, ...vote }) {
+  const lead = leader && next ? (Number(score(leader)) || 0) - (Number(score(next)) || 0) : 0;
+  const total = (period?.periodDays || 2) * 86400;
+  const done = period?.secondsLeft != null ? Math.min(100, Math.max(0, Math.round(((total - period.secondsLeft) / total) * 100))) : 0;
   return (
-    <article className="dv-lead">
-      <div className="dv-lead-id">
-        <Logo url={r.logoUrl} symbol={r.symbol} size={64} />
-        <div className="dv-lead-name">
-          <span className="dv-lead-tag">
-            <Medal rank={1} /> Leading this round
-          </span>
-          <span className="dv-lead-sym">
-            <TokenLink r={r}>${r.symbol}</TokenLink>
-            <ChainTag chain={r.chain} />
-            <Hot r={r} />
-          </span>
-          <span className="dv-lead-full">{r.name}</span>
+    <section className="dv-hero">
+      <div className="dv-hero-main">
+        <div className="dv-hero-eyebrow">
+          {live}
+          <span>{period?.round ? `Round ${period.round}` : "Voting"}</span>
         </div>
+        {leader ? (
+          <>
+            <div className="dv-hero-lead">
+              <Logo url={leader.logoUrl} symbol={leader.symbol} size={68} />
+              <div className="dv-hero-name">
+                <span className="dv-hero-kicker">
+                  <Medal rank={1} /> Leading now
+                </span>
+                <h2>
+                  <TokenLink r={leader}>${leader.symbol}</TokenLink>
+                  <ChainTag chain={leader.chain} />
+                  <Hot r={leader} />
+                </h2>
+                <span className="dv-hero-full">{leader.name}</span>
+              </div>
+            </div>
+            <div className="dv-hero-cta">
+              <div className="dv-hero-num">
+                <b>{fmt(score(leader))}</b>
+                <span>
+                  dexvotes
+                  {next && lead > 0 && <em>+{fmt(lead)} ahead of ${next.symbol}</em>}
+                  {next && lead === 0 && <em>level with ${next.symbol}</em>}
+                </span>
+              </div>
+              <VoteButton row={leader} cooldown={vote.cooldownOf(leader.tokenKey)} busy={vote.busy === leader.tokenKey} onVote={vote.onVote} />
+            </div>
+          </>
+        ) : (
+          <div className="dv-hero-open">
+            <h2>The round is wide open</h2>
+            <p>No token has a vote yet. The first Dexvote takes the lead.</p>
+          </div>
+        )}
       </div>
-      <div className="dv-lead-score">
-        <b>{fmt(score(r))}</b>
-        <span>
-          dexvotes
-          {next && lead > 0 ? ` · ${fmt(lead)} ahead of $${next.symbol}` : next && lead === 0 ? ` · level with $${next.symbol}` : ""}
-        </span>
+
+      {race.length > 1 && (
+        <div className="dv-race">
+          <div className="dv-race-title">The race</div>
+          {race.map((r) => (
+            <div key={r.tokenKey} className={`dv-race-row r${r.rank}`}>
+              <span className="dv-race-rank">{r.rank}</span>
+              <Logo url={r.logoUrl} symbol={r.symbol} size={24} />
+              <span className="dv-race-sym">${r.symbol}</span>
+              <span className="dv-race-bar" aria-hidden="true">
+                <i style={{ width: `${share(r)}%` }} />
+              </span>
+              <b>{fmt(score(r))}</b>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="dv-hero-foot">
+        {period?.secondsLeft != null && (
+          <div className="dv-hero-time">
+            <div className="dv-hero-time-top">
+              <span>Round resets in</span>
+              <Countdown secondsLeft={period.secondsLeft} onEnd={onEnd} />
+            </div>
+            <div className="dv-hero-progress" aria-hidden="true">
+              <i style={{ width: `${done}%` }} />
+            </div>
+          </div>
+        )}
+        {stats.map(([label, value]) => (
+          <div key={label} className="dv-hero-stat">
+            <b>{value}</b>
+            <span>{label}</span>
+          </div>
+        ))}
       </div>
-      <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
-    </article>
+    </section>
   );
 }
 
-/* One line of the board: rank, token, share of the leader's votes, votes, vote. */
-function Row({ r, score, share, ...vote }) {
+/* One line of the leaderboard: rank, token, its share of all votes this round, votes, vote. */
+function Row({ r, score, share, pct, ...vote }) {
   return (
-    <div className="dv-row">
+    <div className={`dv-row${r.rank <= 3 ? ` top t${r.rank}` : ""}`}>
       <div className="dv-rank">{r.rank <= 3 ? <Medal rank={r.rank} /> : <RankBadge rank={r.rank} />}</div>
-      <Logo url={r.logoUrl} symbol={r.symbol} size={36} />
+      <Logo url={r.logoUrl} symbol={r.symbol} size={38} />
       <div className="dv-row-main">
         <div className="dv-row-sym">
           <TokenLink r={r}>${r.symbol}</TokenLink>
@@ -371,11 +428,31 @@ function Row({ r, score, share, ...vote }) {
         </div>
         <div className="dv-row-name">{r.name}</div>
       </div>
-      <div className="dv-bar dv-row-bar" aria-hidden="true">
-        <i style={{ width: `${share(r)}%` }} />
+      <div className="dv-row-share">
+        <div className="dv-bar" aria-hidden="true">
+          <i style={{ width: `${share(r)}%` }} />
+        </div>
+        <span>{pct(r)}</span>
       </div>
       <div className="dv-row-votes">{fmt(score(r))}</div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
+    </div>
+  );
+}
+
+/* A token nobody has voted for yet: a compact tile, not an empty line of the table. */
+function Tile({ r, ...vote }) {
+  return (
+    <div className="dv-tile">
+      <Logo url={r.logoUrl} symbol={r.symbol} size={36} />
+      <div className="dv-tile-main">
+        <div className="dv-row-sym">
+          <TokenLink r={r}>${r.symbol}</TokenLink>
+          <ChainTag chain={r.chain} />
+        </div>
+        <div className="dv-row-name">{r.name}</div>
+      </div>
+      <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
     </div>
   );
 }
@@ -563,9 +640,12 @@ export default function App() {
     if (!q) return rows;
     return rows.filter((r) => [r.symbol, r.name, r.address, r.chain].some((v) => String(v || "").toLowerCase().includes(q)));
   }, [rows, query]);
-  // The leader gets the spotlight only when somebody has actually voted for it.
-  const leader = !query && filtered.length && (Number(score(filtered[0])) || 0) > 0 ? filtered[0] : null;
-  const rest = leader ? filtered.slice(1) : filtered;
+  // The leaderboard is the tokens people voted for; the others wait below as tiles.
+  const votesOf = (r) => Number(score(r)) || 0;
+  const voted = filtered.filter((r) => votesOf(r) > 0);
+  const waiting = filtered.filter((r) => votesOf(r) === 0);
+  const ranked = rows.filter((r) => votesOf(r) > 0);
+  const leader = ranked[0] || null;
   const voteProps = { busy, cooldownOf, onVote };
   const brand = period?.brand || "DexVote";
 
@@ -580,6 +660,13 @@ export default function App() {
   const share = (r) => {
     const v = Number(score(r)) || 0;
     return top > 0 && v > 0 ? Math.max(3, Math.round((v / top) * 100)) : 0;
+  };
+  // …and the figure beside it is the token's share of every vote cast this round.
+  const pct = (r) => {
+    const v = votesOf(r);
+    if (!totalVotes || !v) return "0%";
+    const p = (v / totalVotes) * 100;
+    return `${p >= 10 || Number.isInteger(p) ? Math.round(p) : p.toFixed(1)}%`;
   };
   const addUrl = botUser ? `https://t.me/${botUser}?startgroup=dexvote` : "";
 
@@ -625,31 +712,22 @@ export default function App() {
         </div>
       </header>
 
-      {/* The round on one line: live, time left, the numbers. */}
-      <section className="dv-strip">
-        <span className="dv-strip-round">
-          <LiveBadge on={liveOn && !error} updatedAt={updatedAt} />
-          {period?.round ? `Round ${period.round}` : "Voting"}
-        </span>
-        {period?.secondsLeft != null && (
-          <span className="dv-strip-item dv-strip-clock">
-            <span>Resets in</span>
-            <Countdown secondsLeft={period.secondsLeft} onEnd={load} />
-          </span>
-        )}
-        <span className="dv-strip-item">
-          <span>Tokens</span>
-          <b>{fmt(rows.length)}</b>
-        </span>
-        <span className="dv-strip-item">
-          <span>Votes</span>
-          <b>{fmt(totalVotes)}</b>
-        </span>
-        <span className="dv-strip-item">
-          <span>Cooldown</span>
-          <b>{cooldown}s</b>
-        </span>
-      </section>
+      <Hero
+        leader={leader}
+        next={ranked[1]}
+        race={ranked.slice(0, 5)}
+        score={score}
+        share={share}
+        period={period}
+        live={<LiveBadge on={liveOn && !error} updatedAt={updatedAt} />}
+        onEnd={load}
+        stats={[
+          ["Tokens", fmt(rows.length)],
+          ["Votes this round", fmt(totalVotes)],
+          ["Vote cooldown", `${cooldown}s`],
+        ]}
+        {...voteProps}
+      />
 
       <main className="dv-main">
         {loading && !rows.length ? (
@@ -667,41 +745,67 @@ export default function App() {
           </div>
         ) : (
           <>
-            {leader && <Leader r={leader} next={filtered[1]} score={score} {...voteProps} />}
-            <div className="dv-card dv-board">
-              <div className="dv-board-bar">
+            <div className="dv-section-head">
+              <div>
                 <h2>Leaderboard</h2>
-                <div className="dv-search-wrap">
-                  <SearchIcon />
-                  <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
-                </div>
+                <p>
+                  {voted.length} {voted.length === 1 ? "token" : "tokens"} with votes this round
+                </p>
               </div>
-              {!filtered.length ? (
-                <div className="dv-empty">
-                  {query ? "No token matches your search." : "No votes yet this round — be the first."}
-                  {!query && botUser && (
-                    <p>
-                      Projects: add{" "}
-                      <a href={addUrl} target="_blank" rel="noopener noreferrer">
-                        @{botUser}
-                      </a>{" "}
-                      to your group and send <code>/dvsetup &lt;CA&gt;</code>.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <div className="dv-board-head">
-                    <span>#</span>
-                    <span>Token</span>
-                    <span className="dv-board-head-votes">{scoreLabel}</span>
-                  </div>
-                  {rest.map((r) => (
-                    <Row key={r.tokenKey} r={r} score={score} share={share} {...voteProps} />
-                  ))}
-                </>
-              )}
+              <div className="dv-search-wrap">
+                <SearchIcon />
+                <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
             </div>
+
+            {!filtered.length ? (
+              <div className="dv-empty">
+                {query ? "No token matches your search." : "No tokens on the board yet."}
+                {!query && botUser && (
+                  <p>
+                    Projects: add{" "}
+                    <a href={addUrl} target="_blank" rel="noopener noreferrer">
+                      @{botUser}
+                    </a>{" "}
+                    to your group and send <code>/dvsetup &lt;CA&gt;</code>.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <>
+                {voted.length > 0 && (
+                  <div className="dv-card dv-board">
+                    <div className="dv-board-head">
+                      <span>Rank</span>
+                      <span>Token</span>
+                      <span>Share of votes</span>
+                      <span>Votes</span>
+                      <span />
+                    </div>
+                    {voted.map((r) => (
+                      <Row key={r.tokenKey} r={r} score={score} share={share} pct={pct} {...voteProps} />
+                    ))}
+                  </div>
+                )}
+                {waiting.length > 0 && (
+                  <>
+                    <div className="dv-section-head sub">
+                      <div>
+                        <h2>Waiting for a first vote</h2>
+                        <p>
+                          {waiting.length} {waiting.length === 1 ? "token" : "tokens"}. One Dexvote puts a token on the leaderboard.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="dv-tiles">
+                      {waiting.map((r) => (
+                        <Tile key={r.tokenKey} r={r} {...voteProps} />
+                      ))}
+                    </div>
+                  </>
+                )}
+              </>
+            )}
           </>
         )}
       </main>
