@@ -56,14 +56,20 @@ Read `README.md` first; it documents every behaviour.
   draws NO emoji** (operator's choice, 2026-12-17: the pack's animated emoji looked out of place there; the premium
   pack is for Telegram messages only). Ranks are numbers; the top 3 carry a drawn trophy (gold / silver / bronze) and vote counts are plain white, chains show ONLY the logo, no name (name = tooltip; text only when a logo file is missing), from dexvra.io's own
   `/chains/<chain>.svg` logos, the vote button has an SVG bolt. dexvra.io's sidebar links `/dexvote`.
-- **Log in / Sign up (website): a one-time code from the bot**, not the Login Widget (the widget needs the domain set
-  in BotFather and answered "Bot domain invalid"). `POST /api/auth/link` gives a `t.me/<bot>?start=dvlogin_<code>` link
-  and a secret only that browser holds; the bot answers that /start (private chat only) with a 6-digit OTP; the person
-  types it on the site, and `POST /api/auth/link/claim` trades code + secret + OTP for the usual session token, once.
-  Pressing Start signs nobody in; 5 wrong codes end the login (`services/webLogin.js`, in memory, 10 min;
-  `test/webLogin.test.js`). Log in and Sign up are the same flow: the account IS the Telegram account, so one person
-  stays one voter. Do not add email/password accounts. Framed by dexvra.io, the login box and toasts follow the
-  reader's screen (`embed.js` `trackViewport`).
+- **Log in / Sign up (website): by EMAIL, with a one-time code** (operator's choice, 2026-12-17; it replaced the code
+  sent by the bot). `POST /api/auth/email {email}` mails a 6-digit code (`services/mailer.js`, any SMTP provider:
+  `SMTP_URL` or `SMTP_HOST/PORT/USER/PASS`, plus `MAIL_FROM`) and returns a login code + a secret only that browser
+  holds; `POST /api/auth/link/claim` trades code + secret + OTP for the usual session token, once; 5 wrong codes end
+  the login (`services/webLogin.js`, in memory, 10 min). **Without SMTP settings the API answers 503 "not set up
+  yet"**; a mail that could not be sent is an error, never "sent". No passwords. Log in and Sign up are the same flow.
+  - The address is NOT stored: the voter id is `em_` + HMAC(SESSION_SECRET, normalised address), the public name is
+    masked (`al•••`), because vote banners are public. Changing `SESSION_SECRET` makes every email account a new voter.
+  - One mailbox = one voter as far as an email can say: case, `+tags` and Gmail dots are folded, throwaway-mail domains
+    refused, one address mailed at most once a minute and 6 times an hour (`services/emailLogin.js`,
+    `test/emailLogin.test.js`). An email is still weaker than a Telegram id: watch the reports channel for abuse.
+  - The Mini App still signs in by Telegram itself; the bot's `/start dvlogin_` code and `/api/auth/link` still exist
+    server-side but the website no longer uses them. Framed by dexvra.io, the login box and toasts follow the reader's
+    screen (`embed.js` `trackViewport`).
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
   `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in

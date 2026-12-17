@@ -75,65 +75,53 @@ function tokenPage(r) {
 // One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
 const initialView = () => "round";
 
-/* ── Log in / sign up with a one-time code. The site asks the server for a login,
-   the bot sends a 6-digit code to the person's Telegram, they type it here and
-   the site gets the session (no Login Widget: that one needs a domain set in BotFather). ── */
+/* ── Log in / sign up by email. Two short screens: the address, then the 6-digit
+   code that was mailed to it. No password; the same flow makes and opens an account. ── */
 function LoginBox({ mode, onDone, onClose, onMode }) {
-  const [link, setLink] = useState(null);
-  const [sent, setSent] = useState(false); // the bot has sent the code
+  const [email, setEmail] = useState("");
+  const [login, setLogin] = useState(null); // { code, secret, to } once the code is on its way
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [dead, setDead] = useState(""); // the login is over: start again
-  const [attempt, setAttempt] = useState(0);
+  const [wait, setWait] = useState(0); // seconds until "Resend" is offered
 
   useEffect(() => {
-    let gone = false;
-    setLink(null);
-    setSent(false);
-    setOtp("");
-    setErr("");
-    setDead("");
-    api
-      .linkStart()
-      .then((l) => !gone && setLink(l))
-      .catch((e) => !gone && setDead(e.message || "Could not start the sign-in."));
-    return () => {
-      gone = true;
-    };
-  }, [attempt]);
+    if (wait <= 0) return undefined;
+    const t = setTimeout(() => setWait((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
 
-  // Has the bot sent the code yet? (a status check: it carries no code)
-  useEffect(() => {
-    if (!link || sent) return;
-    let gone = false;
-    const id = setInterval(async () => {
-      try {
-        const r = await api.linkClaim(link.code, link.secret);
-        if (gone) return;
-        if (r.status === "sent") setSent(true);
-        else if (r.status === "expired") setDead("This sign-in expired.");
-      } catch {
-        /* a failed check is tried again */
-      }
-    }, 2000);
-    return () => {
-      gone = true;
-      clearInterval(id);
-    };
-  }, [link, sent]);
-
-  const verify = async (e) => {
-    e.preventDefault();
-    if (!link || otp.length !== 6 || busy) return;
+  const send = async (e) => {
+    if (e) e.preventDefault();
+    if (busy || !email.trim()) return;
     setBusy(true);
     setErr("");
     try {
-      const r = await api.linkClaim(link.code, link.secret, otp);
+      const l = await api.emailStart(email.trim());
+      setLogin(l);
+      setOtp("");
+      setWait(60);
+    } catch (x) {
+      if (x.code === "WAIT" && x.secondsLeft) setWait(x.secondsLeft);
+      setErr(x.message || "Network error. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const verify = async (e) => {
+    e.preventDefault();
+    if (!login || otp.length !== 6 || busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const r = await api.linkClaim(login.code, login.secret, otp);
       if (r.status === "ok") return onDone({ token: r.token, user: r.user });
       if (r.status === "wrong") setErr(`Wrong code. ${r.left} ${r.left === 1 ? "try" : "tries"} left.`);
-      else if (r.status === "pending") setErr("Open Telegram first: the bot sends you the code.");
-      else setDead("This sign-in expired.");
+      else {
+        setLogin(null);
+        setErr("That code expired. Send a new one.");
+      }
       setOtp("");
     } catch (x) {
       setErr(x.message || "Network error. Try again.");
@@ -152,70 +140,77 @@ function LoginBox({ mode, onDone, onClose, onMode }) {
           </svg>
         </button>
         <div className="dv-login-mark">
-          <Diamond size={26} />
+          <Diamond size={24} />
         </div>
-        <h3>{signup ? "Create your account" : "Welcome back"}</h3>
-        <p className="dv-login-sub">
-          {signup ? "Your Telegram account is your DexVote account. No password, no email." : "Log in with a one-time code sent to your Telegram."}
-        </p>
-        {dead ? (
-          <div className="dv-login-dead">
-            <p className="dv-login-err">{dead}</p>
-            <button className="dv-cta" onClick={() => setAttempt((n) => n + 1)}>
-              Start again
+        {!login ? (
+          <form onSubmit={send}>
+            <h3>{signup ? "Create your account" : "Welcome back"}</h3>
+            <p className="dv-login-sub">{signup ? "Enter your email. We send you a 6-digit code, no password needed." : "Enter your email and we send you a 6-digit code."}</p>
+            <label className="dv-field">
+              <span>Email</span>
+              <input
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoFocus
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => {
+                  setErr("");
+                  setEmail(e.target.value);
+                }}
+              />
+            </label>
+            {err && <p className="dv-login-err">{err}</p>}
+            <button className="dv-cta" type="submit" disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}>
+              {busy ? "Sending…" : "Continue"}
             </button>
-          </div>
+          </form>
         ) : (
-          <>
-            <div className={`dv-lstep${sent ? " done" : ""}`}>
-              <div className="dv-lstep-head">
-                <span>Step 1</span>
-                <b>Get your code</b>
-              </div>
-              <a className={`dv-cta dv-tg${link ? "" : " is-waiting"}${sent ? " is-done" : ""}`} href={link ? link.url : undefined} target="_blank" rel="noopener noreferrer">
-                {sent ? (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M5 12.5l4.5 4.5L19 7.500" />
-                  </svg>
-                ) : (
-                  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path d="M21.400 4.200L2.900 11.300c-.900.350-.880 1.020-.160 1.240l4.700 1.470 1.800 5.550c.220.600.400.830.840.830.430 0 .620-.200.860-.430l2.300-2.240 4.760 3.520c.880.480 1.500.230 1.720-.810l3.100-14.640c.320-1.280-.490-1.860-1.420-1.590zM8.300 13.700l9.500-6c.450-.270.860-.120.520.180l-7.900 7.150-.310 3.300-1.810-4.630z" />
-                  </svg>
-                )}
-                {!link ? "Preparing…" : sent ? "Code sent to your Telegram" : "Send code to my Telegram"}
-              </a>
-            </div>
-            <form className="dv-lstep" onSubmit={verify}>
-              <div className="dv-lstep-head">
-                <span>Step 2</span>
-                <b>Enter the 6-digit code</b>
-              </div>
-              <label className={`dv-otp-row${err ? " bad" : ""}`}>
-                <input
-                  className="dv-otp-input"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  aria-label="6-digit code"
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => {
-                    setErr("");
-                    setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
-                  }}
-                />
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <span key={i} className={`dv-otp-cell${i === Math.min(otp.length, 5) ? " cur" : ""}`}>
-                    {otp[i] || ""}
-                  </span>
-                ))}
-              </label>
-              {err && <p className="dv-login-err">{err}</p>}
-              <button className="dv-cta" type="submit" disabled={otp.length !== 6 || busy}>
-                {busy ? "Checking…" : signup ? "Create account" : "Log in"}
+          <form onSubmit={verify}>
+            <h3>Check your email</h3>
+            <p className="dv-login-sub">
+              We sent a 6-digit code to <b>{login.to}</b>.
+            </p>
+            <label className={`dv-otp-row${err ? " bad" : ""}`}>
+              <input
+                className="dv-otp-input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                aria-label="6-digit code"
+                autoFocus
+                maxLength={6}
+                value={otp}
+                onChange={(e) => {
+                  setErr("");
+                  setOtp(e.target.value.replace(/\D/g, "").slice(0, 6));
+                }}
+              />
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <span key={i} className={`dv-otp-cell${i === Math.min(otp.length, 5) ? " cur" : ""}`}>
+                  {otp[i] || ""}
+                </span>
+              ))}
+            </label>
+            {err && <p className="dv-login-err">{err}</p>}
+            <button className="dv-cta" type="submit" disabled={otp.length !== 6 || busy}>
+              {busy ? "Checking…" : signup ? "Create account" : "Log in"}
+            </button>
+            <div className="dv-login-row">
+              <button type="button" onClick={() => send()} disabled={wait > 0 || busy}>
+                {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
               </button>
-            </form>
-            <p className="dv-login-note">The code works once and expires in 10 minutes. Never share it.</p>
-          </>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogin(null);
+                  setErr("");
+                }}
+              >
+                Use another email
+              </button>
+            </div>
+          </form>
         )}
         <p className="dv-login-switch">
           {signup ? "Already have an account?" : "New to DexVote?"}{" "}

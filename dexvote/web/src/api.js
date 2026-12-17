@@ -58,6 +58,6 @@ export const api = {
   cooldowns: (keys) => call(`/me/cooldowns?keys=${encodeURIComponent(keys.join(","))}`),
   vote: (tokenKey) => call("/vote", { method: "POST", body: { tokenKey } }),
   login: (widgetData) => call("/auth/telegram", { method: "POST", body: widgetData }),
-  linkStart: () => call("/auth/link", { method: "POST" }),
+  emailStart: (email) => call("/auth/email", { method: "POST", body: { email } }),
   linkClaim: (code, secret, otp) => call("/auth/link/claim", { method: "POST", body: { code, secret, otp } }),
 };
