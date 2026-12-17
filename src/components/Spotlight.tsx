@@ -12,9 +12,9 @@ import { useApp } from "./AppState";
  * The Trending Spotlight — ten cards over the terminal table
  * ("harus ada trending listing yang spotlight, masa cuma 3 — minimal 9 atau 10").
  *
- * WHAT fills it is decided in lib/home.ts `spotlight()`: the booked Trending
- * slots first, in package order, then the board's own 24h ranking for whatever
- * is left. This component only draws it.
+ * WHAT fills it is decided in lib/home.ts `spotlight()`: the day's top
+ * gainers, by `movers`' own ranking (the booked Trending slots are the board
+ * under it). This component only draws it.
  *
  * Each card names its PACKAGE (Diamond, Gold, Platinum… Xpress) where it used
  * to say "Featured" — `spotlightTier` decides when, and the chip is the board's
@@ -39,7 +39,7 @@ export function Spotlight({ tokens, loading = false }: { tokens: BoardToken[]; l
   return (
     <div className="spot mk-panel" aria-busy={loading || undefined}>
       <div className="spot-head">
-        <h2 className="mk-lbl">Spotlight</h2>
+        <h2 className="mk-lbl">Top Gainers · 24h</h2>
         {lead && spotlightTier(lead) && <TierTag tier={spotlightTier(lead)!} showRank={false} />}
       </div>
 

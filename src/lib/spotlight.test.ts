@@ -63,20 +63,18 @@ test("the spotlight carries ten — not the three the podium did", () => {
   assert.strictEqual(spotlight(many).length, 10);
 });
 
-test("booked Trending slots lead, in package order, before any top-up", () => {
+test("the spotlight is the day's top gainers, biggest first, whoever booked a slot", () => {
+  // "spot light ganti ke top gainers aja kan trending udah ada d bawahnya"
   const list = [
-    tok({ sym: "MOON", chg: 900 }), // the biggest mover, but nobody booked it
+    tok({ sym: "DIA", tier: "DIAMOND", slot: 1, chg: 3 }),
+    tok({ sym: "MOON", chg: 900 }),
     tok({ sym: "XP", tier: "XPRESS", slot: 1, chg: -20 }),
-    tok({ sym: "BRZ", tier: "BRONZE", slot: 1 }),
-    tok({ sym: "DIA", tier: "DIAMOND", slot: 1, chg: -5 }),
-    tok({ sym: "GLD", tier: "GOLD", slot: 1 }),
+    tok({ sym: "GLD", tier: "GOLD", slot: 1, chg: 12 }),
   ];
-  const out = syms(spotlight(list));
-  assert.deepStrictEqual(out.slice(0, 4), ["DIA", "GLD", "BRZ", "XP"], "Diamond first, Xpress after every ranked tier");
-  assert.strictEqual(out[4], "MOON", "…and the ranking only fills what is left");
+  assert.deepStrictEqual(syms(spotlight(list)), ["MOON", "GLD", "DIA"], "ranked by the 24h change; a token that fell is not a gainer");
 });
 
-test("the top-up never chooses a row the board could not rank", () => {
+test("it never chooses a row the board could not rank", () => {
   const list = [
     tok({ sym: "UP", chg: 40 }),
     tok({ sym: "DUST", chg: 400, vol: 0.05 }), // a percentage with no trading behind it
@@ -85,9 +83,8 @@ test("the top-up never chooses a row the board could not rank", () => {
   assert.deepStrictEqual(syms(spotlight(list)), ["UP"], "a short market renders a short spotlight — it is never padded");
 });
 
-test("a booked slot is shown whatever its percentage — somebody paid for that card", () => {
-  const out = syms(spotlight([tok({ sym: "PAID", tier: "SILVER", slot: 2, chg: 5_000_000 })]));
-  assert.deepStrictEqual(out, ["PAID"]);
+test("a booked slot buys no place here — an unreadable change is not a gain", () => {
+  assert.deepStrictEqual(syms(spotlight([tok({ sym: "PAID", tier: "SILVER", slot: 2, chg: 5_000_000 })])), []);
 });
 
 test("ties in the paid order break on identity, never on the poll's order", () => {
@@ -95,11 +92,10 @@ test("ties in the paid order break on identity, never on the poll's order", () =
   assert.deepStrictEqual(syms(featuredSlots(a)), syms(featuredSlots([...a].reverse())));
 });
 
-test("ten booked slots fill the spotlight on their own", () => {
-  const booked = Array.from({ length: 12 }, (_, i) => tok({ sym: `B${i}`, tier: "GOLD", slot: i + 1 }));
-  const out = spotlight([tok({ sym: "MOON", chg: 900 }), ...booked]);
-  assert.strictEqual(out.length, 10);
-  assert.ok(!syms(out).includes("MOON"), "no top-up while the paid inventory alone fills it");
+test("the spotlight and Market Movers' Top Gainers are one ranking", async () => {
+  const { movers } = await import("./home.ts");
+  const list = Array.from({ length: 14 }, (_, i) => tok({ sym: `B${i}`, tier: "GOLD", slot: i + 1, chg: (i * 7) % 11 }));
+  assert.deepStrictEqual(syms(spotlight(list)), syms(movers(list, "gainers", "24h", SPOTLIGHT_SIZE)));
 });
 
 test("the /trending rail and the spotlight read ONE paid-slot comparator", () => {
@@ -187,7 +183,7 @@ test("a booked slot nobody has priced gets no card — it would read — · MC �
     tok({ sym: "GLD", tier: "GOLD", slot: 1 }),
     tok({ sym: "UP", chg: 40 }),
   ];
-  assert.deepStrictEqual(syms(spotlight(list)), ["GLD", "UP"]);
+  assert.deepStrictEqual(syms(spotlight(list)), ["UP", "GLD"]);
   assert.deepStrictEqual(syms(featuredSlots(list)), ["GLD"], "the /trending rail reads the same rule");
 });
 
@@ -198,7 +194,7 @@ test("a captured-at-listing price still counts, so the demo board keeps its spot
   assert.strictEqual(hasCardPrice(tok({ sym: "N", price: Number.NaN })), false);
 });
 
-test("the top-up keeps the same rule — no card whose price is a dash", () => {
+test("a gainer without a price gets no card — its price would be a dash", () => {
   const list = [tok({ sym: "NOPX", chg: 80, price: 0, source: "seed" }), tok({ sym: "UP", chg: 20 })];
   assert.deepStrictEqual(syms(spotlight(list)), ["UP"]);
 });
