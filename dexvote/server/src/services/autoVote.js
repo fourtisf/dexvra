@@ -1,0 +1,158 @@
+"use strict";
+/**
+ * Auto vote — a person's OWN vote, cast for them once per round.
+ *
+ *   on      the voter (logged in: Telegram or an email account) picks a token
+ *   round   at most ONE auto vote per voter per round, claimed atomically
+ *           (`lastRound != n` → n), then cast through castVote() with
+ *           source "auto": ban, rate limit, cooldown and pause all apply
+ *   off     the voter turns it off or picks another token at any time
+ *
+ * What it is NOT: a vote nobody gave. One AutoVote document per voter id, so
+ * an account can hold one auto vote and no more, it only ever spends that
+ * account's own vote, and every auto vote is in the log as `source: "auto"`.
+ * There is no way to make one for somebody else, and no setting that makes it
+ * vote more than once a round.
+ */
+const { AutoVote, Token, Config, Vote } = require("../models");
+const { castVote, VoteError } = require("./voteService");
+const { rolloverIfExpired } = require("./rounds");
+
+const PER_RUN = 50;
+
+class AutoVoteError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+function view(doc, round) {
+  if (!doc) return null;
+  return {
+    tokenKey: doc.tokenKey,
+    symbol: doc.symbol,
+    enabled: Boolean(doc.enabled),
+    votedThisRound: Boolean(doc.enabled && round && doc.lastRound === round && doc.lastVotedAt),
+    lastVotedAt: doc.lastVotedAt,
+    lastError: doc.lastError || "",
+  };
+}
+
+/** The voter's auto vote, as the API and the bot show it. */
+async function get(userId) {
+  const [doc, cfg] = await Promise.all([AutoVote.findById(String(userId)).lean(), Config.get()]);
+  return view(doc, cfg.roundNumber);
+}
+
+/**
+ * Turn auto vote on (or move it) for `voter` → `tokenKey`. The token must be on
+ * the board. Moving it does not give a second vote this round: `lastRound` is kept.
+ */
+async function set(voter, tokenKey) {
+  if (!voter || !voter.id) throw new AutoVoteError("NO_AUTH", "Log in first");
+  const key = String(tokenKey || "");
+  if (!key || key.length > 200) throw new AutoVoteError("BAD_REQUEST", "tokenKey required");
+  const token = await Token.findOne({ tokenKey: key, active: true }).sort({ totalVotes: -1 }).lean();
+  if (!token) throw new AutoVoteError("NOT_FOUND", "This token is not on DexRank");
+  await AutoVote.updateOne(
+    { _id: String(voter.id) },
+    {
+      $set: {
+        tokenKey: key,
+        symbol: String(token.symbol || "").replace(/^\$+/, ""),
+        username: voter.username || "",
+        firstName: voter.first_name || "",
+        enabled: true,
+        lastError: "",
+      },
+      $setOnInsert: { lastRound: 0, lastVotedAt: null },
+    },
+    { upsert: true }
+  );
+  return get(voter.id);
+}
+
+/** Turn it off. The setting is kept (off), so the voter sees what it was. */
+async function clear(userId) {
+  await AutoVote.updateOne({ _id: String(userId) }, { $set: { enabled: false } });
+  return get(userId);
+}
+
+/**
+ * Cast every auto vote still due this round, at most `limit` per call.
+ * Each is claimed first, so two runs (or two processes) never cast one twice.
+ * A vote that cannot count YET (cooldown, rate limit) gives the claim back and
+ * is tried on the next run; one that cannot count this round (token gone or
+ * paused) keeps the claim and says why; a banned voter's auto vote is turned off.
+ *
+ * @param {object} [o]
+ * @param {(r:object, doc:object)=>void} [o.onVote]   after each counted vote
+ * @param {(doc:object, why:string)=>void} [o.onSkip] after a vote that cannot count this round
+ * @returns {Promise<{cast:number, retry:number, skipped:number}>}
+ */
+async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
+  // A round that has run out is rolled first: a vote cast into it would be wiped by the reset.
+  await rolloverIfExpired();
+  const cfg = await Config.get();
+  const round = cfg.roundNumber;
+  const out = { cast: 0, retry: 0, skipped: 0 };
+  const due = await AutoVote.find({ enabled: true, lastRound: { $ne: round } }).sort({ updatedAt: 1 }).limit(limit).lean();
+  for (const d of due) {
+    const claimed = await AutoVote.findOneAndUpdate(
+      { _id: d._id, enabled: true, lastRound: d.lastRound },
+      { $set: { lastRound: round } },
+      { new: true }
+    ).lean();
+    if (!claimed) continue;
+    const voter = { id: claimed._id, username: claimed.username, first_name: claimed.firstName };
+    try {
+      const r = await castVote({ tokenKey: claimed.tokenKey, voter, source: "auto" });
+      await AutoVote.updateOne({ _id: claimed._id }, { $set: { lastVotedAt: new Date(), lastError: "" } });
+      out.cast += 1;
+      if (onVote) onVote(r, claimed);
+    } catch (e) {
+      if (!(e instanceof VoteError)) {
+        await AutoVote.updateOne({ _id: claimed._id, lastRound: round }, { $set: { lastRound: d.lastRound } });
+        log.warn(`[autovote] ${claimed._id} → ${claimed.tokenKey}: ${e.message}`);
+        out.retry += 1;
+        continue;
+      }
+      if (e.code === "COOLDOWN" || e.code === "RATE_LIMIT") {
+        // Not yet: the voter's own window is still running. Next run.
+        await AutoVote.updateOne({ _id: claimed._id, lastRound: round }, { $set: { lastRound: d.lastRound } });
+        out.retry += 1;
+        continue;
+      }
+      const why =
+        e.code === "BANNED"
+          ? "This account is banned from DexVote"
+          : e.code === "PAUSED"
+            ? "Voting is paused for this token"
+            : "This token is not on DexRank any more";
+      const $set = { lastError: why };
+      if (e.code === "BANNED") $set.enabled = false;
+      await AutoVote.updateOne({ _id: claimed._id }, { $set });
+      out.skipped += 1;
+      if (onSkip) onSkip(claimed, why);
+    }
+  }
+  return out;
+}
+
+/** tokenKey → how many voters have auto vote on for it (the admin panel, the board). */
+async function countsByToken() {
+  const rows = await AutoVote.aggregate([{ $match: { enabled: true } }, { $group: { _id: "$tokenKey", n: { $sum: 1 } } }]);
+  return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+}
+
+/** Auto votes counted this round, per tokenKey (from the vote log). */
+async function castThisRound(since) {
+  const rows = await Vote.aggregate([
+    { $match: { source: "auto", createdAt: { $gte: new Date(since) } } },
+    { $group: { _id: "$tokenKey", n: { $sum: 1 } } },
+  ]);
+  return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+}
+
+module.exports = { get, set, clear, runDue, countsByToken, castThisRound, AutoVoteError, PER_RUN };

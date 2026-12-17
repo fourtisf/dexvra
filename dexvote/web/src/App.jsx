@@ -53,6 +53,16 @@ const BoltIcon = () => (
   </svg>
 );
 
+/** Auto vote: two arrows in a loop (drawn, not an emoji). */
+const RepeatIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M17 2l4 4-4 4" />
+    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+    <path d="M7 22l-4-4 4-4" />
+    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+  </svg>
+);
+
 const SearchIcon = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
     <circle cx="11" cy="11" r="7" />
@@ -150,6 +160,44 @@ function VoteButton({ row, cooldown, busy, onVote }) {
   );
 }
 
+/** Auto vote for this token: on (filled) or off. */
+function AutoButton({ row, on, busy, onAuto }) {
+  const label = on ? `Auto vote is on for $${row.symbol}. Tap to turn it off.` : `Auto vote $${row.symbol}: your vote goes in every round`;
+  return (
+    <button className={`dv-auto${on ? " is-on" : ""}`} disabled={busy} onClick={() => onAuto(row)} title={label} aria-label={label} aria-pressed={on}>
+      <RepeatIcon />
+    </button>
+  );
+}
+
+/* The signed-in voter's auto vote: what it does, and the way out. */
+function AutoBar({ auto, round, onOff, busy }) {
+  const on = auto && auto.enabled;
+  return (
+    <section className={`dv-autobar${on ? " is-on" : ""}`}>
+      <span className="dv-autobar-icon">
+        <RepeatIcon />
+      </span>
+      <div className="dv-autobar-text">
+        <b>{on ? `Auto vote is on for $${auto.symbol}` : "Auto vote"}</b>
+        <span>
+          {on
+            ? auto.votedThisRound
+              ? `Your vote for ${round ? `round ${round}` : "this round"} is in. The next one goes in when the next round starts.`
+              : "Your vote for this round goes in within a minute."
+            : "Tap the loop button on a token and your vote goes in for it once every round, even when you are away."}
+          {on && auto.lastError ? ` ${auto.lastError}.` : ""}
+        </span>
+      </div>
+      {on && (
+        <button className="dv-ghost dv-autobar-off" disabled={busy} onClick={onOff}>
+          Turn off
+        </button>
+      )}
+    </section>
+  );
+}
+
 const isHot = (r) => r.trendingUntil && new Date(r.trendingUntil) > new Date();
 const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">Hot</span> : null);
 
@@ -225,9 +273,14 @@ function Row({ r, score, ...vote }) {
       </div>
       <div className="dv-row-votes">
         <b>{fmt(score(r))}</b>
-        <span>votes</span>
+        <span>{r.autoVotes > 0 ? `votes · ${fmt(r.autoVotes)} auto` : "votes"}</span>
       </div>
-      {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
+      {vote.onVote && (
+        <div className="dv-acts">
+          {vote.onAuto && <AutoButton row={r} on={vote.autoKey === r.tokenKey} busy={vote.autoBusy} onAuto={vote.onAuto} />}
+          <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />
+        </div>
+      )}
     </div>
   );
 }
@@ -249,6 +302,8 @@ export default function App() {
   const [busy, setBusy] = useState(null);
   const [cooldowns, setCooldowns] = useState({});
   const [toast, setToast] = useState(null);
+  const [auto, setAuto] = useState(null);
+  const [autoBusy, setAutoBusy] = useState(false);
   const [session, setSess] = useState(getSession);
   // dexvra.io's header has the same Log in (one account, one stored session): follow it.
   useEffect(() => {
@@ -375,6 +430,59 @@ export default function App() {
       .catch(() => {});
   }, [signedIn, keysSig]);
 
+  // The voter's auto vote (null when signed out). Reloaded with the board: "in for this round" changes there.
+  const loadAuto = useCallback(() => {
+    if (!signedIn) {
+      setAuto(null);
+      return;
+    }
+    api
+      .autoVote()
+      .then((r) => setAuto(r.autoVote || null))
+      .catch(() => {});
+  }, [signedIn]);
+  useEffect(() => {
+    loadAuto();
+  }, [loadAuto, period?.round]);
+
+  const onAuto = async (row) => {
+    if (!signedIn) {
+      setShowLogin("login");
+      return;
+    }
+    const turningOff = auto && auto.enabled && auto.tokenKey === row.tokenKey;
+    setAutoBusy(true);
+    try {
+      const r = turningOff ? await api.clearAutoVote() : await api.setAutoVote(row.tokenKey);
+      setAuto(r.autoVote || null);
+      say(turningOff ? "Auto vote is off." : `Auto vote is on for $${row.symbol}: your vote goes in every round.`, "ok");
+      if (!turningOff) setTimeout(loadAuto, 70000);
+    } catch (e) {
+      if (e.status === 401 && !inTelegram) {
+        setSession(null);
+        setSess(null);
+        setShowLogin("login");
+        say("Please sign in again", "err");
+      } else {
+        say(e.message || "Auto vote failed", "err");
+      }
+    } finally {
+      setAutoBusy(false);
+    }
+  };
+  const autoOff = async () => {
+    setAutoBusy(true);
+    try {
+      const r = await api.clearAutoVote();
+      setAuto(r.autoVote || null);
+      say("Auto vote is off.", "ok");
+    } catch (e) {
+      say(e.message || "Auto vote failed", "err");
+    } finally {
+      setAutoBusy(false);
+    }
+  };
+
   const cooldownOf = (key) => {
     const exp = cooldowns[key];
     return exp ? Math.max(0, Math.ceil((exp - Date.now()) / 1000)) : 0;
@@ -417,7 +525,8 @@ export default function App() {
     if (!q) return rows;
     return rows.filter((r) => [r.symbol, r.name, r.address, r.chain].some((v) => String(v || "").toLowerCase().includes(q)));
   }, [rows, query]);
-  const voteProps = { busy, cooldownOf, onVote };
+  const autoKey = auto && auto.enabled ? auto.tokenKey : null;
+  const voteProps = { busy, cooldownOf, onVote, onAuto, autoKey, autoBusy };
   const brand = period?.brand || "DexVote";
 
   const botUser = meta?.botUsername || "";
@@ -481,6 +590,8 @@ export default function App() {
           ["Vote cooldown", `${cooldown}s`],
         ]}
       />
+
+      {signedIn && <AutoBar auto={auto} round={period?.round} onOff={autoOff} busy={autoBusy} />}
 
       <main className="dv-main">
         {loading && !rows.length ? (
@@ -558,7 +669,7 @@ export default function App() {
         </div>
         <div>
           <b>Vote every {cooldown} seconds</b>
-          Tap Dexvote here or in the group. Every vote posts a banner in the group and on {channel}.
+          Tap Dexvote here or in the group. Every vote posts a banner in the group and on {channel}. Turn on auto vote and your own vote goes in once every round for you.
         </div>
         <div>
           <b>Earn the Hot badge</b>

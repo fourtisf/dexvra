@@ -58,4 +58,8 @@ export const api = {
   cooldowns: (keys) => call(`/me/cooldowns?keys=${encodeURIComponent(keys.join(","))}`),
   vote: (tokenKey) => call("/vote", { method: "POST", body: { tokenKey } }),
   login: (widgetData) => call("/auth/telegram", { method: "POST", body: widgetData }),
+  // Auto vote: the signed-in voter's OWN vote for one token, cast once every round.
+  autoVote: () => call("/me/autovote"),
+  setAutoVote: (tokenKey) => call("/me/autovote", { method: "PUT", body: { tokenKey } }),
+  clearAutoVote: () => call("/me/autovote", { method: "DELETE" }),
 };

@@ -610,3 +610,39 @@ test("operators get packages free", async () => {
     config.adminIds.pop();
   }
 });
+
+test("/dvauto: a private panel; a token button turns it on; the job casts the voter's own vote and DMs them", async () => {
+  const { AutoVote } = require("../src/models");
+  await AutoVote.deleteMany({});
+  const t = await activated();
+  calls = [];
+  await tg.bot.handleUpdate(msg(MEMBER, "/dvauto", dm(MEMBER)));
+  const panel = sent("sendMessage").pop();
+  expect(panel.payload.text).toMatch(/DexVote Auto Vote/);
+  expect(panel.payload.text).toMatch(/Off\./);
+  const pick = panel.payload.reply_markup.inline_keyboard.flat().find((b) => b.callback_data === `dv_autoset_${t._id}`);
+  expect(pick).toBeTruthy();
+
+  await tg.bot.handleUpdate(cb(MEMBER, pick.callback_data, dm(MEMBER)));
+  expect(toasts().pop()).toBe("✅ Auto vote on for $ONE");
+  expect(sent("editMessageText").pop().payload.text).toMatch(/On<\/b> for/);
+  expect((await AutoVote.findById("22").lean()).enabled).toBe(true);
+
+  calls = [];
+  expect((await tg.jobs.runAutoVotes()).cast).toBe(1);
+  expect((await tg.jobs.runAutoVotes()).cast).toBe(0); // once a round
+  await flush();
+  expect((await Token.findById(t._id)).totalVotes).toBe(1);
+  expect((await Vote.findOne().lean()).source).toBe("auto");
+  // no vote banner flood in the group, but the voter is told
+  expect(sent("sendPhoto").filter((c) => c.payload.chat_id === String(GROUP.id))).toHaveLength(0);
+  expect(sent("sendMessage").find((c) => c.payload.chat_id === "22").payload.text).toMatch(/Your auto vote for .* is in/);
+
+  await tg.bot.handleUpdate(cb(MEMBER, "dv_autooff", dm(MEMBER)));
+  expect((await AutoVote.findById("22").lean()).enabled).toBe(false);
+
+  // in a group it points to the private chat instead
+  calls = [];
+  await tg.bot.handleUpdate(msg(MEMBER, "/dvauto"));
+  expect(sent("sendMessage").pop().payload.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/dexvrabot?start=dvauto");
+});

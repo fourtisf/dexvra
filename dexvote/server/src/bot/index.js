@@ -9,6 +9,7 @@
  *   /delact                 group admin: deactivate (confirm first)
  *   /dexrank                DexRank — Top 50
  *   /dextrending            most voted in the last 24h
+ *   /dvauto                 auto vote: YOUR vote for one token, cast once every round (private chat)
  *   A bare contract address pasted by a group admin → "Activate DexVote?"
  *
  * Banner buttons: ⚡ Dexvote It! · ⚡ Buy Votes · 📊 DexRank (website) · ⚡ DexVote (@dexvravote)
@@ -38,6 +39,7 @@ const { registerAdminPanel } = require("./adminPanel");
 const { saveBase, resetBase, KINDS } = require("./banner");
 const render = require("./render");
 const webLogin = require("../services/webLogin");
+const autoVote = require("../services/autoVote");
 
 const PENDING_TTL_MS = 10 * 60 * 1000;
 const ANON_ADMIN_ID = 1087968824; // @GroupAnonymousBot
@@ -46,6 +48,7 @@ const COMMANDS = [
   { command: "dexvote", description: "Open DexVote" },
   { command: "dexrank", description: "DexRank — Top 50" },
   { command: "dextrending", description: "Most voted in the last 24h" },
+  { command: "dvauto", description: "Auto vote: your vote, every round" },
   { command: "dvsetup", description: "Activate DexVote for a token (admins)" },
   { command: "delact", description: "Deactivate DexVote in this group (admins)" },
   { command: "help", description: "How DexVote works" },
@@ -248,6 +251,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   bot.start(async (ctx) => {
     const login = String((ctx.message && ctx.message.text) || "").split(/\s+/)[1];
     if (login && LOGIN_RE.test(login)) return loginCode(ctx, login.match(LOGIN_RE)[1]);
+    if (login === "dvauto" && !isGroup(ctx)) return autoPanel(ctx);
     const cfg = await Config.get();
     if (isGroup(ctx)) return html(ctx, helpText(cfg));
     const kb = [
@@ -277,6 +281,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       // No DexVote running here yet: the way in (admins only; dv_addhere checks).
       else kb.push([{ text: "✅ Activate DexVote here", callback_data: "dv_addhere" }]);
     }
+    if (!isGroup(ctx)) kb.push([{ text: "⚡ Auto vote", callback_data: "dv_auto" }]);
     kb.push([
       { text: "📊 Leaderboard", callback_data: "dv_rank" },
       { text: "🔥 Trending", url: render.channelUrl(cfg) }, // the DexVote channel (@dexvravote)
@@ -516,6 +521,66 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     await ctx.answerCbQuery("✅ You Dexvoted!");
     poster.afterVote(r, voter, "button", { dm: true });
     return undefined;
+  });
+
+  // ── Auto vote (services/autoVote.js): the voter's OWN vote, once per round ──
+  // Private chat only: it is a personal setting. Token buttons carry the doc id
+  // (dv_autoset_<24 hex>), never the tokenKey, which can pass Telegram's 64 bytes.
+  const AUTO_PICKS = 8;
+  async function autoPanel(ctx, { edit = false } = {}) {
+    if (isGroup(ctx)) {
+      const url = config.botUsername ? `https://t.me/${config.botUsername}?start=dvauto` : null;
+      return html(ctx, "⚡ <b>Auto vote</b> is set up in a private chat with me.", url ? { reply_markup: { inline_keyboard: [[{ text: "⚡ Set up auto vote", url }]] } } : {});
+    }
+    await rolloverIfExpired();
+    const cfg = await Config.get();
+    const userId = String(ctx.from.id);
+    const auto = await autoVote.get(userId);
+    const token = auto ? await Token.findOne({ tokenKey: auto.tokenKey, active: true }).sort({ totalVotes: -1 }).lean() : null;
+    const { rows } = await rankRows({ limit: AUTO_PICKS });
+    const kb = [];
+    for (let i = 0; i < rows.length; i += 2) {
+      kb.push(
+        rows.slice(i, i + 2).map((r) => {
+          const on = auto && auto.enabled && auto.tokenKey === r.tokenKey;
+          return { text: `${on ? "✅" : "⚡"} $${String(r.symbol || "TOKEN").replace(/^\$+/, "").slice(0, 16)}`, callback_data: `dv_autoset_${r.id}` };
+        })
+      );
+    }
+    if (auto && auto.enabled) kb.push([{ text: "⏹ Turn auto vote off", callback_data: "dv_autooff" }]);
+    kb.push([{ text: "📊 DexRank", callback_data: "dv_rank" }]);
+    const text = render.autoVoteText({ cfg, auto, token });
+    const extra = { parse_mode: "HTML", link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: kb } };
+    if (edit && ctx.callbackQuery && ctx.callbackQuery.message) {
+      return ctx.editMessageText(text, extra).catch((e) => {
+        if (!/not modified/i.test(String(e && e.message))) throw e;
+      });
+    }
+    return ctx.reply(text, extra);
+  }
+  bot.command("dvauto", (ctx) => autoPanel(ctx));
+  bot.action("dv_auto", async (ctx) => {
+    await ctx.answerCbQuery().catch(() => {});
+    return autoPanel(ctx);
+  });
+  bot.action(/^dv_autoset_([a-f0-9]{24})$/, async (ctx) => {
+    if (isGroup(ctx)) return ctx.answerCbQuery("Set up auto vote in a private chat with me.", { show_alert: true });
+    const doc = await Token.findById(ctx.match[1]).lean().catch(() => null);
+    if (!doc || !doc.active) return ctx.answerCbQuery("❌ This token is not on DexRank any more.", { show_alert: true });
+    const voter = ctx.from && { ...ctx.from, id: String(ctx.from.id) };
+    try {
+      await autoVote.set(voter, doc.tokenKey);
+    } catch (e) {
+      if (e instanceof autoVote.AutoVoteError) return ctx.answerCbQuery(`❌ ${e.message}`, { show_alert: true });
+      throw e;
+    }
+    await ctx.answerCbQuery(`✅ Auto vote on for $${String(doc.symbol || "").replace(/^\$+/, "")}`);
+    return autoPanel(ctx, { edit: true });
+  });
+  bot.action("dv_autooff", async (ctx) => {
+    await autoVote.clear(String(ctx.from.id));
+    await ctx.answerCbQuery("Auto vote is off.");
+    return autoPanel(ctx, { edit: true });
   });
 
   // ── leaderboards (FourVote's /fourrank, /fourtrending) ───────────────

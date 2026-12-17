@@ -1,0 +1,31 @@
+"use strict";
+/**
+ * Auto vote: a real account's OWN standing vote (services/autoVote.js).
+ *
+ * The person turns it on for one token; once per round DexVote casts THAT
+ * person's vote for them, through the same castVote() as every other vote
+ * (ban, rate limit, cooldown). One document per voter, so one account can
+ * never have more than one auto vote, and it is never a vote nobody gave.
+ */
+const mongoose = require("mongoose");
+
+const autoVoteSchema = new mongoose.Schema(
+  {
+    _id: { type: String }, // the voter's id: a Telegram id, or em_… for an email account
+    tokenKey: { type: String, required: true, index: true },
+    symbol: { type: String, default: "" },
+    username: { type: String, default: "" },
+    firstName: { type: String, default: "" },
+    enabled: { type: Boolean, default: true, index: true },
+    // The last round this voter's auto vote was CLAIMED for (the atomic claim:
+    // `lastRound != n` → n). 0 = never.
+    lastRound: { type: Number, default: 0 },
+    lastVotedAt: { type: Date, default: null },
+    // Why the last attempt did not count (token gone, paused, banned), for the owner and the admin.
+    lastError: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+autoVoteSchema.index({ enabled: 1, lastRound: 1 });
+
+module.exports = mongoose.models.AutoVote || mongoose.model("AutoVote", autoVoteSchema);

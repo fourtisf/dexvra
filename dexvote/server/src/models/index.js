@@ -8,4 +8,5 @@ module.exports = {
   Round: require("./Round"),
   Invoice: require("./Invoice"),
   Account: require("./Account"),
+  AutoVote: require("./AutoVote"),
 };
