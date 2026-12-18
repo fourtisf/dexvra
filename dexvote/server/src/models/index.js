@@ -9,6 +9,4 @@ module.exports = {
   Invoice: require("./Invoice"),
   Account: require("./Account"),
   AutoVote: require("./AutoVote"),
-  SystemAuto: require("./SystemAuto"),
-  SystemPoint: require("./SystemPoint"),
 };

@@ -89,7 +89,6 @@ function mainKb() {
     [Markup.button.callback("🔥 Trending board (chain logos · ranks 1–10)", "tb")],
     [Markup.button.callback("🤖 Auto Trending (auto-fill slots)", "at")],
     [Markup.button.callback("🆓 Auto Listing (free, $1M+ projects)", "al")],
-    [Markup.button.callback("⚡ DexVote System Auto (ON / OFF)", "dva")],
     [Markup.button.callback("📣 Broadcast", "bc")],
   ]);
 }
@@ -5689,10 +5688,6 @@ function build() {
       await ctx.reply(`⚠️ Couldn't save the banner: ${e.message}`, HTML);
     }
   });
-
-  // ⚡ DexVote System Auto: the ONE system switch (ON / OFF), flipped here and only here.
-  // It adds system points beside the votes, never votes (see ./dexvoteAuto.js).
-  require("./dexvoteAuto").register(bot, { guard, edit });
 
   bot.catch((err, ctx) => log.error(`[adminbot] ${ctx && ctx.updateType}: ${err && err.message}`));
   return bot;

@@ -14,7 +14,6 @@
 const fs = require("fs");
 const config = require("../config");
 const { Token, Voter, Vote, Config, Invoice } = require("../models");
-const systemAuto = require("../services/systemAuto");
 const { SEED_GROUP_ID, isTelegramGroup } = require("../models/Token");
 const { rankRows } = require("../services/leaderboard");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
@@ -415,9 +414,6 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       Invoice.countDocuments({ status: "credited", free: false }),
       Voter.countDocuments({ banned: true }),
     ]);
-    // System auto: the switch, and the system points of this round (never part of the votes above).
-    const [sys, sysCounts] = await Promise.all([systemAuto.state(), systemAuto.countsOf(cfg.roundNumber)]);
-    const sysTotal = Object.values(sysCounts).reduce((a, b) => a + b, 0);
     return [
       `📈 <b>${render.esc(cfg.brandName)} stats</b>`,
       "",
@@ -425,7 +421,6 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       `Votes 24h: ${render.fmt(votes24)} from ${render.fmt(voters24)} voter(s)`,
       `Voters all-time: ${render.fmt(voters)} · banned: ${render.fmt(banned)}`,
       `Paid packages: ${render.fmt(paid)}`,
-      `System auto: ${sys.enabled ? "ON" : "OFF"} · system points this round: ${render.fmt(sysTotal)} (not votes)`,
       "",
       `Round ${cfg.roundNumber} · resets ${render.fmtDateUtc(roundEndsAt(cfg))}`,
     ].join("\n");

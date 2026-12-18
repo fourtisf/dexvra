@@ -209,9 +209,7 @@ function Summary({ period, stats, live, onEnd, hours }) {
 }
 
 /* One token on the board, as its own card: rank, token, votes, vote.
-   The number is the token's VOTES and nothing else. The points the server's system auto adds
-   are not shown on the website at all (operator, 2026-12-18: "cukup jumlah vote aja"), and
-   they are never added into this number: they are not votes. */
+   The number is the token's VOTES and nothing else. */
 function Row({ r, score, ...vote }) {
   const top = r.rank <= 3 && Number(score(r)) > 0;
   return (

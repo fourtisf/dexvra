@@ -32,18 +32,6 @@ function basePathOf(url) {
   p = p.replace(/\/+$/, "");
   return /^(\/[A-Za-z0-9._~-]+)*$/.test(p) ? p : "";
 }
-/**
- * DEXVOTE_SYSTEM_POSTS: where each system point is announced. Blank (the
- * default) and anything unknown mean BOTH; "channel" or "groups" keeps one;
- * 0 / off / false / no / none turns both off.
- */
-function systemPostsOf(v) {
-  const s = String(v == null ? "" : v).trim().toLowerCase();
-  if (/^(0|off|false|no|none)$/.test(s)) return { channel: false, groups: false };
-  if (s === "channel") return { channel: true, groups: false };
-  if (s === "groups" || s === "group") return { channel: false, groups: true };
-  return { channel: true, groups: true };
-}
 function int(v, def, min, max) {
   const n = parseInt(v, 10);
   if (!Number.isFinite(n)) return def;
@@ -89,18 +77,6 @@ const config = Object.freeze({
   announceChannel: chatRef(process.env.DEXVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "@dexvravote")),
   // Trending posts ("$X is now TRENDING for 24h!"). Optional.
   trendingChannel: chatRef(process.env.DEXVOTE_TRENDING_CHANNEL),
-  // System auto reports (services/systemAuto.js): a line when the switch is
-  // turned on or off, and one summary an hour while it is on (2026-12-18, the
-  // operator's channel; the variable kept its name). Set
-  // DEXVOTE_AUTOVOTE_CHANNEL= (empty) to turn it off.
-  autoVoteChannel: chatRef(process.env.DEXVOTE_AUTOVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "-1005712977711")),
-  // Every system point is ANNOUNCED, as a system point and never as a vote
-  // (poster.announceSystemPoint, operator 2026-12-18): in DexVote's channel
-  // (DEXVOTE_CHANNEL) and in every group that runs the token.
-  // DEXVOTE_SYSTEM_POSTS=channel keeps the groups quiet, =groups the channel,
-  // =0 turns both off. Blank = both.
-  systemPosts: Object.freeze(systemPostsOf(process.env.DEXVOTE_SYSTEM_POSTS)),
-  systemPostsOf,
   // Per-vote audit + pinned summary dashboard. Optional, private.
   reportsChannel: chatRef(process.env.DEXVOTE_REPORTS_CHANNEL),
   // Banner bases uploaded by an operator + rendered banner cache.

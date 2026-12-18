@@ -1,5 +1,3 @@
-// The auto channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the system auto test; config is frozen at require.
-process.env.DEXVOTE_AUTOVOTE_CHANNEL = "-100555";
 const path = require("path");
 const fs = require("fs");
 const { connectTestDb, closeTestDb } = require("./helpers");
@@ -613,10 +611,9 @@ test("operators get packages free", async () => {
   }
 });
 
-test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the system switch (from the admin bot) adds system points, never a vote", async () => {
-  const { AutoVote, SystemAuto, SystemPoint } = require("../src/models");
-  const systemAuto = require("../src/services/systemAuto");
-  await Promise.all([AutoVote, SystemAuto, SystemPoint].map((m) => m.deleteMany({})));
+test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing, and no job adds anything on its own", async () => {
+  const { AutoVote } = require("../src/models");
+  await AutoVote.deleteMany({});
   const t = await activated();
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dvauto", dm(MEMBER)));
@@ -627,72 +624,14 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
   await tg.bot.handleUpdate(cb(MEMBER, `dv_autoset_${t._id}`, dm(MEMBER)));
   expect(toasts().pop() || "").toBe("");
   expect(await AutoVote.countDocuments()).toBe(0);
-  expect((await systemAuto.state()).enabled).toBe(false);
   // the launcher has no auto button
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dexvote", dm(MEMBER)));
   const kb = JSON.stringify(sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.reply_markup));
   expect(kb).not.toMatch(/dv_auto/);
-
-  // what @dexvraadminbot does through POST /internal/autovote: ONE switch
-  calls = [];
-  tg.jobs.listenSystemAuto();
-  try {
-    expect((await tg.jobs.runSystemAuto()).added).toBe(0); // off: nothing
-    await systemAuto.setEnabled(true, { id: "22", username: "member", first_name: "Member" });
-    const t0 = Date.now();
-    const r = await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000) });
-    expect(r).toMatchObject({ added: 1, count: 1, token: { tokenKey: t.tokenKey } });
-    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // once a minute
-    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 120000) })).count).toBe(2);
-    await flush();
-    const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
-    expect(reports()).toHaveLength(1); // the switch; not a post a minute
-    expect(reports()[0].payload.text).toMatch(/System auto ON<\/b> · by @member/);
-    // a system point is not a vote: no count, no log entry, no DM, no trending
-    expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 0, periodVotes: 0 });
-    expect(await Vote.countDocuments()).toBe(0);
-    expect(sent("sendMessage").filter((c) => String(c.payload.chat_id) === "22")).toHaveLength(0);
-    // each point IS announced in the token's group, as a system point: its own post, never a vote banner
-    const posts = ["sendAnimation", "sendPhoto", "sendMessage"]
-      .flatMap((m) => sent(m))
-      .filter((c) => String(c.payload.chat_id) === String(GROUP.id))
-      .map((c) => c.payload.caption || c.payload.text || "");
-    expect(posts.length).toBeGreaterThanOrEqual(1);
-    for (const text of posts) {
-      expect(text).toMatch(/System point for <a [^>]*>\$ONE<\/a>/);
-      expect(text).toMatch(/System:<\/b><\/u> \+[12] this round \(not votes\)/);
-      expect(text).toMatch(/Total Dexvotes:<\/b><\/u> 0 /);
-      expect(text).toMatch(/They are not votes/);
-      expect(text).not.toMatch(/new Dexvote/);
-    }
-    expect(posts.some((text) => /System:<\/b><\/u> \+2 this round/.test(text))).toBe(true);
-    // this harness has no DexVote clip: the post is text, never the drawn "NEW DEXVOTE" banner photo
-    expect(sent("sendPhoto").filter((c) => String(c.payload.chat_id) === String(GROUP.id))).toHaveLength(0);
-
-    // /dexrank shows the number beside the votes, labelled, with what it is
-    calls = [];
-    await tg.bot.handleUpdate(msg(MEMBER, "/dexrank", GROUP));
-    const rank = sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.text || c.payload.caption || "").join("\n");
-    expect(rank).toMatch(/— 0 · system \+2$/m);
-    expect(rank).toMatch(/They are not votes/);
-
-    // the hourly summary: votes and system points apart
-    calls = [];
-    const hour = await tg.jobs.runSystemAuto({ now: new Date(t0 + 61 * 60000) });
-    expect(hour.added).toBe(1);
-    await flush();
-    expect(reports()).toHaveLength(1);
-    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · system \+3 this round[\s\S]*\$ONE<\/a> — 0 votes · system \+3\n[\s\S]*They are not votes/);
-
-    calls = [];
-    await systemAuto.setEnabled(false, { id: "11", username: "dev" });
-    await flush();
-    expect(reports().pop().payload.text).toMatch(/System auto OFF<\/b> · by @dev/);
-    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 200 * 60000) })).added).toBe(0);
-  } finally {
-    await systemAuto.setEnabled(false);
-    tg.jobs.stop();
-    await Promise.all([SystemAuto, SystemPoint].map((m) => m.deleteMany({})));
-  }
+  // the system point job is gone
+  expect(tg.jobs.runSystemAuto).toBeUndefined();
+  expect(tg.poster.announceSystemPoint).toBeUndefined();
+  expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 0, periodVotes: 0 });
 });
+

@@ -82,36 +82,6 @@ burst**: while a token's vote banner is still waiting to be sent, newer votes
 update it instead of queueing more. So a busy minute posts fewer, up-to-date
 banners instead of being rejected by Telegram.
 
-### System auto (one switch; system points, never votes)
-**One switch for the whole product** (operator, 2026-12-18: "auto vote is a system, not about the admin"). A Dexvra
-admin turns it **ON or OFF** in **@dexvraadminbot → ⚡ DexVote System Auto** (`bot/src/admin/dexvoteAuto.js`); there is
-nothing to pick and nothing per admin. The admin bot calls DexVote's `POST /internal/autovote` on this box with the
-relay secret (root only, never behind dexvra.io; the path kept its old name). Once ON it runs by itself in the
-`dexvote` process until somebody turns it OFF (`server/src/services/systemAuto.js`):
-- **Every minute** it adds **one system point** to **one token of the DexRank top 10** (paused tokens are left out).
-- The token is **drawn at random**, and the system **stays on it for a random 1–5 minutes**, then moves to another one.
-  So every token ends a round with a **different number**: about 1,440 points a day in all, 2,880 in a 48 h round.
-- A new round starts every token's system points at zero.
-
-**A system point is not a vote**, and nothing in DexVote treats it as one:
-- It is stored in its own collection (`SystemPoint`). `totalVotes` / `periodVotes` never move, no `Vote` is logged, the
-  trending threshold never sees it, and the round results (`Round.top`) are votes only.
-- **DexRank is ranked by votes only.** A token with 5,000 system points and no vote stays below a token with one vote.
-- **It is always shown apart and labelled.** The pinned board, `/dexrank` and the hourly summary write
-  `$SYM — 12 · system +340` with the line "system +N: points the DexVote system adds by itself. They are not votes and
-  do not count for DexRank, trending or the round results." **The website shows the vote count only**: no system
-  number, tag or text there (operator, 2026-12-18), and its count is `totalVotes` alone. The API gives `totalVotes`
-  and `systemCount` as two fields.
-- **Each point is announced, as a system point.** One post in DexVote's channel and one in every group that runs the
-  token, right after the minute's point: the DexVote clip (diamond → the DexVote logo) and a caption laid out like
-  the vote post (Total Dexvotes, DexRank, the cooldown line, Top 3 on DexRank) under the headline
-  "System point for $SYM", with `System: +N this round (not votes)` on its own line and the line above closing it. It never uses the token's own vote video (that one says "+1 vote" and "Dexvoted") or the vote wording, and it
-  does nothing else a vote does (no count, no DM, no trending post).
-  `DEXVOTE_SYSTEM_POSTS` turns it off or keeps one of the two.
-- The auto channel gets one line when the switch is flipped and one summary an hour.
-- **Never sum the two numbers, rank by the sum, or drop the label.** Votes are what the community did, and they are
-  sold (Buy Votes): a number the system made up must not be readable as one. `test/systemAuto.test.js` pins each rule.
-
 The admins' own auto vote that existed before (one vote per admin per round) is **retired**: nothing casts a vote for
 anybody any more, and an auto vote that was still on is turned off at start (`autoVote.retireAll`). Auto votes already
 counted in the current round stay labelled "N auto" on the site until that round resets. @dexvrabot has no auto at all:
@@ -178,8 +148,6 @@ Rules:
 | `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
-| `DEXVOTE_SYSTEM_POSTS` | blank = channel and groups | where each system point is announced (as a system point, never as a vote): `channel` = DexVote's channel only, `groups` = the token's groups only, `0` = nowhere |
-| `DEXVOTE_AUTOVOTE_CHANNEL` | `-1005712977711` | system auto reports: one line when the switch is turned ON or OFF, and one summary an hour while it is ON (votes and system points apart); empty = off |
 
 **Premium emoji in the channels.** Telegram removes a bot's custom emoji in a channel, so DexVote's channel posts and
 edits (vote mirror, DexRank board, trending, round results) are handed to the main Dexvra bot on
@@ -285,7 +253,7 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | Route | |
 |---|---|
 | `GET /api/period` | round, `secondsLeft` to the reset, cooldown, trending threshold |
-| `GET /api/leaderboard?limit=` | DexRank: one row per token, ranked by `totalVotes`; `systemCount` (system points this round, NOT votes, never part of `totalVotes`), `autoVotes` (retired auto votes still inside this round's total), `trendingUntil` |
+| `GET /api/leaderboard?limit=` | DexRank: one row per token, ranked by `totalVotes`; `autoVotes` (retired auto votes still inside this round's total), `trendingUntil` |
 | `GET /api/trending` | votes in the last 24h, plus unique voters |
 | `GET /api/rounds` | past winners |
 | `GET /api/token/:tokenKey` | one token + rank (`tokenKey` = `chain:address`) |
@@ -396,8 +364,7 @@ without sending; your own address after `--` gets a test code.
 
 **Not included:**
 - **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
-  public ranking that projects pay to climb. DexVote does not fake votes. Its system auto (above) adds **system
-  points**, shown apart from the votes and labelled as the system's; they never count as votes or move the ranking.
+  public ranking that projects pay to climb. DexVote does not fake votes, and adds no number of its own beside them.
 - **Uploading your own GIF/MP4 banners.** DexVote posts its own videos (ACTIVATED and the vote clip).
 - FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
   DexVote has no listing site; a token only needs a DexScreener pair.

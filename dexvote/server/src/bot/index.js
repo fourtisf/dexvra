@@ -28,7 +28,6 @@ const { rankRows, trending24h, standing } = require("../services/leaderboard");
 const { castVote, VoteError } = require("../services/voteService");
 const { activate, deactivate, activeInGroup, ActivationError } = require("../services/tokenService");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
-const systemAuto = require("../services/systemAuto");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
 const { installPremiumEmoji, importPack, ensurePackIds } = require("./premiumEmoji");
@@ -64,14 +63,14 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
         ? process.env.DEXVOTE_CHANNEL_PROXY_URL || "http://127.0.0.1:8081/dexvote/channel"
         : "",
     secret: config.relaySecret,
-    channels: () => [config.announceChannel, config.trendingChannel, config.autoVoteChannel].filter(Boolean),
+    channels: () => [config.announceChannel, config.trendingChannel].filter(Boolean),
     log,
   });
   // Dexvra premium emoji in every HTML text/caption this process sends.
   installPremiumEmoji(Telegram, () => Config.get(), {
     log,
     // Telegram allows no custom emoji on a channel's buttons.
-    channels: () => [config.announceChannel, config.trendingChannel, config.reportsChannel, config.autoVoteChannel],
+    channels: () => [config.announceChannel, config.trendingChannel, config.reportsChannel],
   });
   const poster = createPoster(bot.telegram, { log, ...posterOptions });
   const jobs = createJobs(bot.telegram, poster, { log });
@@ -519,10 +518,9 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     return undefined;
   });
 
-  // ── Auto: nothing in @dexvrabot (operator, 2026-12-18) ──
-  // The one switch (system auto, services/systemAuto.js) lives in @dexvraadminbot
-  // (POST /internal/autovote). /dvauto is gone. A button of an old panel still in
-  // a chat is only answered silently, so it does not spin: it does nothing.
+  // ── Auto: nothing in @dexvrabot ──
+  // /dvauto is gone. A button of an old auto panel still in a chat is only
+  // answered silently, so it does not spin: it does nothing.
   bot.action(/^dv_auto(?:$|set_|off$)/, (ctx) => ctx.answerCbQuery().catch(() => {}));
 
   // ── leaderboards (FourVote's /fourrank, /fourtrending) ───────────────
@@ -531,8 +529,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    // The same rows as the pinned board: system points beside the votes, labelled.
-    return html(ctx, render.leaderboardText({ rows: await systemAuto.withSystem(rows, cfg.roundNumber), cfg, limit: 50 }), {
+    return html(ctx, render.leaderboardText({ rows, cfg, limit: 50 }), {
       reply_markup: { inline_keyboard: [[miniAppBtn(ctx, "📊 Open DexRank Mini App", "rank")]] },
     });
   }

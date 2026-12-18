@@ -66,52 +66,6 @@ function createApp({ relaySecret } = {}) {
     }
   });
 
-  // System auto (services/systemAuto.js): ONE switch for the whole product.
-  // @dexvraadminbot is the one place it is flipped: it checks the tapping user
-  // is a Dexvra admin, then calls this with the relay secret. Root only, like
-  // /internal/telegram: never reachable from dexvra.io's proxy (that forwards
-  // /dexvote/* only), and there is no public route beside it.
-  //   {action:"panel"}                          → the switch, the focus, the top 10 (votes and system points)
-  //   {action:"on",  by:{id,username,first_name}} → ON  (by = who tapped, for the ops channel)
-  //   {action:"off", by:{…}}                      → OFF
-  // The path is still /internal/autovote: it is the admin bot's DEXVOTE_AUTOVOTE_URL.
-  app.post("/internal/autovote", express.json({ limit: "8kb" }), async (req, res) => {
-    if (!secretOk(req.get("x-dexvote-relay-secret"), secret())) return res.status(401).json({ ok: false, error: "bad relay secret" });
-    const systemAuto = require("./services/systemAuto");
-    const { rolloverIfExpired } = require("./services/rounds");
-    const b = req.body || {};
-    // Who tapped: `by` from this admin bot, `voter` / `userId` from one not restarted yet.
-    const who = () => {
-      const v = b.by || b.voter || (b.userId ? { id: b.userId } : {});
-      const id = /^\d{1,20}$/.test(String(v.id || "")) ? String(v.id) : "";
-      return { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
-    };
-    const panel = async () => {
-      const sum = await systemAuto.summary();
-      return {
-        ok: true,
-        round: sum.round,
-        roundEndsAt: sum.roundEndsAt,
-        system: { ...sum.state, total: sum.total, top: systemAuto.TOP_N, stint: [systemAuto.STINT_MIN, systemAuto.STINT_MAX] },
-        tokens: sum.tokens.map((t) => ({ rank: t.rank, tokenKey: t.tokenKey, symbol: t.symbol, chain: t.chain, paused: t.paused, votes: t.votes, system: t.system })),
-      };
-    };
-    try {
-      if (b.action === "panel") {
-        await rolloverIfExpired();
-        return res.json(await panel());
-      }
-      if (b.action === "on" || b.action === "off") {
-        await systemAuto.setEnabled(b.action === "on", who());
-        return res.json(await panel());
-      }
-      // "set" picked ONE token for an admin's own auto vote: that is retired.
-      if (b.action === "set") return res.status(400).json({ ok: false, error: "Auto is one system switch now: turn it ON or OFF, there is no token to pick" });
-      return res.status(400).json({ ok: false, error: "unknown action" });
-    } catch (e) {
-      return res.status(500).json({ ok: false, error: e.message });
-    }
-  });
   app.use(express.json({ limit: "32kb" }));
 
   // Everything public is one router, mounted at the root AND at the base path

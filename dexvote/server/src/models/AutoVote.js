@@ -3,9 +3,7 @@
  * Auto vote — RETIRED (2026-12-18, services/autoVote.js).
  *
  * It was a real account's own standing vote: an admin turned it on in
- * @dexvraadminbot and DexVote cast THAT admin's vote once per round. It was
- * replaced by the system switch (services/systemAuto.js, models/SystemAuto.js),
- * which casts no vote at all.
+ * @dexvraadminbot and DexVote cast THAT admin's vote once per round.
  *
  * The model stays so the documents of that time can be read and turned off
  * (autoVote.retireAll at start). Nothing creates one any more.

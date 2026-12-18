@@ -3,10 +3,8 @@
  * Auto vote — RETIRED (2026-12-18).
  *
  * It was an admin's OWN vote, cast for them once per round from
- * @dexvraadminbot. The operator replaced it with ONE system switch ("auto vote
- * is a system not about the admin", "hapus kategori admin on"):
- * services/systemAuto.js, which adds SYSTEM POINTS shown beside the votes and
- * never counted as votes. Nothing casts a vote for anybody any more.
+ * @dexvraadminbot. Nothing casts a vote for anybody any more. (The "system
+ * point" switch that briefly followed it was removed too, 2026-12-18.)
  *
  * What is left here is what honesty about the past needs:
  *   castThisRound  the auto votes already inside this round's totals stay
@@ -16,7 +14,7 @@
  */
 const { AutoVote, Vote } = require("../models");
 
-const RETIRED = "Auto vote was replaced by system auto (ON / OFF in the admin bot)";
+const RETIRED = "Auto vote was retired: nothing casts a vote for anybody";
 
 /** Auto votes counted this round, per tokenKey (from the vote log). */
 async function castThisRound(since) {
