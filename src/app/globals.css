@@ -3355,3 +3355,13 @@ body{background:var(--x-bg)}
 @media (prefers-reduced-motion:no-preference){.dvc-dot{animation:dvcPulse 2.4s ease-in-out infinite}}
 @keyframes dvcPulse{50%{box-shadow:0 0 0 6px rgba(34,211,238,0)}}
 @media (max-width:900px){.dvc{width:100%}.dvc-list{flex:1}}
+
+/* Account box: Continue with Telegram (@dexvrabot sends the code). The only way in while email (SMTP) is off. */
+.acct-tg{display:flex;align-items:center;justify-content:center;gap:10px}
+.acct-tg svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;flex:none}
+.acct-alt{width:100%;height:48px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.035);color:var(--text);font-weight:600;font-size:14px;transition:border-color .15s,background .15s;text-decoration:none}
+.acct-alt:hover:not(:disabled){border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.06)}
+a.acct-alt{margin:0 0 14px}
+.acct-or{display:flex;align-items:center;gap:12px;margin:16px 0 14px;color:var(--faint);font-size:12px}
+.acct-or::before,.acct-or::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.08)}
+.acct-note{margin:12px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted);text-align:center}

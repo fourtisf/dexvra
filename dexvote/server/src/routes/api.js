@@ -100,6 +100,9 @@ router.get("/meta", (req, res) => {
     channel: config.announceChannel,
     trendingChannel: config.trendingChannel,
     webLogin: Boolean(config.sessionSecret && config.botToken),
+    // Email + password accounts need SMTP to mail the confirmation code; without it the site offers Telegram only.
+    emailAccounts: Boolean(config.sessionSecret && mailer.enabled()),
+    telegramLogin: webLoginOn(),
   });
 });
 

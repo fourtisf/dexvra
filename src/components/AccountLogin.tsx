@@ -1,8 +1,10 @@
 "use client";
 
 // Log in / Sign up in the site header, beside Connect Wallet. The account is
-// DexVote's (email + password; the address is proved once with a mailed code);
-// see src/lib/account.ts.
+// DexVote's: email + password (the address is proved once with a mailed code),
+// or Telegram (@dexvrabot sends a one-time code). Email needs SMTP on the server;
+// /meta says whether it is there, and without it the box offers Telegram only,
+// never a form that can only answer "Accounts are not set up yet". See src/lib/account.ts.
 import { useCallback, useEffect, useState } from "react";
 import {
   ACCOUNT_API,
@@ -18,6 +20,36 @@ import {
 import { useApp } from "./AppState";
 import { Logo } from "./Logo";
 import { BRAND_NAME } from "@/config/brand";
+
+interface AccountMeta {
+  emailAccounts: boolean;
+  telegramLogin: boolean;
+  botUsername: string;
+}
+
+/** What the account API can do right now (null until it answers). */
+function useAccountMeta(): AccountMeta | null {
+  const [meta, setMeta] = useState<AccountMeta | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetch(`${ACCOUNT_API}/meta?_=${Date.now()}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((m) => {
+        if (!live) return;
+        setMeta({
+          // An older server has no flag: assume email, as before.
+          emailAccounts: m.emailAccounts !== false,
+          telegramLogin: Boolean(m.telegramLogin ?? m.webLogin),
+          botUsername: String(m.botUsername || ""),
+        });
+      })
+      .catch(() => live && setMeta({ emailAccounts: true, telegramLogin: false, botUsername: "" }));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return meta;
+}
 
 async function post(path: string, body: unknown) {
   const res = await fetch(`${ACCOUNT_API}${path}`, {
@@ -135,6 +167,12 @@ const MailIcon = () => (
     <path d="m4 8 8 5.500L20 8" />
   </svg>
 );
+const PlaneIcon = () => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <path d="M21.5 4.5 2.800 11.700c-.9.400-.9 1.600.1 1.900l4.600 1.400 1.800 5.600c.3.800 1.300 1 1.900.4l2.600-2.500 4.800 3.500c.7.500 1.700.1 1.900-.7l3-14.600c.2-1-.8-1.800-1.700-1.400z" />
+    <path d="m7.500 15 10-7.500" />
+  </svg>
+);
 const LockIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden>
     <rect x="5" y="10.500" width="14" height="9.500" rx="2.500" />
@@ -188,7 +226,10 @@ function LoginModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [login, setLogin] = useState<{ code: string; secret: string; to: string } | null>(null);
+  const [login, setLogin] = useState<{ code: string; secret: string; to: string; via: "email" | "telegram"; url?: string } | null>(null);
+  const meta = useAccountMeta();
+  const emailOn = !meta || meta.emailAccounts;
+  const tgOn = Boolean(meta && meta.telegramLogin);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -234,13 +275,35 @@ function LoginModal({
         return onDone({ token: r.token, user: { ...r.user, id: String(r.user.id) } });
       }
       const l = await post("/auth/email", { email: email.trim(), password, mode: view });
-      setLogin({ code: l.code, secret: l.secret, to: l.to });
+      setLogin({ code: l.code, secret: l.secret, to: l.to, via: "email" });
       setOtp("");
       setWait(60);
     } catch (x) {
       const er = x as Error & { secondsLeft?: number; code?: string };
       if (er.code === "WAIT" && er.secondsLeft) setWait(er.secondsLeft);
       setErr(er.message || "Network error. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Telegram: the bot sends the 6-digit code to the person who presses Start on the link.
+  const viaTelegram = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const l = await post("/auth/link", {});
+      setLogin({ code: l.code, secret: l.secret, to: meta?.botUsername ? `@${meta.botUsername}` : "the bot", via: "telegram", url: l.url });
+      setOtp("");
+      // Opening Telegram is the next step; a blocked pop-up still leaves the button on the next screen.
+      try {
+        window.open(l.url, "_blank", "noopener");
+      } catch {
+        /* the link button below does the same */
+      }
+    } catch (x) {
+      setErr((x as Error).message || "Network error. Try again.");
     } finally {
       setBusy(false);
     }
@@ -255,6 +318,7 @@ function LoginModal({
       const r = await post("/auth/link/claim", { code: login.code, secret: login.secret, otp });
       if (r.status === "ok") return onDone({ token: r.token, user: { ...r.user, id: String(r.user.id) } });
       if (r.status === "wrong") setErr(`Wrong code. ${r.left} ${r.left === 1 ? "try" : "tries"} left.`);
+      else if (r.status === "pending") setErr(`Open ${login.to} and press Start first: it sends you the code.`);
       else {
         setLogin(null);
         setErr("That code expired. Send a new one.");
@@ -288,7 +352,24 @@ function LoginModal({
           <Logo size={34} gid="dxvAcct" />
           <span>{BRAND_NAME}</span>
         </div>
-        {!login ? (
+        {!login && !emailOn ? (
+          <div>
+            <h3 className="acct-title">{mode === "signup" ? "Create your account" : "Welcome back"}</h3>
+            <p className="acct-sub">
+              {tgOn
+                ? `Sign in with Telegram: ${meta?.botUsername ? `@${meta.botUsername}` : "our bot"} sends you a one-time code. Your account is made the first time you sign in.`
+                : "Sign-in is not available right now. Try again later."}
+            </p>
+            {err && <p className="acct-err">{err}</p>}
+            {tgOn && (
+              <button className="acct-cta acct-tg" type="button" onClick={viaTelegram} disabled={busy}>
+                <PlaneIcon />
+                {busy ? "One moment…" : "Continue with Telegram"}
+              </button>
+            )}
+            <p className="acct-note">Email sign-up opens soon.</p>
+          </div>
+        ) : !login ? (
           <form onSubmit={submit}>
             {view !== "reset" && (
               <div className="acct-tabs" role="tablist">
@@ -354,6 +435,17 @@ function LoginModal({
               {busy ? "One moment…" : cta}
             </button>
             {view === "signup" && <p className="acct-note">We email you a 6-digit code to confirm the address. Your email is never shown publicly.</p>}
+            {tgOn && view !== "reset" && (
+              <>
+                <div className="acct-or">
+                  <span>or</span>
+                </div>
+                <button className="acct-alt acct-tg" type="button" onClick={viaTelegram} disabled={busy}>
+                  <PlaneIcon />
+                  Continue with Telegram
+                </button>
+              </>
+            )}
             <p className="acct-switch">
               {view === "signup" ? "Already have an account?" : view === "reset" ? "Remembered it?" : `New to ${BRAND_NAME}?`}{" "}
               <button type="button" onClick={() => go(view === "login" ? "signup" : "login")}>
@@ -363,10 +455,22 @@ function LoginModal({
           </form>
         ) : (
           <form onSubmit={verify}>
-            <h3 className="acct-title">Check your email</h3>
-            <p className="acct-sub">
-              We sent a 6-digit code to <b>{login.to}</b>. Enter it to {view === "reset" ? "set your new password" : "finish creating your account"}.
-            </p>
+            <h3 className="acct-title">{login.via === "telegram" ? "Get your code in Telegram" : "Check your email"}</h3>
+            {login.via === "telegram" ? (
+              <p className="acct-sub">
+                Open <b>{login.to}</b> and press <b>Start</b>. It sends you a 6-digit code: enter it here.
+              </p>
+            ) : (
+              <p className="acct-sub">
+                We sent a 6-digit code to <b>{login.to}</b>. Enter it to {view === "reset" ? "set your new password" : "finish creating your account"}.
+              </p>
+            )}
+            {login.via === "telegram" && login.url && (
+              <a className="acct-alt acct-tg" href={login.url} target="_blank" rel="noopener noreferrer">
+                <PlaneIcon />
+                Open {login.to}
+              </a>
+            )}
             <label className={`acct-otp${err ? " bad" : ""}`}>
               <input
                 inputMode="numeric"
@@ -388,12 +492,14 @@ function LoginModal({
             </label>
             {err && <p className="acct-err">{err}</p>}
             <button className="acct-cta" type="submit" disabled={otp.length !== 6 || busy}>
-              {busy ? "Checking…" : view === "reset" ? "Set new password" : "Create account"}
+              {busy ? "Checking…" : login.via === "telegram" ? "Sign in" : view === "reset" ? "Set new password" : "Create account"}
             </button>
             <div className="acct-row">
-              <button type="button" onClick={() => submit()} disabled={wait > 0 || busy}>
-                {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
-              </button>
+              {login.via === "email" && (
+                <button type="button" onClick={() => submit()} disabled={wait > 0 || busy}>
+                  {wait > 0 ? `Resend in ${wait}s` : "Resend code"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {

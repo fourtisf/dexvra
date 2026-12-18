@@ -77,8 +77,14 @@ Read `README.md` first; it documents every behaviour.
     **This app has no login box of its own:** framed, its Log in / Sign up buttons (and a vote without a session) ask
     the page to open that box (`tellShell({type: "login"})` → `OPEN_LOGIN_EVENT`); alone in a browser it goes to the
     page that frames it. The password rule (8–128) is the same on both sides (`src/lib/account.test.ts` reads both).
-  - The Mini App still signs in by Telegram itself; the bot's `/start dvlogin_` code and `/api/auth/link` still exist
-    server-side but the website no longer uses them.
+  - The Mini App still signs in by Telegram itself.
+  - **Continue with Telegram** (2026-12-18, "create account tidak bisa"): the box also signs in through the bot:
+    `POST /api/auth/link` → the box opens `t.me/dexvrabot?start=dvlogin_<code>` → the bot DMs a 6-digit code → the box
+    trades it at `/api/auth/link/claim`. The account is the Telegram id; nothing is stored for it beyond the voter.
+  - **Without SMTP, email accounts cannot exist** (the confirmation code cannot be mailed). `/api/meta` says so
+    (`emailAccounts`, `telegramLogin`), and then the box shows ONLY Continue with Telegram, never a Create account form
+    that can only answer "Accounts are not set up yet" (what the operator saw live, 2026-12-18). With SMTP set, the
+    email form comes back and Telegram is offered under it.
 - **Live, the same board as the channel pin:** `/api/leaderboard` is `rankRows`, the very rows `jobs.updateBoard` pins.
   Every Token write (any vote, a reset, a seed, an admin edit) bumps `services/live.js` (a schema hook in
   `models/Token.js`); that ONE signal pushes `event: board` on `GET /api/live` (Server-Sent Events) so the site reloads in

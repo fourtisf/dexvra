@@ -24,6 +24,9 @@ beforeEach(async () => {
 });
 
 test("public reads", async () => {
+  const m = await request(app).get("/api/meta").expect(200);
+  // No SMTP in tests: email accounts are off, Telegram login is on (the site offers that instead).
+  expect(m.body).toMatchObject({ emailAccounts: false, telegramLogin: true });
   const p = await request(app).get("/api/period").expect(200);
   expect(p.body).toMatchObject({ ok: true, round: 1, cooldownSeconds: 60 });
   const lb = await request(app).get("/api/leaderboard").expect(200);
