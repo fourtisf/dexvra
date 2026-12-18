@@ -260,13 +260,13 @@ Read `README.md` first; it documents every behaviour.
       says "+1 vote" and "Dexvoted", which is false for a point nobody cast (asked for, and declined). Never the
       ACTIVATED video or the drawn "NEW DEXVOTE" banner photo: with video off, no clip, or a group that refuses GIFs,
       the post is text;
-    - **the label is the caption** (`render.systemPointCaption`). Operator, with a screenshot of a vote post: "gif dan
-      template copywriting sama, tidak usah dibedakan", "seperti ini". Identical was declined ("$SYM has received a
-      new Dexvote!" for a vote nobody cast); what was built is the vote post's LAYOUT, line for line: headline,
-      `Total Dexvotes`, `DexRank`, the cooldown line, the Top 3 block (votes only). Three things stay, and a test
-      compares the two captions so nothing else drifts: the headline "System point for $SYM", the line
-      `System: +N this round (not votes)`, and the legend closing the post. `Total Dexvotes` is the votes alone. Never
-      `voteCaption` itself, and no operator template (a saved vote template would lose the label);
+    - **published as "Dexvra Boost", written like a vote post** (`render.systemPointCaption`). Operator, 2026-12-18:
+      "dexvra boost gpp tpi copy writingnya sama seperti vote beneran". It is the vote post line for line (headline,
+      `Total Dexvotes`, `DexRank`, the break-in line, the cooldown line, the Top 3 block) with two differences that
+      keep it true, and a test compares the two captions so nothing else drifts: the headline is
+      "$SYM has received a new Dexvra Boost!" (NEVER "a new Dexvote": nobody voted; asked for, and declined), and one
+      line `Dexvra Boost: +N this round`. `Total Dexvotes` is the votes alone. No legend in the post; the board rows
+      read `· boost +N` with `render.SYSTEM_LEGEND`. Never `voteCaption` itself, and no operator template;
     - nothing else a vote does: no count, no DM, no reports line, no re-captioned pin, no trending;
     - `DEXVOTE_SYSTEM_POSTS` = `channel` / `groups` keeps one, `0` turns both off, blank = both. Coalesced per token
       per chat; a group the bot left is skipped after one log line (`test/systemPosts.test.js`);

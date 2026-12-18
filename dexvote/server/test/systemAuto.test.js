@@ -289,7 +289,7 @@ test("every surface that shows a system number says what it is, and never adds i
   const text = render.leaderboardText({ rows, cfg: {} });
   const [, , first, second] = text.split("\n");
   expect(first).toMatch(/\$T0<\/a>.* — 12$/); // no system number: nothing added to the row
-  expect(second).toMatch(/\$T1<\/a>.* — 3 · system \+7$/); // 3 votes, and 7 beside them: never "10"
+  expect(second).toMatch(/\$T1<\/a>.* — 3 · boost \+7$/); // 3 votes, and 7 beside them: never "10"
   expect(text).not.toMatch(/— 10\b/);
   expect(text.match(/They are not votes/g)).toHaveLength(1);
   expect(text).toContain(render.SYSTEM_LEGEND);
@@ -297,28 +297,27 @@ test("every surface that shows a system number says what it is, and never adds i
   // an operator's own /dexrank template cannot lose the legend
   const custom = render.leaderboardText({ rows, cfg: { textTemplates: { leaderboard: { text: "{title}\n{rows}", entities: [] } } }, endsAt: new Date(Date.now() + 3600e3) });
   expect(custom).toContain(render.SYSTEM_LEGEND);
-  expect(custom).toMatch(/system \+7/);
+  expect(custom).toMatch(/boost \+7/);
   expect(custom.indexOf(render.SYSTEM_LEGEND)).toBeLessThan(custom.indexOf("Resets in"));
 
   // no system number on the board: no legend, and the word does not appear
   const plain = render.leaderboardText({ rows: (await rankRows({ limit: 50 })).rows, cfg: {} });
-  expect(plain).not.toMatch(/system/i);
+  expect(plain).not.toMatch(/boost/i);
   // the Top 3 block of a vote banner and the 24h list take plain rows: votes only
-  expect(render.top3Block({}, (await rankRows({ limit: 3 })).rows)).not.toMatch(/system/i);
+  expect(render.top3Block({}, (await rankRows({ limit: 3 })).rows)).not.toMatch(/boost/i);
   expect(render.systemTag(0)).toBe("");
-  expect(render.systemTag(1234)).toBe(" · system +1,234");
+  expect(render.systemTag(1234)).toBe(" · boost +1,234");
 
   // the post that announces ONE point: the system number and the votes apart, labelled, never the vote wording
   const post = render.systemPointCaption({ token: { symbol: "T1", chain: "bsc", tokenAddress: addr(1) }, standing: await standing(key(1)), cfg: {}, count: 7 });
-  expect(post).toMatch(/^✨ <b>System point for <a [^>]*>\$T1<\/a><\/b>/);
-  expect(post).toMatch(/System:<\/b><\/u> \+7 this round \(not votes\)/);
+  expect(post).toMatch(/^.+ <b><a [^>]*>\$T1<\/a> has received a new Dexvra Boost!<\/b>/);
+  expect(post).toMatch(/Dexvra Boost:<\/b><\/u> \+7 this round/);
   expect(post).toMatch(/Total Dexvotes:<\/b><\/u> 3 /); // never 10
   expect(post).not.toMatch(/\b10\b/);
-  expect(post).toContain(render.SYSTEM_LEGEND);
-  expect(post).not.toMatch(/new Dexvote|has received|Dexvoted/i);
+  expect(post).not.toMatch(/new Dexvote\b|Dexvoted/i);
   // and no operator template can replace it (a saved "vote" template would lose the label)
   const tpl = { textTemplates: { vote: { text: "{symbol} has received a new Dexvote!", entities: [] } } };
-  expect(render.systemPointCaption({ token: { symbol: "T1" }, standing: { totalVotes: 3, rank: 2 }, cfg: tpl, count: 7 })).toMatch(/System point for \$T1[\s\S]*They are not votes/);
+  expect(render.systemPointCaption({ token: { symbol: "T1" }, standing: { totalVotes: 3, rank: 2 }, cfg: tpl, count: 7 })).toMatch(/\$T1 has received a new Dexvra Boost![\s\S]*Dexvra Boost:<\/b><\/u> \+7/);
 });
 
 test("the auto channel texts: the switch, and the hourly summary with votes and system points apart", async () => {
@@ -329,9 +328,9 @@ test("the auto channel texts: the switch, and the hourly summary with votes and 
   expect(sum).toMatchObject({ round: 1, total: 1, state: { enabled: true, focus: { symbol: "T1", minutesLeft: 2 } } });
   expect(sum.tokens.map((t) => [t.symbol, t.votes, t.system])).toEqual([["T0", 9, 0], ["T1", 1, 1]]);
   const text = render.systemReportText({ cfg: {}, ...sum });
-  expect(text).toMatch(/System auto<\/b> · round 1 · system \+1 this round/);
+  expect(text).toMatch(/System auto<\/b> · round 1 · boost \+1 this round/);
   expect(text).toMatch(/#1 .*\$T0<\/a> — 9 votes\n/);
-  expect(text).toMatch(/#2 .*\$T1<\/a> — 1 vote · system \+1$/m);
+  expect(text).toMatch(/#2 .*\$T1<\/a> — 1 vote · boost \+1$/m);
   expect(text).toMatch(/Now on \$T1 for 2 more min/);
   expect(text).toContain(render.SYSTEM_LEGEND);
   expect(render.systemSwitchText({ cfg: {}, on: true, by: "@owner" })).toMatch(/System auto ON<\/b> · by @owner[\s\S]*never counted as votes/);

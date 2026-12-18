@@ -660,13 +660,12 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
       .map((c) => c.payload.caption || c.payload.text || "");
     expect(posts.length).toBeGreaterThanOrEqual(1);
     for (const text of posts) {
-      expect(text).toMatch(/System point for <a [^>]*>\$ONE<\/a>/);
-      expect(text).toMatch(/System:<\/b><\/u> \+[12] this round \(not votes\)/);
+      expect(text).toMatch(/<a [^>]*>\$ONE<\/a> has received a new Dexvra Boost!/);
+      expect(text).toMatch(/Dexvra Boost:<\/b><\/u> \+[12] this round/);
       expect(text).toMatch(/Total Dexvotes:<\/b><\/u> 0 /);
-      expect(text).toMatch(/They are not votes/);
-      expect(text).not.toMatch(/new Dexvote/);
+      expect(text).not.toMatch(/new Dexvote\b/);
     }
-    expect(posts.some((text) => /System:<\/b><\/u> \+2 this round/.test(text))).toBe(true);
+    expect(posts.some((text) => /Dexvra Boost:<\/b><\/u> \+2 this round/.test(text))).toBe(true);
     // this harness has no DexVote clip: the post is text, never the drawn "NEW DEXVOTE" banner photo
     expect(sent("sendPhoto").filter((c) => String(c.payload.chat_id) === String(GROUP.id))).toHaveLength(0);
 
@@ -674,7 +673,7 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
     calls = [];
     await tg.bot.handleUpdate(msg(MEMBER, "/dexrank", GROUP));
     const rank = sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.text || c.payload.caption || "").join("\n");
-    expect(rank).toMatch(/— 0 · system \+2$/m);
+    expect(rank).toMatch(/— 0 · boost \+2$/m);
     expect(rank).toMatch(/They are not votes/);
 
     // the hourly summary: votes and system points apart
@@ -683,7 +682,7 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
     expect(hour.added).toBe(1);
     await flush();
     expect(reports()).toHaveLength(1);
-    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · system \+3 this round[\s\S]*\$ONE<\/a> — 0 votes · system \+3\n[\s\S]*They are not votes/);
+    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · boost \+3 this round[\s\S]*\$ONE<\/a> — 0 votes · boost \+3\n[\s\S]*They are not votes/);
 
     calls = [];
     await systemAuto.setEnabled(false, { id: "11", username: "dev" });

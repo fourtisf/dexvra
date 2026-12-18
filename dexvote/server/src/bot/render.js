@@ -218,47 +218,46 @@ function trendingUrl(cfg) {
   return leaderboardUrl("trending");
 }
 
-// ── System points (services/systemAuto.js) ───────────────────────────────
-// A number the SYSTEM added on its own. It sits BESIDE a vote count and is
-// never part of it: the word "system" and plain digits, so it cannot be read
-// as the premium vote badge next to it, and a legend under any list that
-// carries one. Do not drop the word or fold the number into the votes.
-// Plain text on purpose (no <i>): Telegram keeps about 100 entities a message,
-// and a 50-row board already spends them on its emoji and links.
+// ── Dexvra Boost (services/systemAuto.js) ────────────────────────────────
+// A number the SYSTEM adds on its own, published as "Dexvra Boost" (operator,
+// 2026-12-18: "dexvra boost gpp tpi copy writingnya sama seperti vote beneran").
+// It sits BESIDE a vote count and is never part of it: the word "boost" and
+// plain digits, so it cannot be read as the premium vote badge next to it, and a
+// legend under any list that carries one. Do not drop the word or fold the
+// number into the votes. Plain text on purpose (no <i>): Telegram keeps about
+// 100 entities a message, and a 50-row board already spends them.
 const SYSTEM_LEGEND =
-  "system +N: points the DexVote system adds by itself. They are not votes and do not count for DexRank, trending or the round results.";
+  "boost +N: Dexvra Boost, added by Dexvra itself. They are not votes and do not count for DexRank, trending or the round results.";
 
-/** " · system +37" for a row with system points, else "". */
+/** " · boost +37" for a row with boost points, else "". */
 function systemTag(n) {
   const v = Math.max(0, Math.floor(Number(n) || 0));
-  return v > 0 ? ` · system +${fmt(v)}` : "";
+  return v > 0 ? ` · boost +${fmt(v)}` : "";
 }
 
 /**
- * ONE system point, announced in DexVote's channel and in the groups that run the
- * token (poster.announceSystemPoint). Operator (2026-12-18, with a screenshot of
- * a vote post): "seperti ini". So it has the vote post's LAYOUT, line for line:
- * headline, Total Dexvotes, DexRank, the cooldown line, the Top 3 block. What
- * stays different is what makes it true: the headline says "System point" (never
- * "has received a new Dexvote"), the system number is on a line of its own
- * marked "(not votes)", Total Dexvotes is the votes alone, and the legend closes
- * the post. No operator template on purpose: a saved "vote" template would lose
- * the label. The Top 3 block is votes only, as everywhere.
+ * ONE Dexvra Boost, announced in DexVote's channel and in the groups that run the
+ * token (poster.announceSystemPoint). Operator (2026-12-18): the copywriting the
+ * same as a real vote post. So it IS the vote post, line for line (headline,
+ * Total Dexvotes, DexRank, the break-in line, the cooldown line, the Top 3 block),
+ * with two differences that keep it true: the headline says "a new Dexvra Boost"
+ * (never "a new Dexvote": nobody voted), and one line gives the boost number.
+ * Total Dexvotes stays the votes alone. No operator template on purpose: a saved
+ * "vote" template would say a vote was cast.
  */
 function systemPointCaption({ token, standing, cfg, count, top }) {
   const repl = tokenRepl({ token, standing: standing || {}, cfg, top });
   const parts = [
-    `${emoji(cfg, "sparkle")} <b>System point for ${repl.symbolLink}</b>`,
+    `${emoji(cfg, "trending")} <b>${repl.symbolLink} has received a new Dexvra Boost!</b>`,
     "",
     `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
     `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rankEmoji}`,
-    `${emoji(cfg, "stats")} <u><b>System:</b></u> +${fmt(count)} this round (not votes)`,
+    `${emoji(cfg, "stats")} <u><b>Dexvra Boost:</b></u> +${fmt(count)} this round`,
+    repl.breakIn ? `<i>(${repl.breakIn} more votes to break into DexRank!)</i>` : "",
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
     "",
     repl.top3,
-    "",
-    `${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>`,
   ];
   return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -624,13 +623,13 @@ function systemSwitchText({ cfg, on, by }) {
   if (!on) return `${emoji(cfg, "warning")} <b>System auto OFF</b>${who}`;
   return [
     `${emoji(cfg, "success")} <b>System auto ON</b>${who}`,
-    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Each one is announced as a system point in the channel and in the token's groups. Shown as "system +N" beside the votes, never counted as votes.</i>`,
+    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Each one is announced as a Dexvra Boost in the channel and in the token's groups. Shown as "boost +N" beside the votes, never counted as votes.</i>`,
   ].join("\n");
 }
 
 /** The auto channel's summary, once an hour while the switch is on. */
 function systemReportText({ cfg, round, total, tokens = [], state }) {
-  const out = [`${emoji(cfg, "vote")} <b>System auto</b> · round ${esc(round)} · system +${fmt(total)} this round`, ""];
+  const out = [`${emoji(cfg, "vote")} <b>System auto</b> · round ${esc(round)} · boost +${fmt(total)} this round`, ""];
   for (const t of tokens) out.push(`#${esc(t.rank)} ${symbolLink(t)} — ${fmt(t.votes)} ${t.votes === 1 ? "vote" : "votes"}${systemTag(t.system)}`);
   if (!tokens.length) out.push("<i>No token is on DexRank yet.</i>");
   const f = state && state.focus;

@@ -138,25 +138,23 @@ test("it is announced AS A SYSTEM POINT: its own caption, the votes apart, the l
   const token = doc.toObject();
   const vote = render.voteCaption({ token, ...(await poster.context(token)) }).split("\n");
   const sys = calls[0].caption.split("\n");
-  const added = sys.filter((l) => /<b>System:<\/b>|They are not votes/.test(l));
-  expect(added).toHaveLength(2);
+  const added = sys.filter((l) => /<b>Dexvra Boost:<\/b>/.test(l));
+  expect(added).toHaveLength(1);
   const rest = sys.filter((l) => !added.includes(l));
   while (rest[rest.length - 1] === "") rest.pop();
   expect(rest.slice(1)).toEqual(vote.slice(1));
   expect(vote[0]).toMatch(/has received a new Dexvote!/);
-  expect(rest[0]).toMatch(/System point for/);
+  expect(rest[0]).toMatch(/has received a new Dexvra Boost!/);
   expect(calls[0].caption).toMatch(/Each user gets to dexvote every \d+ seconds/);
   // the Top 3 block is votes only: 8 and 5, no system number in it
   expect(calls[0].caption).toMatch(/Top 3 on DexRank<\/b>\n.*\$TOP<\/a>.* — 8\n.*\$MULTI<\/a>.* — 5<\/blockquote>/);
 
   for (const c of calls) {
-    expect(c.caption).toMatch(/<b>System point for <a [^>]*>\$MULTI<\/a><\/b>/);
-    expect(c.caption).toMatch(/System:<\/b><\/u> \+37 this round \(not votes\)/);
+    expect(c.caption).toMatch(/<b><a [^>]*>\$MULTI<\/a> has received a new Dexvra Boost!<\/b>/);
+    expect(c.caption).toMatch(/Dexvra Boost:<\/b><\/u> \+37 this round/);
     expect(c.caption).toMatch(/Total Dexvotes:<\/b><\/u> 5 /); // the real votes, not 5 + 37
     expect(c.caption).not.toMatch(/42/);
-    expect(c.caption).toContain(render.SYSTEM_LEGEND);
-    expect(c.caption).toMatch(/They are not votes/);
-    expect(c.caption).not.toMatch(/new Dexvote|Dexvoted|has received/i);
+    expect(c.caption).not.toMatch(/new Dexvote\b|Dexvoted/i);
   }
 });
 
@@ -185,7 +183,7 @@ test("the GIF is the DexVote clip that is already set; NEVER the token's vote vi
 
 test("video off, no clip, or a group that refuses GIFs: the post is TEXT with the same label, never a vote banner photo", async () => {
   await Token.create({ ...BASE, groupId: "-1002", totalVotes: 2, periodVotes: 2 });
-  const labelled = (c) => /System point for/.test(c.caption) && /They are not votes/.test(c.caption);
+  const labelled = (c) => /new Dexvra Boost!/.test(c.caption) && /Dexvra Boost:<\/b>/.test(c.caption);
 
   // Activation Video OFF in /dvsettings
   await Config.updateOne({ _id: (await Config.get())._id }, { $set: { activationVideoEnabled: false } });
@@ -322,7 +320,7 @@ test("a chat that is busy gets the LATEST number once, not a backlog", async () 
   } finally {
     telegram.sendAnimation = send;
   }
-  expect(calls.map((c) => (c.caption.match(/System:<\/b><\/u> \+(\d+)/) || [])[1])).toEqual(["1", "3"]);
+  expect(calls.map((c) => (c.caption.match(/Dexvra Boost:<\/b><\/u> \+(\d+)/) || [])[1])).toEqual(["1", "3"]);
 });
 
 test("THE MINUTE JOB announces each point it adds, right away, and nothing while the switch is off", async () => {
@@ -338,20 +336,20 @@ test("THE MINUTE JOB announces each point it adds, right away, and nothing while
     const r1 = await jobs.runSystemAuto({ now: new Date(t0 + 60000) });
     expect(r1).toMatchObject({ added: 1, count: 1 });
     await settle();
-    const first = calls.filter((c) => /System point for/.test(c.caption));
+    const first = calls.filter((c) => /new Dexvra Boost!/.test(c.caption));
     expect(first.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(first[0].caption).toMatch(/System:<\/b><\/u> \+1 this round/);
+    expect(first[0].caption).toMatch(/Dexvra Boost:<\/b><\/u> \+1 this round/);
 
     calls = [];
     expect((await jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // inside the minute: no point, no post
     await settle();
-    expect(calls.filter((c) => /System point for/.test(c.caption))).toHaveLength(0);
+    expect(calls.filter((c) => /new Dexvra Boost!/.test(c.caption))).toHaveLength(0);
 
     await jobs.runSystemAuto({ now: new Date(t0 + 120000) });
     await settle();
-    const second = calls.filter((c) => /System point for/.test(c.caption));
+    const second = calls.filter((c) => /new Dexvra Boost!/.test(c.caption));
     expect(second.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(second[0].caption).toMatch(/System:<\/b><\/u> \+2 this round/);
+    expect(second[0].caption).toMatch(/Dexvra Boost:<\/b><\/u> \+2 this round/);
     // the votes did not move
     expect(await Token.findOne({ groupId: "-1002" }).lean()).toMatchObject({ totalVotes: 4, periodVotes: 4 });
     expect(await Vote.countDocuments()).toBe(0);
