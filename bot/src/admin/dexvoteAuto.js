@@ -9,7 +9,8 @@
 //     then moves to another one, so every token ends up with a different number
 //
 // A SYSTEM POINT IS NOT A VOTE. It is shown BESIDE the votes, labelled
-// "system +N", on the board, in the channel and on the website. It is never
+// "system +N", on the pinned board, in /dexrank and in the auto channel (the
+// website shows votes only, no system number: operator, 2026-12-18). It is never
 // added to a vote count and never moves DexRank, trending or the round results.
 // This panel says so and shows the two numbers apart. Do not word it as votes.
 //
@@ -121,7 +122,7 @@ function panelText(data) {
     "• ONE switch for the whole system. Turn it ON once and it runs by itself until somebody turns it OFF.",
     `• Every minute the system adds +1 to ONE token of the DexRank top ${top}.`,
     `• The token is drawn at random and the system stays on it for a random ${min}–${max} minutes, then moves to another one. So every token ends up with a different number (about 1,440 a day in all).`,
-    '• <b>System points are NOT votes.</b> They are shown beside the votes, labelled "system +N", on the pinned board, in /dexrank and on the website.',
+    '• <b>System points are NOT votes.</b> They are shown beside the votes, labelled "system +N", on the pinned board and in /dexrank. The website shows votes only.',
     "• They never change a vote count, the DexRank order, trending or the round results. A new round starts them at zero.",
     "• The auto channel gets a line when it is switched and a summary every hour."
   );
