@@ -236,23 +236,31 @@ function systemTag(n) {
 
 /**
  * ONE system point, announced in DexVote's channel and in the groups that run the
- * token (poster.announceSystemPoint). It is NOT the vote banner and may never
- * read like one: its own headline ("System point", never "a new Dexvote"), the
- * system number and the votes on separate lines, and the legend in every post.
- * No operator template on purpose: a saved "vote" template would lose the label.
+ * token (poster.announceSystemPoint). Operator (2026-12-18, with a screenshot of
+ * a vote post): "seperti ini". So it has the vote post's LAYOUT, line for line:
+ * headline, Total Dexvotes, DexRank, the cooldown line, the Top 3 block. What
+ * stays different is what makes it true: the headline says "System point" (never
+ * "has received a new Dexvote"), the system number is on a line of its own
+ * marked "(not votes)", Total Dexvotes is the votes alone, and the legend closes
+ * the post. No operator template on purpose: a saved "vote" template would lose
+ * the label. The Top 3 block is votes only, as everywhere.
  */
-function systemPointCaption({ token, standing, cfg, count }) {
-  const st = standing || {};
-  const chain = chainLabel(cfg, token.chain);
-  return [
-    `${emoji(cfg, "sparkle")} <b>System point for ${symbolLink(token)}</b>${chain ? ` ${chain}` : ""}`,
+function systemPointCaption({ token, standing, cfg, count, top }) {
+  const repl = tokenRepl({ token, standing: standing || {}, cfg, top });
+  const parts = [
+    `${emoji(cfg, "sparkle")} <b>System point for ${repl.symbolLink}</b>`,
     "",
-    `${emoji(cfg, "stats")} <b>System:</b> +${fmt(count)} this round (not votes)`,
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${countEmoji(cfg, st.totalVotes)} ${emoji(cfg, "gem")}`,
-    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${rankLabel(cfg, st.rank)}`,
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rankEmoji}`,
+    `${emoji(cfg, "stats")} <u><b>System:</b></u> +${fmt(count)} this round (not votes)`,
+    "",
+    `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
+    "",
+    repl.top3,
     "",
     `${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>`,
-  ].join("\n");
+  ];
+  return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function rankRowHtml(cfg, r, i, field = "totalVotes") {

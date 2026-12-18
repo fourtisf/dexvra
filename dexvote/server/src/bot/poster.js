@@ -568,9 +568,11 @@ function createPoster(
   //     NEVER the token's own vote video: that one says "+1 vote" and "Dexvoted",
   //     which is false for a point nobody cast. Never the vote banner photo
   //     ("NEW DEXVOTE") either: with video off or refused the post is text;
-  //   - render.systemPointCaption: its own headline, the system number and the
-  //     votes apart, and the legend ("They are not votes…") in every post. No
-  //     vote caption, no operator's vote template;
+  //   - render.systemPointCaption: the vote post's LAYOUT ("seperti ini":
+  //     Total Dexvotes, DexRank, the cooldown line, the Top 3 block) under its
+  //     own headline, with the system number on its own line and the legend
+  //     ("They are not votes…") in every post. Not the vote caption itself, and
+  //     no operator's vote template;
   //   - nothing else a vote does: no count, no DM, no reports entry, no
   //     re-captioned pin, no trending.
   // Channel: DexVote's channel, no buttons (channel rule). Groups: every group
@@ -580,8 +582,8 @@ function createPoster(
   const systemMuted = new Set(); // groups that cannot be posted in (until restart)
   function sendSystemPost(chatId, token, count, replyMarkup) {
     return async () => {
-      const { cfg, standing: st } = await context(token);
-      const caption = render.systemPointCaption({ token, standing: st, cfg, count });
+      const { cfg, standing: st, top } = await context(token);
+      const caption = render.systemPointCaption({ token, standing: st, cfg, count, top });
       const kb = replyMarkup ? replyMarkup(cfg) : null;
       const file = video && cfg.activationVideoEnabled !== false && typeof video.brandClip === "function" ? video.brandClip() : null;
       if (file) {

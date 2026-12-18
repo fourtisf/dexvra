@@ -103,9 +103,9 @@ relay secret (root only, never behind dexvra.io; the path kept its old name). On
   number, tag or text there (operator, 2026-12-18), and its count is `totalVotes` alone. The API gives `totalVotes`
   and `systemCount` as two fields.
 - **Each point is announced, as a system point.** One post in DexVote's channel and one in every group that runs the
-  token, right after the minute's point: the DexVote clip (diamond → the DexVote logo) with the caption
-  "System point for $SYM", `System: +N this round (not votes)`, the real vote total on its own line, and the line
-  above. It never uses the token's own vote video (that one says "+1 vote" and "Dexvoted") or the vote wording, and it
+  token, right after the minute's point: the DexVote clip (diamond → the DexVote logo) and a caption laid out like
+  the vote post (Total Dexvotes, DexRank, the cooldown line, Top 3 on DexRank) under the headline
+  "System point for $SYM", with `System: +N this round (not votes)` on its own line and the line above closing it. It never uses the token's own vote video (that one says "+1 vote" and "Dexvoted") or the vote wording, and it
   does nothing else a vote does (no count, no DM, no trending post).
   `DEXVOTE_SYSTEM_POSTS` turns it off or keeps one of the two.
 - The auto channel gets one line when the switch is flipped and one summary an hour.
