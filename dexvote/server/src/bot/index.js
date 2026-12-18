@@ -9,7 +9,6 @@
  *   /delact                 group admin: deactivate (confirm first)
  *   /dexrank                DexRank — Top 50
  *   /dextrending            most voted in the last 24h
- *   /dvauto                 answers that auto vote is admins-only (@dexvraadminbot)
  *   A bare contract address pasted by a group admin → "Activate DexVote?"
  *
  * Banner buttons: ⚡ Dexvote It! · ⚡ Buy Votes · 📊 DexRank (website) · ⚡ DexVote (@dexvravote)
@@ -249,7 +248,6 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
   bot.start(async (ctx) => {
     const login = String((ctx.message && ctx.message.text) || "").split(/\s+/)[1];
     if (login && LOGIN_RE.test(login)) return loginCode(ctx, login.match(LOGIN_RE)[1]);
-    if (login === "dvauto" && !isGroup(ctx)) return autoAdminOnly(ctx);
     const cfg = await Config.get();
     if (isGroup(ctx)) return html(ctx, helpText(cfg));
     const kb = [
@@ -520,17 +518,11 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     return undefined;
   });
 
-  // ── Auto vote: ADMINS ONLY (operator, 2026-12-18) ──
-  // It is turned on from @dexvraadminbot (POST /internal/autovote), never here.
-  // /dvauto and the buttons of old panels still in chats only say so.
-  async function autoAdminOnly(ctx) {
-    const cfg = await Config.get();
-    return html(ctx, render.autoVoteAdminOnlyText({ cfg }));
-  }
-  bot.command("dvauto", (ctx) => autoAdminOnly(ctx));
-  bot.action(/^dv_auto(?:$|set_|off$)/, async (ctx) => {
-    await ctx.answerCbQuery("Auto vote is for Dexvra admins only.", { show_alert: true }).catch(() => {});
-  });
+  // ── Auto vote: none in @dexvrabot (operator, 2026-12-18) ──
+  // It is admins-only and lives in @dexvraadminbot (POST /internal/autovote).
+  // /dvauto is gone. A button of an old panel still in a chat is only answered
+  // silently, so it does not spin: it does nothing.
+  bot.action(/^dv_auto(?:$|set_|off$)/, (ctx) => ctx.answerCbQuery().catch(() => {}));
 
   // ── leaderboards (FourVote's /fourrank, /fourtrending) ───────────────
   async function showRank(ctx) {

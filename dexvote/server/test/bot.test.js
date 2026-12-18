@@ -613,19 +613,19 @@ test("operators get packages free", async () => {
   }
 });
 
-test("auto vote is admins-only: /dvauto and old buttons only say so; an admin's auto vote (from the admin bot) is cast and reported", async () => {
+test("no auto vote in @dexvrabot: /dvauto gets no answer, old buttons do nothing; an admin's auto vote (from the admin bot) is cast and reported", async () => {
   const { AutoVote } = require("../src/models");
   const autoVote = require("../src/services/autoVote");
   await AutoVote.deleteMany({});
   const t = await activated();
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dvauto", dm(MEMBER)));
-  const note = sent("sendMessage").pop();
-  expect(note.payload.text).toMatch(/Auto vote is for Dexvra admins only/);
-  expect(note.payload.reply_markup).toBeUndefined();
-  // a button from an old panel still in a chat turns nothing on
+  expect(sent("sendMessage")).toHaveLength(0);
+  await tg.bot.handleUpdate(msg(MEMBER, "/start dvauto", dm(MEMBER)));
+  expect(JSON.stringify(sent("sendMessage"))).not.toMatch(/[Aa]uto vote/);
+  // a button from an old panel still in a chat is answered silently and turns nothing on
   await tg.bot.handleUpdate(cb(MEMBER, `dv_autoset_${t._id}`, dm(MEMBER)));
-  expect(toasts().pop()).toBe("Auto vote is for Dexvra admins only.");
+  expect(toasts().pop() || "").toBe("");
   expect(await AutoVote.countDocuments()).toBe(0);
   // the launcher has no auto vote button any more
   calls = [];
