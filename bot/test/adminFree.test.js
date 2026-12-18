@@ -31,6 +31,14 @@ test("@dexvraceo is an admin — the ask", () => {
   assert.ok(isAdminUser(ctxFor("dexvraceo")));
 });
 
+// "@NaufalCrypto9 TAMBAHKAN USERNAME UNTUK ADMIN DI DEXVRAADMINBOT" (2026-12-18).
+// Built in with the capitals it was given: the normaliser is what makes it match.
+test("@NaufalCrypto9 is an admin too, in any case", () => {
+  for (const spelling of ["NaufalCrypto9", "naufalcrypto9", "NAUFALCRYPTO9"]) assert.ok(isAdminUser(ctxFor(spelling)), spelling);
+  assert.ok(ADMIN_USERNAMES.includes("naufalcrypto9"));
+  assert.ok(!isAdminUser(ctxFor("NaufalCrypto")), "a prefix is a different account");
+});
+
 // ⚠️ Telegram does not lowercase a username, and a person who set theirs as
 // DexvraCEO sends exactly that. Matching only the lowercase spelling would be a
 // name that reads as added and charges full price.
