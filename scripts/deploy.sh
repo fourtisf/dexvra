@@ -133,6 +133,10 @@ fi
 # the red that teaches its reader to ignore red. Next reads no root markdown.
 BOT_PATHS='^(bot|shared)/'
 TRADE_PATHS='^(tradebot|shared)/'
+# DexVote requires exactly ONE file of shared/: the stamp writer its boot calls
+# (dexvote/server/src/lib/build.js). deployScript.test.ts fails if it ever
+# requires another, so this stays the whole truth about "its own files".
+DEXVOTE_PATHS='^dexvote/|^shared/buildStamp\.js$'
 WEB_PATHS_E='^(bot|tradebot|dexvote)/|^[^/]+\.md$'   # the web test is an INVERTED match
 
 while IFS= read -r f; do
@@ -143,6 +147,9 @@ while IFS= read -r f; do
     # DexVote is its own Node app (dexvote/server, pm2 "dexvote"): no Next
     # build for it, and the web app is not behind over it.
     dexvote/*)  DO_DEXVOTE=1 ;;
+    # The stamp writer is DexVote's too (DEXVOTE_PATHS). Listed BEFORE shared/*:
+    # the first pattern that matches wins.
+    shared/buildStamp.js) DO_WEB=1; DO_BOTS=1; DO_TRADE=1; DO_DEXVOTE=1 ;;
     shared/*)   DO_WEB=1; DO_BOTS=1; DO_TRADE=1 ;;
     */*)        DO_WEB=1 ;;
     *.md)       ;;
@@ -242,6 +249,18 @@ if command -v pm2 >/dev/null 2>&1; then
     s="$(running_bot_sha "$proc")"
     if behind_on "$s" "$TRADE_PATHS"; then DO_TRADE=1; HEALED="$HEALED $proc@$s"; fi
   done
+  # ⚠️ AND DEXVOTE WAS THE ONE PROCESS NOBODY ASKED. 2026-12-18: the code that
+  # announces system points was on main, the operator ran `npm run deploy`, and
+  # DexVote stayed on the build of 10:18 UTC. The checkout had already moved, so
+  # the deploy had nothing new to pull; this step healed the web app and the
+  # bots, and DexVote printed no stamp to be asked about. It ended green over a
+  # process on the old code, and the operator was the detector. DexVote stamps
+  # its boot now (dexvote/server/src/lib/build.js) and is asked like the rest.
+  # Being behind means its whole deploy: install, website build, restart.
+  if [ "$DO_DEXVOTE" = "0" ] && pm2 describe dexvote >/dev/null 2>&1; then
+    s="$(running_bot_sha dexvote)"
+    if behind_on "$s" "$DEXVOTE_PATHS"; then DO_DEXVOTE=1; HEALED="$HEALED dexvote@$s"; fi
+  fi
 fi
 
 [ "$FORCE_BOTS" = "1" ] && DO_BOTS=1
@@ -368,8 +387,11 @@ done
 # as though it were this restart, which is the reassuring reading this whole
 # verification step exists to refuse.
 bootcount() { pm2 logs "$1" --lines 2000 --nostream 2>/dev/null | grep -c '\[boot\] build' || true; }
+# DexVote is verified by the same rule as the bots (step 7), where it runs.
+STAMPED_PROCS="$BOT_PROCS"
+[ "$DEXVOTE_RUNS" = "1" ] && STAMPED_PROCS="$STAMPED_PROCS dexvote"
 declare -A BOOTS_BEFORE=()
-for proc in $BOT_PROCS; do BOOTS_BEFORE[$proc]="$(bootcount "$proc")"; done
+for proc in $STAMPED_PROCS; do BOOTS_BEFORE[$proc]="$(bootcount "$proc")"; done
 
 RESTARTED=""
 # Before any restart: a stamp FILE written by a restarted process must be newer
@@ -405,6 +427,7 @@ fi
 if [ "$DO_DEXVOTE" = "1" ]; then
   echo "· dexvote"
   pm2 restart dexvote --update-env
+  RESTARTED="$RESTARTED dexvote"
 fi
 [ "$DO_WEB$DO_BOTS$DO_TRADE$DO_DEXVOTE" = "0000" ] && echo "nothing restarted"
 true
@@ -418,6 +441,10 @@ true
 # repo's features live and where every one of those evenings was lost, and its
 # three processes print `[boot] build <sha>` for exactly this reason — nothing
 # read them back. So all four are checked here, by ONE rule.
+#
+# ⚠️ AND THEN IT STILL SKIPPED DEXVOTE, the fifth process: "every process is on
+# the commit it should be" was printed over a DexVote nobody had read. It is
+# verified here with the bots, where it runs (STAMPED_PROCS).
 step "Verifying"
 EXPECTED="$(git rev-parse --short HEAD)"
 STALE=0
@@ -473,7 +500,7 @@ verdict() {                       # verdict <label> <sha> <restarted 0|1> <paths
   fi
 }
 
-# BOT_PATHS / TRADE_PATHS / WEB_PATHS_E are defined once, in step 2b.
+# BOT_PATHS / TRADE_PATHS / DEXVOTE_PATHS / WEB_PATHS_E are defined once, in step 2b.
 
 # ── the web app ───────────────────────────────────────────────────────────
 # Read by `web_stamp` (step 2c): /api/version, then the `build` field of
@@ -539,7 +566,7 @@ stampfile_sha() {                 # stampfile_sha <proc> <want_new 0|1>
 
 # A restarted process is given time to write a NEW stamp; an untouched one is
 # read as it stands.
-for proc in $BOT_PROCS; do
+for proc in $STAMPED_PROCS; do
   want_new=0
   case " $RESTARTED " in *" $proc "*) want_new=1 ;; esac
   line=""
@@ -558,6 +585,7 @@ for proc in $BOT_PROCS; do
   sha="$(printf '%s' "$line" | grep -o '[0-9a-f]\{7,40\}\(+dirty\)\?' | tail -1 || true)"
   case "$proc" in
     dexvra-trade*) verdict "$proc" "$sha" "$want_new" "$TRADE_PATHS" ;;
+    dexvote)       verdict "$proc" "$sha" "$want_new" "$DEXVOTE_PATHS" ;;
     *)             verdict "$proc" "$sha" "$want_new" "$BOT_PATHS" ;;
   esac
 done

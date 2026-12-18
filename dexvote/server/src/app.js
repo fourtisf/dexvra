@@ -5,6 +5,7 @@ const express = require("express");
 const helmet = require("helmet");
 const cors = require("cors");
 const config = require("./config");
+const build = require("./lib/build");
 const crypto = require("crypto");
 
 /** Constant-time compare of the relay secret. */
@@ -118,7 +119,11 @@ function createApp({ relaySecret } = {}) {
   // here with the path intact, while the root keeps 127.0.0.1:8080 working.
   // /internal/telegram above stays at the root only: it is for the local relay.
   const site = express.Router();
-  site.get("/health", (req, res) => res.json({ ok: true, uptimeSec: Math.round(process.uptime()) }));
+  // `build` is the commit this process BOOTED on (lib/build.js), never read on
+  // request: null when the process published none (tests, a one-off script).
+  site.get("/health", (req, res) =>
+    res.json({ ok: true, uptimeSec: Math.round(process.uptime()), build: build.booted(), bootedAt: build.bootedAt() })
+  );
   if (config.corsOrigins.length) site.use("/api", cors({ origin: config.corsOrigins }));
   site.use("/api", require("./routes/api"));
 

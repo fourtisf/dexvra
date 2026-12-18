@@ -5,6 +5,11 @@ const { createApp } = require("./app");
 const { rolloverIfExpired } = require("./services/rounds");
 
 async function main() {
+  // The commit this process runs, said FIRST: `npm run deploy` reads it back to
+  // tell a DexVote that restarted onto the new code from one that did not
+  // (lib/build.js). Before MongoDB, so a process that dies on its way up has
+  // still said which code it died on.
+  console.log(`[boot] build ${require("./lib/build").publish()}`);
   await connect(config.mongoUri);
   console.log("[dexvote] MongoDB connected");
 
