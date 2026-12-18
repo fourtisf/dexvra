@@ -198,12 +198,26 @@ Read `README.md` first; it documents every behaviour.
   with 0 votes, so the board is never empty. `jobs.js` tops the board up every 30 min (`topUpSeeds`), not only at
   the round boundary. At the boundary the unvoted seeds are replaced; **a seed that got real votes stays** (its
   votes reset like everyone's).
-- **No auto-votes.** Seeds start at 0 and only real people move them. See the rule below.
+- **No synthetic votes.** Seeds start at 0 and only real people move them. See the rule below.
 
 ## Engineering rules
 - **Tests:** run with `npm --prefix server test` (jest, needs MongoDB at `TEST_MONGO_URI`, default `127.0.0.1:27017`).
   Telegram is faked by replacing `Telegram.prototype.callApi`.
 - **Counts:** every counter changes through atomic claims (cooldown upsert, round boundary, invoice
   pending → paid → credited, trending threshold). Keep it that way.
-- **No fake votes:** DexVote does not fake votes. Do not add an auto-voter or synthetic votes.
+- **No fake votes:** DexVote does not fake votes. Do not add a vote-bot, synthetic votes, or anything that votes
+  without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it").
+- **Auto vote is the one exception, and it is narrow** (2026-12-17, `services/autoVote.js`, `models/AutoVote.js`):
+  a logged-in person turns it on for ONE token (`/dvauto` in a private chat with the bot; the website has no auto vote button: removed at the operator's request, 2026-12-18), and
+  DexVote casts THAT person's own vote once per round, through `castVote()` with `source: "auto"` (ban, rate limit,
+  cooldown, pause all apply). Keep it that way:
+  - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not
+    give a second vote that round (`lastRound` is kept);
+  - at most ONE auto vote per account per round, by an atomic claim (`lastRound != n` → n); no setting raises that;
+  - nobody can turn it on for anyone else: the API takes the caller's own session, the bot the tapping user;
+  - it is shown, not hidden: `/api/leaderboard` rows carry `autoVotes` (this round), the site writes "N auto" under the
+    count, `/dvstats` and the reports dashboard count source `auto`;
+  - no vote banner per auto vote (a round start would flood every group); the voter gets a DM (Telegram accounts);
+  - `jobs.runAutoVotes` runs every minute and rolls an expired round FIRST, so a vote is never cast into a round that
+    is about to be wiped. Tests: `test/autoVote.test.js`, the `/dvauto` test in `test/bot.test.js`.
 - **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).

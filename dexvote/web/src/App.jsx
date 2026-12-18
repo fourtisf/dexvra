@@ -225,7 +225,7 @@ function Row({ r, score, ...vote }) {
       </div>
       <div className="dv-row-votes">
         <b>{fmt(score(r))}</b>
-        <span>votes</span>
+        <span>{r.autoVotes > 0 ? `votes · ${r.autoVotes} auto` : "votes"}</span>
       </div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
     </div>

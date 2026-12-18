@@ -25,6 +25,7 @@ const { isTelegramGroup } = require("../models/Token");
 const { rankRows } = require("../services/leaderboard");
 const live = require("../services/live");
 const { rolloverIfExpired, roundEndsAt, topUpSeeds } = require("../services/rounds");
+const autoVote = require("../services/autoVote");
 const { isGone, isNotModified, errText } = require("./poster");
 const render = require("./render");
 
@@ -141,7 +142,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
       win(ago(30)),
       Vote.aggregate([{ $match: { createdAt: { $gte: ago(1) } } }, { $group: { _id: "$source", n: { $sum: 1 } } }]),
     ]);
-    const sources = { button: 0, miniapp: 0, web: 0 };
+    const sources = { button: 0, miniapp: 0, web: 0, auto: 0 };
     bySource.forEach((s) => (sources[s._id] = s.n));
     return { windows: { today, d1, d7, d30 }, sources, generatedAt: now };
   }
@@ -202,6 +203,37 @@ function createJobs(telegram, poster, { log = console } = {}) {
     return pending.length;
   }
 
+  /**
+   * Auto votes (services/autoVote.js): each voter's OWN vote, at most once a
+   * round. No vote banner is posted for them (a round start would flood every
+   * group at once); the board, the group's pinned card and trending move as for
+   * any vote, and the voter gets a DM in Telegram.
+   */
+  async function runAutoVotes() {
+    const cfg = await Config.get();
+    const dm = (id, text) => {
+      if (!/^\d+$/.test(String(id))) return; // an email account has no Telegram chat
+      telegram
+        .sendMessage(id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
+        .catch(() => {}); // the voter never started the bot
+    };
+    const res = await autoVote.runDue({
+      log,
+      onVote: (r, doc) => {
+        if (isTelegramGroup(r.token.groupId)) poster.scheduleActivationRefresh(r.token._id);
+        if (r.trending) poster.announceTrending(r.trending.token).catch((e) => log.warn(`[jobs] trending: ${errText(e)}`));
+        dm(doc._id, render.autoVoteCastText({ cfg, token: r.token, standing: r.standing, round: cfg.roundNumber }));
+      },
+      onSkip: (doc, why) => dm(doc._id, render.autoVoteSkipText({ cfg, symbol: doc.symbol, why })),
+    });
+    if (res.cast) {
+      log.log(`[jobs] auto votes: ${res.cast} cast, ${res.retry} later, ${res.skipped} skipped (round ${cfg.roundNumber})`);
+      triggerBoard();
+      triggerSummary();
+    }
+    return res;
+  }
+
   function triggerBoard() {
     if (!config.announceChannel || boardTimer) return;
     boardTimer = setTimeout(() => {
@@ -234,6 +266,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
   function start() {
     every(() => postIdle("reminder"), TICK_MS, "reminder", 30000);
     every(announceRounds, 30000, "rounds", 5000);
+    every(runAutoVotes, TICK_MS, "autovote", 20000);
     // The board is filled with real top boosted tokens (0 votes) at any time,
     // not only at a round boundary.
     every(async () => {
@@ -257,7 +290,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
     clearTimeout(summaryTimer);
   }
 
-  return { postIdle, updateBoard, updateSummary, summaryData, announceRounds, triggerBoard, start, stop, muted };
+  return { postIdle, updateBoard, updateSummary, summaryData, announceRounds, runAutoVotes, triggerBoard, start, stop, muted };
 }
 
 module.exports = { createJobs };

@@ -11,8 +11,9 @@ const voteSchema = new mongoose.Schema(
     userId: { type: String, required: true, index: true },
     username: { type: String, default: "" },
     firstName: { type: String, default: "" },
-    // button = group banner, miniapp = Telegram Mini App, web = browser login
-    source: { type: String, enum: ["button", "miniapp", "web"], required: true },
+    // button = group banner, miniapp = Telegram Mini App, web = browser login,
+    // auto = the voter's own auto vote (services/autoVote.js), once per round
+    source: { type: String, enum: ["button", "miniapp", "web", "auto"], required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );

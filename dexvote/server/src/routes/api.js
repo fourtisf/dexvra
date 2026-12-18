@@ -12,6 +12,7 @@ const { castVote, cooldownLeft, VoteError, STATUS } = require("../services/voteS
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const tgAuth = require("../lib/telegramAuth");
 const live = require("../services/live");
+const autoVote = require("../services/autoVote");
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -109,7 +110,10 @@ router.get(
   wrap(async (req, res) => {
     await rolloverIfExpired();
     const { field, rows } = await rankRows({ limit: parseInt(req.query.limit, 10) || 50 });
-    res.json({ ok: true, sort: field, rows });
+    // How many of each token's votes this round were auto votes: shown, never hidden.
+    const cfg = await Config.get();
+    const auto = await autoVote.castThisRound(cfg.periodStartedAt);
+    res.json({ ok: true, sort: field, rows: rows.map((r) => ({ ...r, autoVotes: auto[r.tokenKey] || 0 })) });
   })
 );
 
@@ -290,11 +294,47 @@ router.post(
   })
 );
 
+// Auto vote (services/autoVote.js): the logged-in voter's OWN vote, cast for them once per round.
+//   GET    /me/autovote              → { autoVote: null | {tokenKey, symbol, enabled, votedThisRound, …} }
+//   PUT    /me/autovote {tokenKey}   → on, for that token
+//   DELETE /me/autovote              → off
+const autoLimiter = rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
+router.get(
+  "/me/autovote",
+  wrap(async (req, res) => {
+    const who = resolveVoter(req);
+    if (!who) return res.json({ ok: true, user: null, autoVote: null });
+    res.json({ ok: true, user: who.user, autoVote: await autoVote.get(who.user.id) });
+  })
+);
+router.put(
+  "/me/autovote",
+  autoLimiter,
+  wrap(async (req, res) => {
+    const who = resolveVoter(req);
+    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Log in to use auto vote" });
+    res.json({ ok: true, autoVote: await autoVote.set(who.user, req.body && req.body.tokenKey) });
+  })
+);
+router.delete(
+  "/me/autovote",
+  autoLimiter,
+  wrap(async (req, res) => {
+    const who = resolveVoter(req);
+    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Log in to use auto vote" });
+    res.json({ ok: true, autoVote: await autoVote.clear(who.user.id) });
+  })
+);
+
 // Error mapping: VoteError / AuthError → their status; anything else 500.
 // eslint-disable-next-line no-unused-vars
 router.use((err, req, res, next) => {
   if (err instanceof VoteError) {
     return res.status(STATUS[err.code] || 400).json({ ok: false, code: err.code, error: err.message, secondsLeft: err.secondsLeft });
+  }
+  if (err instanceof autoVote.AutoVoteError) {
+    const status = { NO_AUTH: 401, BAD_REQUEST: 400, NOT_FOUND: 404 }[err.code] || 400;
+    return res.status(status).json({ ok: false, code: err.code, error: err.message });
   }
   if (err instanceof tgAuth.AuthError) {
     return res.status(err.status || 401).json({ ok: false, code: "AUTH", error: err.message });

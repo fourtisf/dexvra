@@ -562,10 +562,50 @@ function reportsSummaryText({ windows, sources, generatedAt }) {
     row("Last 7d", windows.d7),
     row("Last 30d", windows.d30),
     "",
-    `By source (24h): button ${fmt(sources.button)} · miniapp ${fmt(sources.miniapp)} · web ${fmt(sources.web)}`,
+    `By source (24h): button ${fmt(sources.button)} · miniapp ${fmt(sources.miniapp)} · web ${fmt(sources.web)} · auto ${fmt(sources.auto || 0)}`,
     "",
     `<i>Updated ${fmtDateUtc(generatedAt)}</i>`,
   ].join("\n");
+}
+
+// ── Auto vote (services/autoVote.js) ─────────────────────────────────────
+/** /dvauto in a private chat: the voter's auto vote and how it works. */
+function autoVoteText({ cfg, auto, token }) {
+  const lines = [`${emoji(cfg, "vote")} <b>DexVote Auto Vote</b>`, ""];
+  if (auto && auto.enabled) {
+    lines.push(`${emoji(cfg, "success")} <b>On</b> for ${token ? symbolLink(token) : `$${esc(auto.symbol)}`}`);
+    lines.push(
+      auto.votedThisRound
+        ? `${emoji(cfg, "round")} Your auto vote is in for this round.`
+        : `${emoji(cfg, "timer")} Your auto vote goes in for this round within a minute.`
+    );
+    if (auto.lastError) lines.push(`${emoji(cfg, "warning")} ${esc(auto.lastError)}`);
+  } else {
+    lines.push(`${emoji(cfg, "info")} <b>Off.</b> Pick a token below and DexVote casts YOUR vote for it once every round, so you never miss one.`);
+  }
+  lines.push(
+    "",
+    `<i>One auto vote per account per round, from your own account only. It is shown as an auto vote on DexRank. You can still vote by hand, and turn it off or change the token at any time.</i>`
+  );
+  return lines.join("\n");
+}
+
+/** DM after an auto vote counted. */
+function autoVoteCastText({ cfg, token, standing, round }) {
+  return [
+    `${emoji(cfg, "success")} <b>Your auto vote for ${symbolLink(token)} is in</b> (round ${esc(round)})`,
+    "",
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${countEmoji(cfg, standing.totalVotes)} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${rankLabel(cfg, standing.rank)}`,
+    "",
+    `<i>The next one goes in when the next round starts. /dvauto to change or turn it off.</i>`,
+  ].join("\n");
+}
+
+/** DM when an auto vote could not count this round. */
+function autoVoteSkipText({ cfg, symbol, why }) {
+  const s = esc(String(symbol || "").replace(/^\$+/, ""));
+  return `${emoji(cfg, "warning")} <b>Your auto vote for $${s} did not count this round.</b>\n\n${esc(why)}.\n\n<i>/dvauto to pick another token.</i>`;
 }
 
 module.exports = {
@@ -617,4 +657,7 @@ module.exports = {
   reportActivationText,
   reportsSummaryText,
   buyerHandle,
+  autoVoteText,
+  autoVoteCastText,
+  autoVoteSkipText,
 };

@@ -82,6 +82,20 @@ burst**: while a token's vote banner is still waiting to be sent, newer votes
 update it instead of queueing more. So a busy minute posts fewer, up-to-date
 banners instead of being rejected by Telegram.
 
+### Auto vote (your own vote, every round)
+A logged-in person can turn on **auto vote** for ONE token: `/dvauto` in a private chat with @dexvrabot (or ⚡ Auto vote
+on the `/dexvote` launcher). The website has no auto vote button (removed at the operator's request); it only shows
+the auto count. From then on DexVote casts
+**that person's own vote** for the token once every round, so a community does not lose its votes while people sleep.
+- **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
+- It goes through the same rules as a tap: a ban turns it off, a paused or removed token is skipped (and the voter is
+  told why), the voter's cooldown is waited out.
+- **Shown, not hidden:** every auto vote is logged with `source: "auto"`; the board rows carry `autoVotes` and the site
+  writes "N auto" under the count; `/dvstats` and the reports dashboard count them.
+- No vote banner is posted for an auto vote (a round start would flood every group); the voter gets a DM instead.
+- Turn it off or change the token at any time with `/dvauto`. Hand votes still work as before.
+- There is no way to turn it on for somebody else, and no bot that votes on its own: see "No fake votes" in `AGENTS.md`.
+
 ### DexRank and rounds
 - Ranked by **total votes**, one row per token (summed over groups).
 - Every **48h** (`periodDays` = 2) the round ends:
@@ -240,6 +254,7 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | `/dvsetup [CA] [chain]` | group admin | group (or DM: group picker) |
 | `/delact` | group admin | group |
 | `/dexrank` (Top 50), `/dextrending` (last 24h) | everyone | anywhere |
+| `/dvauto` (auto vote: your own vote for one token, once a round) | everyone | DM (a group gets a link to the DM) |
 | `/start`, `/help` | everyone | anywhere |
 | `/dvsettings` + shortcuts above, `/dvinvoices` | operator (`ADMIN_IDS`) | DM |
 | `/dvban`, `/dvunban`, `/dvpause`, `/dvresume`, `/dvset`, `/dvprice`, `/dvbanner`, `/dvnewround` | operator | DM (quick commands, same settings as the panel) |
@@ -248,12 +263,13 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | Route | |
 |---|---|
 | `GET /api/period` | round, `secondsLeft` to the reset, cooldown, trending threshold |
-| `GET /api/leaderboard?limit=` | DexRank: one row per token, `totalVotes`, `trendingUntil` |
+| `GET /api/leaderboard?limit=` | DexRank: one row per token, `totalVotes`, `autoVotes` (this round), `trendingUntil` |
 | `GET /api/trending` | votes in the last 24h, plus unique voters |
 | `GET /api/rounds` | past winners |
 | `GET /api/token/:tokenKey` | one token + rank (`tokenKey` = `chain:address`) |
 | `POST /api/auth/telegram` | Login Widget payload → session token |
 | `POST /api/vote {tokenKey}` | auth: `X-Telegram-Init-Data` (Mini App) **or** `Authorization: Bearer <session>` |
+| `GET` / `PUT {tokenKey}` / `DELETE /api/me/autovote` | the caller's own auto vote (same auth as a vote) |
 
 Errors carry a `code`:
 - `COOLDOWN` (429, with `secondsLeft`)
