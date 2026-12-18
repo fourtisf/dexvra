@@ -13,6 +13,8 @@
  *              place (2s debounce after a vote + a 15s poll)
  *   summary    ONE pinned dashboard in DEXVOTE_REPORTS_CHANNEL
  *   rounds     roll a finished round, post the final DexRank everywhere
+ *   system     while system auto is ON: one system point a minute (NOT a vote),
+ *              shown beside the votes on the board, labelled "system"
  *
  * A group that refuses a post (bot removed, no rights) is muted for the
  * rest of the process so one dead group cannot fill the logs every minute.
@@ -26,6 +28,7 @@ const { rankRows } = require("../services/leaderboard");
 const live = require("../services/live");
 const { rolloverIfExpired, roundEndsAt, topUpSeeds } = require("../services/rounds");
 const autoVote = require("../services/autoVote");
+const systemAuto = require("../services/systemAuto");
 const { isGone, isNotModified, errText } = require("./poster");
 const render = require("./render");
 
@@ -97,7 +100,8 @@ function createJobs(telegram, poster, { log = console } = {}) {
     if (!channel) return;
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    const text = render.leaderboardText({ rows, cfg, endsAt: roundEndsAt(cfg) });
+    // Each token's system points of this round, beside its votes and labelled (systemAuto.withSystem).
+    const text = render.leaderboardText({ rows: await systemAuto.withSystem(rows, cfg.roundNumber), cfg, endsAt: roundEndsAt(cfg) });
     // The countdown ticks every minute; hash without it so a quiet board is not re-edited.
     const hash = crypto.createHash("sha1").update(text.replace(/⏳ Resets in .*$/m, "")).digest("hex");
     if (hash === lastBoardHash && cfg.channelBoardMessageId) return;
@@ -204,69 +208,47 @@ function createJobs(telegram, poster, { log = console } = {}) {
   }
 
   /**
-   * Auto votes (services/autoVote.js): each voter's OWN vote, at most once a
-   * round. No vote banner is posted for them (a round start would flood every
-   * group at once); the board, the group's pinned card and trending move as for
-   * any vote, and the voter gets a DM in Telegram.
+   * System auto (services/systemAuto.js): while the switch is ON, one system
+   * point a minute for the token the system is on. A system point is NOT a
+   * vote: no Token count moves, no vote banner, no trending, no DM. The pinned
+   * board and the website show it beside the votes, labelled "system".
+   * Once an hour the auto channel gets a summary.
    */
-  async function runAutoVotes() {
-    const cfg = await Config.get();
-    const dm = (id, text) => {
-      if (!/^\d+$/.test(String(id))) return; // an email account has no Telegram chat
-      telegram
-        .sendMessage(id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
-        .catch(() => {}); // the voter never started the bot
-    };
-    const cast = [];
-    const skipped = [];
-    const res = await autoVote.runDue({
-      log,
-      onVote: (r, doc) => {
-        cast.push({ token: r.token, standing: r.standing, doc });
-        if (isTelegramGroup(r.token.groupId)) poster.scheduleActivationRefresh(r.token._id);
-        if (r.trending) poster.announceTrending(r.trending.token).catch((e) => log.warn(`[jobs] trending: ${errText(e)}`));
-        dm(doc._id, render.autoVoteCastText({ cfg, token: r.token, standing: r.standing, round: cfg.roundNumber }));
-      },
-      onSkip: (doc, why) => {
-        skipped.push({ doc, why });
-        dm(doc._id, render.autoVoteSkipText({ cfg, symbol: doc.symbol, why }));
-      },
-    });
-    if (cast.length || skipped.length) autoVoteReport(render.autoVoteReportText({ cfg, round: cfg.roundNumber, cast, skipped }));
-    if (res.cast) {
-      log.log(`[jobs] auto votes: ${res.cast} cast, ${res.retry} later, ${res.skipped} skipped (round ${cfg.roundNumber})`);
-      triggerBoard();
-      triggerSummary();
+  async function runSystemAuto(opts = {}) {
+    const res = await systemAuto.tick({ seedDeps: { log }, ...opts });
+    if (res.added) triggerBoard();
+    if (res.ran && (await systemAuto.claimReport(opts.now))) {
+      const [cfg, sum] = await Promise.all([Config.get(), systemAuto.summary()]);
+      autoReport(render.systemReportText({ cfg, ...sum }));
     }
     return res;
   }
 
-  /** One message to the auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL). Never throws. */
-  function autoVoteReport(html) {
+  /** One message to the auto channel (DEXVOTE_AUTOVOTE_CHANNEL). Never throws. */
+  function autoReport(html) {
     const ch = config.autoVoteChannel;
     if (!ch) return;
     poster.channelQ.enqueue(ch, null, () =>
       telegram
         .sendMessage(ch, html, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
-        .catch((e) => log.warn(`[jobs] auto vote report to ${ch}: ${errText(e)}`))
+        .catch((e) => log.warn(`[jobs] auto report to ${ch}: ${errText(e)}`))
     );
   }
-  const onAutoOn = async ({ voter, symbol, rotate }) => {
+  const onSystemSwitch = (on) => async ({ by }) => {
     const cfg = await Config.get();
-    autoVoteReport(render.autoVoteSwitchText({ cfg, on: true, who: render.autoVoter({ username: voter.username, firstName: voter.first_name, _id: voter.id }), symbol, rotate }));
+    autoReport(render.systemSwitchText({ cfg, on, by }));
+    triggerBoard();
   };
-  const onAutoOff = async ({ doc }) => {
-    const cfg = await Config.get();
-    autoVoteReport(render.autoVoteSwitchText({ cfg, on: false, who: render.autoVoter(doc), symbol: doc.symbol, rotate: doc.mode === "rotate" }));
-  };
+  const onSystemOn = onSystemSwitch(true);
+  const onSystemOff = onSystemSwitch(false);
 
-  let autoListening = false;
-  /** Report every auto vote turned on or off to the auto vote channel. */
-  function listenAutoVote() {
-    if (autoListening) return;
-    autoListening = true;
-    autoVote.events.on("on", (e) => onAutoOn(e).catch(() => {}));
-    autoVote.events.on("off", (e) => onAutoOff(e).catch(() => {}));
+  let systemListening = false;
+  /** Report the system switch going on or off to the auto channel. */
+  function listenSystemAuto() {
+    if (systemListening) return;
+    systemListening = true;
+    systemAuto.events.on("on", onSystemOn);
+    systemAuto.events.on("off", onSystemOff);
   }
 
   function triggerBoard() {
@@ -301,11 +283,12 @@ function createJobs(telegram, poster, { log = console } = {}) {
   function start() {
     every(() => postIdle("reminder"), TICK_MS, "reminder", 30000);
     every(announceRounds, 30000, "rounds", 5000);
-    every(runAutoVotes, TICK_MS, "autovote", 20000);
-    listenAutoVote();
+    every(runSystemAuto, systemAuto.TICK_MS, "system-auto", 20000);
+    listenSystemAuto();
+    // The admins' own auto vote is retired (services/autoVote.js): nothing may keep voting for them.
     autoVote
-      .retirePublic()
-      .then((n) => n && log.info(`[autovote] turned off ${n} public auto vote(s): auto vote is admins-only`))
+      .retireAll()
+      .then((n) => n && log.log(`[autovote] turned off ${n} auto vote(s): auto vote is the system switch now (services/systemAuto.js)`))
       .catch(() => {});
     // The board is filled with real top boosted tokens (0 votes) at any time,
     // not only at a round boundary.
@@ -325,8 +308,9 @@ function createJobs(telegram, poster, { log = console } = {}) {
     if (config.reportsChannel) every(updateSummary, 5 * 60000, "summary", 20000);
   }
   function stop() {
-    autoVote.events.removeAllListeners();
-    autoListening = false;
+    systemAuto.events.off("on", onSystemOn);
+    systemAuto.events.off("off", onSystemOff);
+    systemListening = false;
     offLive();
     offLive = () => {};
     timers.forEach((t) => clearInterval(t) || clearTimeout(t));
@@ -334,7 +318,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
     clearTimeout(summaryTimer);
   }
 
-  return { autoVoteReport, listenAutoVote, postIdle, updateBoard, updateSummary, summaryData, announceRounds, runAutoVotes, triggerBoard, start, stop, muted };
+  return { autoReport, listenSystemAuto, postIdle, updateBoard, updateSummary, summaryData, announceRounds, runSystemAuto, triggerBoard, start, stop, muted };
 }
 
 module.exports = { createJobs };

@@ -65,62 +65,49 @@ function createApp({ relaySecret } = {}) {
     }
   });
 
-  // Auto vote is ADMINS ONLY (2026-12-18). @dexvraadminbot is the one place it
-  // is set: it checks the tapping user is a Dexvra admin, then calls this with
-  // the relay secret. Root only, like /internal/telegram: never reachable from
-  // dexvra.io's proxy (that forwards /dexvote/* only).
-  //   {action:"panel", userId}             → the admin's auto vote, top tokens, who has it on
-  //   {action:"on", voter:{id,…}}           → on, rotating: each round the token that waited longest
-  //   {action:"set", voter:{id,…}, tokenId} → on (or moved) for that token, the admin's own vote
-  //   {action:"off", userId}               → off
+  // System auto (services/systemAuto.js): ONE switch for the whole product.
+  // @dexvraadminbot is the one place it is flipped: it checks the tapping user
+  // is a Dexvra admin, then calls this with the relay secret. Root only, like
+  // /internal/telegram: never reachable from dexvra.io's proxy (that forwards
+  // /dexvote/* only), and there is no public route beside it.
+  //   {action:"panel"}                          → the switch, the focus, the top 10 (votes and system points)
+  //   {action:"on",  by:{id,username,first_name}} → ON  (by = who tapped, for the ops channel)
+  //   {action:"off", by:{…}}                      → OFF
+  // The path is still /internal/autovote: it is the admin bot's DEXVOTE_AUTOVOTE_URL.
   app.post("/internal/autovote", express.json({ limit: "8kb" }), async (req, res) => {
     if (!secretOk(req.get("x-dexvote-relay-secret"), secret())) return res.status(401).json({ ok: false, error: "bad relay secret" });
-    const autoVote = require("./services/autoVote");
-    const { Token, Config } = require("./models");
-    const { rankRows } = require("./services/leaderboard");
+    const systemAuto = require("./services/systemAuto");
     const { rolloverIfExpired } = require("./services/rounds");
     const b = req.body || {};
-    const idOf = (v) => (/^\d{1,20}$/.test(String(v || "")) ? String(v) : null);
+    // Who tapped: `by` from this admin bot, `voter` / `userId` from one not restarted yet.
+    const who = () => {
+      const v = b.by || b.voter || (b.userId ? { id: b.userId } : {});
+      const id = /^\d{1,20}$/.test(String(v.id || "")) ? String(v.id) : "";
+      return { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
+    };
+    const panel = async () => {
+      const sum = await systemAuto.summary();
+      return {
+        ok: true,
+        round: sum.round,
+        roundEndsAt: sum.roundEndsAt,
+        system: { ...sum.state, total: sum.total, top: systemAuto.TOP_N, stint: [systemAuto.STINT_MIN, systemAuto.STINT_MAX] },
+        tokens: sum.tokens.map((t) => ({ rank: t.rank, tokenKey: t.tokenKey, symbol: t.symbol, chain: t.chain, paused: t.paused, votes: t.votes, system: t.system })),
+      };
+    };
     try {
       if (b.action === "panel") {
-        const userId = idOf(b.userId);
-        if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
         await rolloverIfExpired();
-        const [cfg, auto, { rows }, on] = await Promise.all([Config.get(), autoVote.get(userId), rankRows({ limit: 10 }), autoVote.listOn()]);
-        return res.json({
-          ok: true,
-          round: cfg.roundNumber,
-          roundEndsAt: cfg.periodStartedAt ? new Date(new Date(cfg.periodStartedAt).getTime() + (cfg.periodDays || 2) * 86400000) : null,
-          autoVote: auto,
-          tokens: rows.map((r) => ({ id: String(r.id), tokenKey: r.tokenKey, symbol: r.symbol, chain: r.chain, rank: r.rank, votes: r.periodVotes })),
-          on: on.map((d) => ({ userId: d._id, username: d.username, firstName: d.firstName, mode: d.mode || "token", symbol: d.symbol, lastVotedAt: d.lastVotedAt, lastError: d.lastError })),
-        });
+        return res.json(await panel());
       }
-      if (b.action === "set") {
-        const v = b.voter || {};
-        const id = idOf(v.id);
-        if (!id) return res.status(400).json({ ok: false, error: "voter.id required" });
-        if (!/^[a-f0-9]{24}$/.test(String(b.tokenId || ""))) return res.status(400).json({ ok: false, error: "tokenId required" });
-        const doc = await Token.findById(b.tokenId).lean();
-        if (!doc || !doc.active) return res.status(404).json({ ok: false, error: "This token is not on DexRank any more" });
-        const voter = { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
-        return res.json({ ok: true, autoVote: await autoVote.set(voter, doc.tokenKey) });
+      if (b.action === "on" || b.action === "off") {
+        await systemAuto.setEnabled(b.action === "on", who());
+        return res.json(await panel());
       }
-      if (b.action === "on") {
-        const v = b.voter || {};
-        const id = idOf(v.id);
-        if (!id) return res.status(400).json({ ok: false, error: "voter.id required" });
-        const voter = { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
-        return res.json({ ok: true, autoVote: await autoVote.setRotate(voter) });
-      }
-      if (b.action === "off") {
-        const userId = idOf(b.userId);
-        if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
-        return res.json({ ok: true, autoVote: await autoVote.clear(userId) });
-      }
+      // "set" picked ONE token for an admin's own auto vote: that is retired.
+      if (b.action === "set") return res.status(400).json({ ok: false, error: "Auto is one system switch now: turn it ON or OFF, there is no token to pick" });
       return res.status(400).json({ ok: false, error: "unknown action" });
     } catch (e) {
-      if (e instanceof autoVote.AutoVoteError) return res.status(e.code === "NOT_FOUND" ? 404 : 400).json({ ok: false, error: e.message });
       return res.status(500).json({ ok: false, error: e.message });
     }
   });

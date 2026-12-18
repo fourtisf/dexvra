@@ -1,14 +1,21 @@
-// ⚡ DexVote Auto Vote — the ONE place auto vote is turned on (operator,
-// 2026-12-18: "auto vote itu khusus admin di adminbot bukan untuk publik").
+// ⚡ DexVote System Auto — the ONE switch for DexVote's system auto.
 //
-// Each admin turns THEIR OWN auto vote ON or OFF, and picks nothing: DexVote
-// casts that admin's single vote once per 48 h round for the DexRank token that
-// is drawn at random, weighted by √(its real votes + 1), through the same castVote() as every
-// other vote (ban, cooldown, pause). It never votes for anyone else, and it
-// never casts more than one vote per admin per round.
+// "AUTO VOTE IS A SYSTEM NOT ABOUT THE ADMIN" (operator, 2026-12-18). There is
+// no per-admin auto vote any more and no list of admins: any Dexvra admin turns
+// the SYSTEM on or off here, and once ON it runs by itself in the dexvote
+// process (dexvote/server/src/services/systemAuto.js):
+//   - every minute it adds ONE system point to ONE token of the DexRank top 10
+//   - the token is drawn at random and it stays on it for a random 1–5 minutes,
+//     then moves to another one, so every token ends up with a different number
 //
-// The panel talks to DexVote's POST /internal/autovote on this box, with the
-// relay secret the DexVote relay already uses (bot/src/dexvoteRelay.js):
+// A SYSTEM POINT IS NOT A VOTE. It is shown BESIDE the votes, labelled
+// "system +N", on the board, in the channel and on the website. It is never
+// added to a vote count and never moves DexRank, trending or the round results.
+// This panel says so and shows the two numbers apart. Do not word it as votes.
+//
+// The panel talks to DexVote's POST /internal/autovote on this box (the path
+// kept its name), with the relay secret the DexVote relay already uses
+// (bot/src/dexvoteRelay.js):
 //   DEXVOTE_AUTOVOTE_URL   default: DEXVOTE_RELAY_URL with /internal/telegram →
 //                          /internal/autovote, else http://127.0.0.1:8080/internal/autovote
 //   DEXVOTE_RELAY_SECRET   default INTERNAL_API_TOKEN (same value as dexvote/server/.env)
@@ -48,7 +55,7 @@ function createClient({ url = urlFrom(), secret = process.env.DEXVOTE_RELAY_SECR
     if (!res.ok || !j || !j.ok) {
       const why = (j && j.error) || `HTTP ${res.status}`;
       if (res.status === 401) throw new Error("DexVote refused the relay secret: DEXVOTE_RELAY_SECRET must be the same in bot/.env and dexvote/server/.env");
-      if (res.status === 404 && !j) throw new Error("DexVote has no auto vote route yet: deploy main (npm run deploy)");
+      if (res.status === 404 && !j) throw new Error("DexVote has no system auto route yet: deploy main (npm run deploy)");
       throw new Error(why);
     }
     return j;
@@ -56,7 +63,9 @@ function createClient({ url = urlFrom(), secret = process.env.DEXVOTE_RELAY_SECR
 }
 
 const sym = (s) => `$${escapeHtml(String(s || "TOKEN").replace(/^\$+/, ""))}`;
-const who = (d) => (d.username ? `@${escapeHtml(d.username)}` : escapeHtml(d.firstName || d.userId));
+const num = (n) => Math.max(0, Math.floor(Number(n) || 0)).toLocaleString("en-US");
+const TITLE = "⚡ <b>DexVote System Auto</b>";
+const OLD_BUILD = "DexVote is still on the old auto vote build: deploy main (npm run deploy), then tap Try again";
 
 function fmtUtc(d) {
   if (!d) return "";
@@ -64,87 +73,102 @@ function fmtUtc(d) {
   return Number.isFinite(t.getTime()) ? `${t.toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
 }
 
+/** The system's part of DexVote's answer. An older DexVote build has none, and says so. */
+function systemOf(data) {
+  const s = data && data.system;
+  if (!s || typeof s.enabled !== "boolean") throw new Error(OLD_BUILD);
+  return s;
+}
+
 function panelText(data) {
-  const a = data.autoVote;
-  const lines = ["⚡ <b>DexVote Auto Vote</b> · admins only", ""];
-  if (a && a.enabled) {
-    lines.push(a.mode === "rotate" ? "✅ <b>Your auto vote: ON</b> · every DexRank token in turn" : `✅ <b>Your auto vote: ON</b> for ${sym(a.symbol)}`);
-    if (a.votedThisRound) {
-      lines.push(`✅ Round ${escapeHtml(data.round)}: your vote went to ${sym(a.symbol)}.`);
-      const next = fmtUtc(data.roundEndsAt);
-      if (next) lines.push(`⏳ Next vote: when round ${escapeHtml(Number(data.round) + 1)} starts (${next}).`);
+  const s = systemOf(data);
+  const [min, max] = Array.isArray(s.stint) && s.stint.length === 2 ? s.stint : [1, 5];
+  const top = Number(s.top) || 10;
+  const lines = [TITLE, ""];
+  if (s.enabled) {
+    lines.push("✅ <b>System auto: ON</b> · it runs by itself");
+    if (s.focus && s.focus.symbol) {
+      const left = Number(s.focus.minutesLeft) || 0;
+      lines.push(`👉 Now on ${sym(s.focus.symbol)}${left > 0 ? ` for ${left} more min` : ""}, then it moves to another token.`);
     } else {
-      lines.push("⏳ Your vote for this round goes in within a minute.");
+      lines.push("⏳ The next system point goes in within a minute.");
     }
-    if (a.lastError) lines.push(`⚠️ ${escapeHtml(a.lastError)}`);
   } else {
-    lines.push("▫️ <b>Your auto vote: OFF.</b>");
+    lines.push("▫️ <b>System auto: OFF.</b> Nothing is added.");
+  }
+  if (s.switchedBy) {
+    const at = fmtUtc(s.switchedAt);
+    lines.push(`Turned ${s.enabled ? "ON" : "OFF"} by ${escapeHtml(s.switchedBy)}${at ? ` · ${at}` : ""}`);
+  }
+  const ends = fmtUtc(data.roundEndsAt);
+  lines.push("", `<b>Round ${escapeHtml(String(data.round))}</b>${ends ? ` · resets ${ends}` : ""}`, `System points this round: <b>+${num(s.total)}</b> (not votes)`);
+
+  const tokens = (data.tokens || []).slice(0, top);
+  if (tokens.length) {
+    lines.push("", `<b>DexRank top ${tokens.length}</b> · votes and system points, apart`);
+    for (const t of tokens) {
+      const v = Number(t.votes) || 0;
+      // "← now": text, not an emoji. Every emoji this bot prints must be in the Dexvra pack (emojiPackCoverage.test.js).
+      const here = s.enabled && s.focus && s.focus.tokenKey === t.tokenKey ? " ← now" : "";
+      lines.push(`${escapeHtml(String(t.rank))}. ${sym(t.symbol)} — ${num(v)} ${v === 1 ? "vote" : "votes"} · system +${num(t.system)}${t.paused ? " · paused" : ""}${here}`);
+    }
+  } else {
+    lines.push("", "No token is on DexRank yet.");
   }
   lines.push(
     "",
     "<b>How it works</b>",
-    "• Turn it ON once. You pick nothing.",
-    "• Every round (48 h) DexVote casts YOUR one vote for a DexRank token drawn at random, weighted by √(its real votes + 1): busier tokens are picked more often, small ones still get some.",
-    "• Every pick is a fresh draw, so the auto votes each token gets are uneven, never a fixed share.",
-    "• Checked every minute: your vote goes in within a minute of turning it ON and of each new round. Never more than ONE vote per admin per round.",
-    "• Each vote is shown on DexRank as an auto vote, reported in the auto vote channel, and you get a DM from @dexvrabot."
+    "• ONE switch for the whole system. Turn it ON once and it runs by itself until somebody turns it OFF.",
+    `• Every minute the system adds +1 to ONE token of the DexRank top ${top}.`,
+    `• The token is drawn at random and the system stays on it for a random ${min}–${max} minutes, then moves to another one. So every token ends up with a different number (about 1,440 a day in all).`,
+    '• <b>System points are NOT votes.</b> They are shown beside the votes, labelled "system +N", on the pinned board, in /dexrank and on the website.',
+    "• They never change a vote count, the DexRank order, trending or the round results. A new round starts them at zero.",
+    "• The auto channel gets a line when it is switched and a summary every hour."
   );
-  if (data.on && data.on.length) {
-    lines.push("", `<b>Admins with auto vote on (${data.on.length})</b>`);
-    for (const d of data.on.slice(0, 15)) {
-      const what = d.mode === "rotate" ? `rotating${d.symbol ? `, last ${sym(d.symbol)}` : ""}` : sym(d.symbol);
-      lines.push(`• ${who(d)} → ${what}${d.lastError ? ` ⚠️ ${escapeHtml(d.lastError)}` : ""}`);
-    }
-  }
-  if (!data.tokens || !data.tokens.length) lines.push("", "No token is on DexRank yet.");
   return lines.join("\n");
 }
 
 function panelKb(data) {
-  const a = data.autoVote;
-  const on = a && a.enabled && a.mode === "rotate";
+  const on = Boolean(data && data.system && data.system.enabled);
   return Markup.inlineKeyboard([
-    [on ? Markup.button.callback("❌ Turn auto vote OFF", "dva:off") : Markup.button.callback("✅ Turn auto vote ON", "dva:on")],
+    [on ? Markup.button.callback("❌ Turn system auto OFF", "dva:off") : Markup.button.callback("✅ Turn system auto ON", "dva:on")],
     [Markup.button.callback("🔄 Refresh", "dva:r"), Markup.button.callback("⬅️ Back", "home")],
   ]);
 }
 
+/** Who tapped, for the "Turned ON by" line. A label, not an owner: the switch is the system's. */
+const tapper = (f) => ({ id: String(f.id), username: f.username || "", first_name: f.first_name || "" });
+
 /** Registers the panel on the admin bot. `guard` = admin + private chat. */
 function register(bot, { guard, edit, call = createClient() }) {
-  const show = async (ctx) => {
-    try {
-      const data = await call({ action: "panel", userId: String(ctx.from.id) });
-      await edit(ctx, panelText(data), panelKb(data));
-    } catch (e) {
-      await edit(ctx, `⚡ <b>DexVote Auto Vote</b>\n\n❌ ${escapeHtml(e.message)}`, Markup.inlineKeyboard([[Markup.button.callback("🔄 Try again", "dva:r"), Markup.button.callback("⬅️ Back", "home")]]));
-    }
-  };
+  const paint = (ctx, data) => edit(ctx, panelText(data), panelKb(data));
+  const fail = (ctx, e) =>
+    edit(ctx, `${TITLE}\n\n❌ ${escapeHtml(e.message)}`, Markup.inlineKeyboard([[Markup.button.callback("🔄 Try again", "dva:r"), Markup.button.callback("⬅️ Back", "home")]]));
   bot.action(["dva", "dva:r"], async (ctx) => {
     if (!guard(ctx)) return;
     ctx.answerCbQuery().catch(() => {});
-    await show(ctx);
-  });
-  bot.action("dva:on", async (ctx) => {
-    if (!guard(ctx)) return;
-    const f = ctx.from;
     try {
-      await call({ action: "on", voter: { id: String(f.id), username: f.username || "", first_name: f.first_name || "" } });
-      ctx.answerCbQuery("✅ Auto vote is ON: every DexRank token in turn").catch(() => {});
+      await paint(ctx, await call({ action: "panel" }));
+    } catch (e) {
+      await fail(ctx, e);
+    }
+  });
+  const flip = (on) => async (ctx) => {
+    if (!guard(ctx)) return;
+    let data;
+    try {
+      // `by`, never `voter`: a DexVote still on the old build must refuse this, not cast a vote for the admin.
+      data = await call({ action: on ? "on" : "off", by: tapper(ctx.from) });
+      systemOf(data);
     } catch (e) {
       ctx.answerCbQuery(`❌ ${e.message}`.slice(0, 190), { show_alert: true }).catch(() => {});
+      return fail(ctx, e);
     }
-    await show(ctx);
-  });
-  bot.action("dva:off", async (ctx) => {
-    if (!guard(ctx)) return;
-    try {
-      await call({ action: "off", userId: String(ctx.from.id) });
-      ctx.answerCbQuery("Auto vote is off.").catch(() => {});
-    } catch (e) {
-      ctx.answerCbQuery(`❌ ${e.message}`.slice(0, 190), { show_alert: true }).catch(() => {});
-    }
-    await show(ctx);
-  });
+    ctx.answerCbQuery(on ? "✅ System auto is ON. It runs by itself." : "System auto is OFF.").catch(() => {});
+    return paint(ctx, data);
+  };
+  bot.action("dva:on", flip(true));
+  bot.action("dva:off", flip(false));
 }
 
-module.exports = { register, createClient, panelText, panelKb, urlFrom, DEFAULT_URL };
+module.exports = { register, createClient, panelText, panelKb, urlFrom, systemOf, DEFAULT_URL, OLD_BUILD };

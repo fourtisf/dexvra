@@ -218,9 +218,26 @@ function trendingUrl(cfg) {
   return leaderboardUrl("trending");
 }
 
+// ── System points (services/systemAuto.js) ───────────────────────────────
+// A number the SYSTEM added on its own. It sits BESIDE a vote count and is
+// never part of it: the word "system" and plain digits, so it cannot be read
+// as the premium vote badge next to it, and a legend under any list that
+// carries one. Do not drop the word or fold the number into the votes.
+// Plain text on purpose (no <i>): Telegram keeps about 100 entities a message,
+// and a 50-row board already spends them on its emoji and links.
+const SYSTEM_LEGEND =
+  "system +N: points the DexVote system adds by itself. They are not votes and do not count for DexRank, trending or the round results.";
+
+/** " · system +37" for a row with system points, else "". */
+function systemTag(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  return v > 0 ? ` · system +${fmt(v)}` : "";
+}
+
 function rankRowHtml(cfg, r, i, field = "totalVotes") {
   const chain = chainLabel(cfg, r.chain);
-  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])}`;
+  // `systemCount` is on a row only where the caller attached it (systemAuto.withSystem).
+  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])}${systemTag(r.systemCount)}`;
 }
 
 function top3Block(cfg, rows) {
@@ -341,7 +358,10 @@ function leaderboardText({ rows, cfg, endsAt, limit = 50 }) {
   const n = Math.min((rows || []).length, limit);
   const title = n ? `${emoji(cfg, "rank")} <b>DexRank — Top</b> ${countEmoji(cfg, n)}` : `${emoji(cfg, "rank")} <b>DexRank</b>`;
   const text = listCaption(cfg, "leaderboard", title, rows, "totalVotes", "No tokens have been Dexvoted yet. Activate one to start the race!");
-  return endsAt ? `${text}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : text;
+  // A board that shows a system number says what it is, below the rows and outside the
+  // operator's template, so a custom template cannot lose it.
+  const legend = (rows || []).some((r) => r.systemCount > 0) ? `\n\n${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>` : "";
+  return endsAt ? `${text}${legend}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : `${text}${legend}`;
 }
 
 function trendingText({ rows, cfg }) {
@@ -568,65 +588,33 @@ function reportsSummaryText({ windows, sources, generatedAt }) {
   ].join("\n");
 }
 
-// ── Auto vote (services/autoVote.js) ─────────────────────────────────────
-/** DM after an auto vote counted. */
-function autoVoteCastText({ cfg, token, standing, round }) {
+// ── System auto (services/systemAuto.js): the auto channel ───────────────
+/** The auto channel's note when the system switch is flipped. */
+function systemSwitchText({ cfg, on, by }) {
+  const who = by ? ` · by ${esc(by)}` : "";
+  if (!on) return `${emoji(cfg, "warning")} <b>System auto OFF</b>${who}`;
   return [
-    `${emoji(cfg, "success")} <b>Your auto vote for ${symbolLink(token)} is in</b> (round ${esc(round)})`,
-    "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${countEmoji(cfg, standing.totalVotes)} ${emoji(cfg, "gem")}`,
-    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${rankLabel(cfg, standing.rank)}`,
-    "",
-    `<i>The next one goes in when the next round starts. Change it or turn it off in the admin bot (⚡ DexVote Auto Vote).</i>`,
+    `${emoji(cfg, "success")} <b>System auto ON</b>${who}`,
+    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Shown as "system +N" beside the votes, never counted as votes.</i>`,
   ].join("\n");
 }
 
-/** DM when an auto vote could not count this round. */
-function autoVoteSkipText({ cfg, symbol, why }) {
-  const s = esc(String(symbol || "").replace(/^\$+/, ""));
-  return `${emoji(cfg, "warning")} <b>Your auto vote for $${s} did not count this round.</b>\n\n${esc(why)}.\n\n<i>Pick another token in the admin bot (⚡ DexVote Auto Vote).</i>`;
-}
-
-/** Who, for an auto vote report: @username, a first name, or the masked id. */
-function autoVoter(doc) {
-  if (doc.username) return `@${esc(doc.username)}`;
-  if (doc.firstName) return esc(doc.firstName);
-  return esc(String(doc._id || doc.id || "").replace(/^em_.*/, "an email account"));
-}
-
-/**
- * The auto vote channel's report of one run: what was cast and what could not
- * count this round. One message per run, so a round start is one post.
- */
-function autoVoteReportText({ cfg, round, cast = [], skipped = [], cap = 25 }) {
-  const out = [`${emoji(cfg, "vote")} <b>Auto vote</b> · round ${esc(round)} · ${cast.length} cast${skipped.length ? `, ${skipped.length} skipped` : ""}`, ""];
-  for (const c of cast.slice(0, cap)) {
-    out.push(`${emoji(cfg, "success")} ${symbolLink(c.token)} ← ${autoVoter(c.doc)} · total ${esc(c.standing.totalVotes)} · DexRank #${esc(c.standing.rank)}`);
-  }
-  if (cast.length > cap) out.push(`… and ${cast.length - cap} more`);
-  for (const s of skipped.slice(0, cap)) {
-    out.push(`${emoji(cfg, "warning")} $${esc(String(s.doc.symbol || "").replace(/^\$+/, ""))} ← ${autoVoter(s.doc)}: ${esc(s.why)}`);
-  }
+/** The auto channel's summary, once an hour while the switch is on. */
+function systemReportText({ cfg, round, total, tokens = [], state }) {
+  const out = [`${emoji(cfg, "vote")} <b>System auto</b> · round ${esc(round)} · system +${fmt(total)} this round`, ""];
+  for (const t of tokens) out.push(`#${esc(t.rank)} ${symbolLink(t)} — ${fmt(t.votes)} ${t.votes === 1 ? "vote" : "votes"}${systemTag(t.system)}`);
+  if (!tokens.length) out.push("<i>No token is on DexRank yet.</i>");
+  const f = state && state.focus;
+  if (f) out.push("", `${emoji(cfg, "point")} Now on $${esc(f.symbol)} for ${esc(f.minutesLeft)} more min`);
+  out.push("", `<i>${SYSTEM_LEGEND}</i>`);
   return out.join("\n");
 }
 
-/** The auto vote channel's note when someone turns auto vote on or off. */
-function autoVoteSwitchText({ cfg, on, who, symbol, rotate = false }) {
-  const s = esc(String(symbol || "").replace(/^\$+/, ""));
-  if (rotate) {
-    return on
-      ? `${emoji(cfg, "success")} <b>Auto vote ON</b>: ${who} → every DexRank token in turn (one vote each round)`
-      : `${emoji(cfg, "warning")} <b>Auto vote OFF</b>: ${who} (was rotating)`;
-  }
-  return on
-    ? `${emoji(cfg, "success")} <b>Auto vote ON</b>: ${who} → $${s} (one vote each round)`
-    : `${emoji(cfg, "warning")} <b>Auto vote OFF</b>: ${who} (was $${s})`;
-}
-
 module.exports = {
-  autoVoteReportText,
-  autoVoteSwitchText,
-  autoVoter,
+  SYSTEM_LEGEND,
+  systemTag,
+  systemSwitchText,
+  systemReportText,
   appUrl,
   esc,
   fmt,
@@ -675,6 +663,4 @@ module.exports = {
   reportActivationText,
   reportsSummaryText,
   buyerHandle,
-  autoVoteCastText,
-  autoVoteSkipText,
 };

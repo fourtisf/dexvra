@@ -28,6 +28,7 @@ const { rankRows, trending24h, standing } = require("../services/leaderboard");
 const { castVote, VoteError } = require("../services/voteService");
 const { activate, deactivate, activeInGroup, ActivationError } = require("../services/tokenService");
 const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
+const systemAuto = require("../services/systemAuto");
 const { findAddress, addressFamily } = require("../lib/chain");
 const { createPoster } = require("./poster");
 const { installPremiumEmoji, importPack, ensurePackIds } = require("./premiumEmoji");
@@ -518,10 +519,10 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     return undefined;
   });
 
-  // ── Auto vote: none in @dexvrabot (operator, 2026-12-18) ──
-  // It is admins-only and lives in @dexvraadminbot (POST /internal/autovote).
-  // /dvauto is gone. A button of an old panel still in a chat is only answered
-  // silently, so it does not spin: it does nothing.
+  // ── Auto: nothing in @dexvrabot (operator, 2026-12-18) ──
+  // The one switch (system auto, services/systemAuto.js) lives in @dexvraadminbot
+  // (POST /internal/autovote). /dvauto is gone. A button of an old panel still in
+  // a chat is only answered silently, so it does not spin: it does nothing.
   bot.action(/^dv_auto(?:$|set_|off$)/, (ctx) => ctx.answerCbQuery().catch(() => {}));
 
   // ── leaderboards (FourVote's /fourrank, /fourtrending) ───────────────
@@ -530,7 +531,8 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    return html(ctx, render.leaderboardText({ rows, cfg, limit: 50 }), {
+    // The same rows as the pinned board: system points beside the votes, labelled.
+    return html(ctx, render.leaderboardText({ rows: await systemAuto.withSystem(rows, cfg.roundNumber), cfg, limit: 50 }), {
       reply_markup: { inline_keyboard: [[miniAppBtn(ctx, "📊 Open DexRank Mini App", "rank")]] },
     });
   }
