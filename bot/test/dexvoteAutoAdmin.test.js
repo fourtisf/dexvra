@@ -108,6 +108,8 @@ test("ONE switch: an admin turns the SYSTEM on with one tap, it reports what it 
   assert.match(off.text, /DexVote System Auto/);
   assert.match(off.text, /System auto: OFF\.<\/b> Nothing is added/);
   assert.match(off.text, /How it works/);
+  // where each point is announced, and as what
+  assert.match(off.text, /announced as a "System point" \(with the DexVote GIF, never the token's "\+1 vote" video\) in the DexVote channel and in every group/);
   assert.deepStrictEqual(off.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:on", "dva:r", "home"]);
   // reading the panel asks for nothing about the admin who opened it
   assert.deepStrictEqual(seen.filter((x) => x.body.action === "panel").pop().body, { action: "panel" });

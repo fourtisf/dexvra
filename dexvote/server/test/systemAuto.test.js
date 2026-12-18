@@ -307,6 +307,18 @@ test("every surface that shows a system number says what it is, and never adds i
   expect(render.top3Block({}, (await rankRows({ limit: 3 })).rows)).not.toMatch(/system/i);
   expect(render.systemTag(0)).toBe("");
   expect(render.systemTag(1234)).toBe(" · system +1,234");
+
+  // the post that announces ONE point: the system number and the votes apart, labelled, never the vote wording
+  const post = render.systemPointCaption({ token: { symbol: "T1", chain: "bsc", tokenAddress: addr(1) }, standing: await standing(key(1)), cfg: {}, count: 7 });
+  expect(post).toMatch(/^✨ <b>System point for <a [^>]*>\$T1<\/a><\/b>/);
+  expect(post).toMatch(/System:<\/b> \+7 this round \(not votes\)/);
+  expect(post).toMatch(/Total Dexvotes:<\/b><\/u> 3 /); // never 10
+  expect(post).not.toMatch(/\b10\b/);
+  expect(post).toContain(render.SYSTEM_LEGEND);
+  expect(post).not.toMatch(/new Dexvote|has received|Dexvoted/i);
+  // and no operator template can replace it (a saved "vote" template would lose the label)
+  const tpl = { textTemplates: { vote: { text: "{symbol} has received a new Dexvote!", entities: [] } } };
+  expect(render.systemPointCaption({ token: { symbol: "T1" }, standing: { totalVotes: 3, rank: 2 }, cfg: tpl, count: 7 })).toMatch(/System point for \$T1[\s\S]*They are not votes/);
 });
 
 test("the auto channel texts: the switch, and the hourly summary with votes and system points apart", async () => {

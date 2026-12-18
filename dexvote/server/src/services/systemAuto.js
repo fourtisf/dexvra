@@ -23,8 +23,10 @@
  * so a number the system made up may sit BESIDE a vote count, labelled
  * "system", and never inside it. Every surface that shows one says so
  * (render.systemTag / SYSTEM_LEGEND: the pinned board, /dexrank, the hourly
- * summary, the admin panel). The WEBSITE shows votes only and no system number
- * at all (operator, 2026-12-18). Do not sum the two, rank by the sum, or drop
+ * summary, the admin panel, and the post that announces each point in the
+ * channel and in the token's groups: poster.announceSystemPoint, the DexVote
+ * clip and its own caption, never the token's vote video). The WEBSITE shows
+ * votes only and no system number at all (operator, 2026-12-18). Do not sum the two, rank by the sum, or drop
  * the label: test/systemAuto.test.js pins each.
  */
 const { EventEmitter } = require("events");

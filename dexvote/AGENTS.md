@@ -250,10 +250,26 @@ Read `README.md` first; it documents every behaviour.
     buttons are answered silently), nothing per admin: the panel has no "admins with auto on" list;
   - at most one point a minute, by an atomic claim on `lastTickAt` (two processes or two timers count once); an expired
     round is rolled FIRST; a new round starts at zero; the last round's points are kept, older ones are deleted;
-  - no vote banner, no DM. **The auto channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`; empty = off)
+  - **each point is ANNOUNCED, as a system point** (operator, 2026-12-18: "setiap vote auto system diumumkan ke channel
+    vote realtime, dan ke grup yang memasang tokennya"; `poster.announceSystemPoint`, called by `jobs.runSystemAuto`):
+    one post in DexVote's channel (no buttons) and one in every group where the token is active and not paused (with
+    the vote keyboard). It must never say a vote was cast:
+    - **media = the DexVote clip that is already set** (`video.brandClip()`, `server/assets/vote.mp4`: diamond → the
+      DexVote logo; it names no token and says nothing about a vote). Operator: "gifnya ga usah pake system point,
+      pake gif yang sudah di set aja", so there is no "SYSTEM POINT" artwork. **Never the token's own vote video**: it
+      says "+1 vote" and "Dexvoted", which is false for a point nobody cast (asked for, and declined). Never the
+      ACTIVATED video or the drawn "NEW DEXVOTE" banner photo: with video off, no clip, or a group that refuses GIFs,
+      the post is text;
+    - **the label is the caption** (`render.systemPointCaption`: "System point for $SYM",
+      `System: +N this round (not votes)`, the real `Total Dexvotes` on its own line, the legend in every post). Never
+      `voteCaption`, and no operator template (a saved vote template would lose the label);
+    - nothing else a vote does: no count, no DM, no reports line, no re-captioned pin, no trending;
+    - `DEXVOTE_SYSTEM_POSTS` = `channel` / `groups` keeps one, `0` turns both off, blank = both. Coalesced per token
+      per chat; a group the bot left is skipped after one log line (`test/systemPosts.test.js`);
+  - no DM. **The auto channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`; empty = off)
     gets a line when the switch is flipped (`systemAuto.events` → `jobs.listenSystemAuto`) and one summary an hour;
-  - `jobs.runSystemAuto` runs every minute. Tests: `test/systemAuto.test.js`, the system auto test in
-    `test/bot.test.js`, `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
+  - `jobs.runSystemAuto` runs every minute. Tests: `test/systemAuto.test.js`, `test/systemPosts.test.js`, the system
+    auto test in `test/bot.test.js`, `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
 - **The admins' own auto vote is RETIRED** (it was one vote per admin per round, 2026-12-17/18). `services/autoVote.js`
   only turns off what was still on (`retireAll`, at start) and keeps the auto votes already inside the current round's
   totals labelled until it resets (`castThisRound` → `autoVotes` → "N auto" on the site). Nothing casts a vote for

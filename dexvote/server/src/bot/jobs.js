@@ -211,12 +211,21 @@ function createJobs(telegram, poster, { log = console } = {}) {
    * System auto (services/systemAuto.js): while the switch is ON, one system
    * point a minute for the token the system is on. A system point is NOT a
    * vote: no Token count moves, no vote banner, no trending, no DM. The pinned
-   * board and the website show it beside the votes, labelled "system".
+   * board shows it beside the votes, labelled "system", and each point is
+   * announced as a SYSTEM POINT (poster.announceSystemPoint) in DexVote's
+   * channel and in the groups that run the token.
    * Once an hour the auto channel gets a summary.
    */
   async function runSystemAuto(opts = {}) {
     const res = await systemAuto.tick({ seedDeps: { log }, ...opts });
-    if (res.added) triggerBoard();
+    if (res.added) {
+      triggerBoard();
+      if (typeof poster.announceSystemPoint === "function") {
+        poster
+          .announceSystemPoint({ tokenKey: res.token.tokenKey, count: res.count })
+          .catch((e) => log.warn(`[jobs] system post ${res.token.tokenKey}: ${errText(e)}`));
+      }
+    }
     if (res.ran && (await systemAuto.claimReport(opts.now))) {
       const [cfg, sum] = await Promise.all([Config.get(), systemAuto.summary()]);
       autoReport(render.systemReportText({ cfg, ...sum }));
