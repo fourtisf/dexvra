@@ -141,6 +141,33 @@ function createPoster(
     video.renderVote(token).catch((e) => log.warn(`[poster] vote video for ${token.tokenKey}: ${errText(e)}`));
   }
   /**
+   * Renders the vote video of every active token that has none yet, a few at a
+   * time, so a vote finds its own video ready instead of the generic clip
+   * (seeded tokens are never activated, so nothing else rendered theirs first).
+   */
+  async function prerenderVotes({ max = 3 } = {}) {
+    if (!video || typeof video.renderVote !== "function" || !video.renderEnabled) return 0;
+    const free = Math.max(0, max - (typeof video.busy === "function" ? video.busy() : 0));
+    if (!free) return 0;
+    const cfg = await Config.get();
+    if (cfg.activationVideoEnabled === false) return 0;
+    const tokens = await Token.find({ active: true }, { tokenKey: 1, symbol: 1, name: 1, chain: 1, logoUrl: 1 })
+      .sort({ periodVotes: -1, totalVotes: -1 })
+      .limit(200)
+      .lean();
+    const seen = new Set();
+    let started = 0;
+    for (const t of tokens) {
+      if (started >= free) break;
+      if (seen.has(t.tokenKey)) continue;
+      seen.add(t.tokenKey);
+      if (video.voteReady && video.voteReady(t)) continue;
+      started += 1;
+      video.renderVote(t).catch((e) => log.warn(`[poster] vote video for ${t.tokenKey}: ${errText(e)}`));
+    }
+    return started;
+  }
+  /**
    * A channel post goes out through the main bot's premium account
    * (channelProxy.js), which uploads a local PATH; a Bot API file_id or a
    * buffer means nothing to it.
@@ -489,6 +516,7 @@ function createPoster(
   }
 
   return {
+    prerenderVotes,
     context,
     sendBanner,
     postActivation,

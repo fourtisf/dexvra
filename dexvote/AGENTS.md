@@ -170,9 +170,15 @@ Read `README.md` first; it documents every behaviour.
   trending and the channel mirror, the token's **own vote video**: the DexVote intro (`video/scene.html`: the token's
   card with logo, $TICKER, name · chain, "+1 vote", the Dexvoted button), rendered once per token in the background
   (`activationVideo.renderVote`, started at activation and at the first vote, `--scene intro --gif`, 960px, ~0.5 MB,
-  cached as `DATA_DIR/videos/vote-*.mp4`; bump `VOTE_SCENE_VERSION` when `scene.html` changes). Until it is ready,
-  and for a token without a logo, the generic vote clip is posted (`video/scene-vote.html` → `server/assets/vote.mp4`;
-  re-render: `node video/render.js --scene vote --out server/assets/vote.mp4`). `poster.sendBanner` falls back to the
+  cached as `DATA_DIR/videos/vote-*.mp4`; bump `VOTE_SCENE_VERSION` when `scene.html` changes).
+  **ONE look for every vote** (operator, 2026-12-18: "bot selalu make gif yang di gambar ke 2"):
+  - a token without a logo gets its own intro too, with a MONOGRAM (first letter on a disc in its own colour,
+    `activationVideo.monogramFor`) instead of the generic clip;
+  - `jobs` runs `poster.prerenderVotes` every 5 min: every active token without its vote video is rendered ahead of its
+    votes, busiest first, at most 3 in the queue (seeded tokens are never activated, so nothing else rendered theirs);
+  - the generic clip posted until a token's render is ready (or while the renderer is down) is the SAME intro's opening:
+    diamond → DexVote logo, held (`node video/render.js --scene brand --gif --out server/assets/vote.mp4`). The old
+    diamond "+1" clip (`scene-vote.html`) is no longer used. `poster.sendBanner` falls back to the
   drawn banner photo only when video is off (`activationVideoEnabled`) or Telegram refuses it.
 - **Banner buttons:** 📊 DexRank → the website (`render.rankUrl()`), ⚡ DexVote → the DexVote channel
   (`render.channelUrl(cfg)`).

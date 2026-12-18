@@ -276,6 +276,8 @@ function createJobs(telegram, poster, { log = console } = {}) {
         triggerBoard();
       }
     }, 30 * 60000, "seed", 15000);
+    // Every token's own vote video, rendered ahead of its votes (a few at a time).
+    if (typeof poster.prerenderVotes === "function") every(() => poster.prerenderVotes(), 5 * 60000, "vote-video", 60000);
     if (config.announceChannel) every(updateBoard, 15000, "board", 10000);
     // The SAME signal that reloads the website re-edits the pinned board, so the
     // two always move together (a vote, a reset, a seed, an admin edit).

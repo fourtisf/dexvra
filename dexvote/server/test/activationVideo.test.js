@@ -161,8 +161,13 @@ test("the token's own vote video: the intro scene with its card, rendered once; 
   expect(v.pickVote(t)).toBe(a);
   expect(v.pick(t)).toBe(generic); // the activation keeps ACTIVATED
   expect(v.votePathFor(t)).not.toBe(v.pathFor(t));
-  // No logo: the card would be empty, so no render.
-  expect(await v.renderVote({ ...t, logoUrl: "" })).toBeNull();
+  // No logo: it still gets its OWN intro, with a monogram in place of the logo.
+  const bare = { ...t, tokenKey: "bsc:0xbare", symbol: "$bare", logoUrl: "" };
+  const own = await v.renderVote(bare);
+  expect(own).toBe(v.votePathFor(bare));
+  expect(asked[1].logo).toMatch(/mono-B-\d+\.svg$/);
+  expect(fs.readFileSync(asked[1].logo, "utf8")).toMatch(/>B<\/text>/);
+  expect(v.pickVote(bare)).toBe(own);
 });
 
 test("the operators are TOLD: once when videos go down, again after repeatMs, once when they work again", async () => {
