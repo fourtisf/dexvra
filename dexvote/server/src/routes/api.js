@@ -218,7 +218,7 @@ router.post(
     const l = webLogin.start();
     const otp = webLogin.issue(l.code, user, undefined, { passHash: await passwords.hash(b.password) });
     try {
-      await mailer.sendOtp(email, otp);
+      await mailer.sendOtp(email, otp, { mode });
     } catch (e) {
       emailLogin.unsend(email);
       console.warn(`[auth] login email not sent: ${e.message}`);
