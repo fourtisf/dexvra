@@ -64,6 +64,8 @@ Read `README.md` first; it documents every behaviour.
     for the session and only THEN writes the account (`models/Account.js`: the id and a scrypt hash). 5 wrong codes end
     it (`services/webLogin.js`, in memory, 10 min). Sign-up for an email that has an account is 409; a reset without
     one is 404. **Without SMTP settings these answer 503**; a mail that could not be sent is an error, never "sent".
+    **`npm --prefix dexvote/server run mail:setup`** (the sending address after `--`) sets SMTP up in one go (MX lookup, hidden password
+    prompt, login + test mail BEFORE writing `.env`, `pm2 restart dexvote`; `scripts/mailSetupLib.js`, `test/mailSetup.test.js`).
     **`npm --prefix dexvote/server run mail:check`** says which SMTP settings are missing (names only) and logs in to the
     SMTP server without sending; with an email address after it, it sends a test code there. The live site answered
     "Accounts are not set up yet" on 2026-12-18 because SMTP was never set: the operator's Gmail needs an APP password.
