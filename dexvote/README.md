@@ -157,6 +157,7 @@ Rules:
 | `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
+| `DEXVOTE_AUTOVOTE_CHANNEL` | `-1005712977711` | auto vote reports: one post per run that cast or skipped auto votes, and each auto vote turned on/off; empty = off |
 
 **Premium emoji in the channels.** Telegram removes a bot's custom emoji in a channel, so DexVote's channel posts and
 edits (vote mirror, DexRank board, trending, round results) are handed to the main Dexvra bot on

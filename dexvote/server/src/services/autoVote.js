@@ -20,6 +20,14 @@ const { rolloverIfExpired } = require("./rounds");
 
 const PER_RUN = 50;
 
+// "on" / "off" after a voter turns auto vote on or off (jobs.js reports them).
+const events = new (require("events").EventEmitter)();
+const emit = (name, data) => {
+  try {
+    events.emit(name, data);
+  } catch (_) {}
+};
+
 class AutoVoteError extends Error {
   constructor(code, message) {
     super(message);
@@ -70,12 +78,16 @@ async function set(voter, tokenKey) {
     },
     { upsert: true }
   );
-  return get(voter.id);
+  const now = await get(voter.id);
+  emit("on", { voter, symbol: String(token.symbol || "").replace(/^\$+/, ""), tokenKey: key });
+  return now;
 }
 
 /** Turn it off. The setting is kept (off), so the voter sees what it was. */
 async function clear(userId) {
+  const before = await AutoVote.findOne({ _id: String(userId) }).lean();
   await AutoVote.updateOne({ _id: String(userId) }, { $set: { enabled: false } });
+  if (before && before.enabled) emit("off", { doc: before });
   return get(userId);
 }
 
@@ -155,4 +167,4 @@ async function castThisRound(since) {
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
 }
 
-module.exports = { get, set, clear, runDue, countsByToken, castThisRound, AutoVoteError, PER_RUN };
+module.exports = { events, get, set, clear, runDue, countsByToken, castThisRound, AutoVoteError, PER_RUN };

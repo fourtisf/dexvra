@@ -1,3 +1,5 @@
+// The auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the /dvauto test; config is frozen at require.
+process.env.DEXVOTE_AUTOVOTE_CHANNEL = "-100555";
 const path = require("path");
 const fs = require("fs");
 const { connectTestDb, closeTestDb } = require("./helpers");
@@ -629,9 +631,15 @@ test("/dvauto: a private panel; a token button turns it on; the job casts the vo
   expect((await AutoVote.findById("22").lean()).enabled).toBe(true);
 
   calls = [];
+  tg.jobs.listenAutoVote();
   expect((await tg.jobs.runAutoVotes()).cast).toBe(1);
   expect((await tg.jobs.runAutoVotes()).cast).toBe(0); // once a round
   await flush();
+  // the auto vote channel gets ONE report for the run (none for the empty second run)
+  const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
+  expect(reports()).toHaveLength(1);
+  expect(reports()[0].payload.text).toMatch(/Auto vote<\/b> · round \d+ · 1 cast/);
+  expect(reports()[0].payload.text).toMatch(/ONE/);
   expect((await Token.findById(t._id)).totalVotes).toBe(1);
   expect((await Vote.findOne().lean()).source).toBe("auto");
   // no vote banner flood in the group, but the voter is told
@@ -640,6 +648,12 @@ test("/dvauto: a private panel; a token button turns it on; the job casts the vo
 
   await tg.bot.handleUpdate(cb(MEMBER, "dv_autooff", dm(MEMBER)));
   expect((await AutoVote.findById("22").lean()).enabled).toBe(false);
+  await flush();
+  expect(reports().pop().payload.text).toMatch(/Auto vote OFF<\/b>.*was \$ONE/);
+  await tg.bot.handleUpdate(cb(MEMBER, pick.callback_data, dm(MEMBER)));
+  await flush();
+  expect(reports().pop().payload.text).toMatch(/Auto vote ON<\/b>.*\$ONE/);
+  await tg.bot.handleUpdate(cb(MEMBER, "dv_autooff", dm(MEMBER)));
 
   // in a group it points to the private chat instead
   calls = [];
