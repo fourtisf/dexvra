@@ -66,14 +66,14 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
         ? process.env.DEXVOTE_CHANNEL_PROXY_URL || "http://127.0.0.1:8081/dexvote/channel"
         : "",
     secret: config.relaySecret,
-    channels: () => [config.announceChannel, config.trendingChannel].filter(Boolean),
+    channels: () => [config.announceChannel, config.trendingChannel, config.autoVoteChannel].filter(Boolean),
     log,
   });
   // Dexvra premium emoji in every HTML text/caption this process sends.
   installPremiumEmoji(Telegram, () => Config.get(), {
     log,
     // Telegram allows no custom emoji on a channel's buttons.
-    channels: () => [config.announceChannel, config.trendingChannel, config.reportsChannel],
+    channels: () => [config.announceChannel, config.trendingChannel, config.reportsChannel, config.autoVoteChannel],
   });
   const poster = createPoster(bot.telegram, { log, ...posterOptions });
   const jobs = createJobs(bot.telegram, poster, { log });

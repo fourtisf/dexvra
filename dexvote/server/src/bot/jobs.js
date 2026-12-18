@@ -217,21 +217,56 @@ function createJobs(telegram, poster, { log = console } = {}) {
         .sendMessage(id, text, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
         .catch(() => {}); // the voter never started the bot
     };
+    const cast = [];
+    const skipped = [];
     const res = await autoVote.runDue({
       log,
       onVote: (r, doc) => {
+        cast.push({ token: r.token, standing: r.standing, doc });
         if (isTelegramGroup(r.token.groupId)) poster.scheduleActivationRefresh(r.token._id);
         if (r.trending) poster.announceTrending(r.trending.token).catch((e) => log.warn(`[jobs] trending: ${errText(e)}`));
         dm(doc._id, render.autoVoteCastText({ cfg, token: r.token, standing: r.standing, round: cfg.roundNumber }));
       },
-      onSkip: (doc, why) => dm(doc._id, render.autoVoteSkipText({ cfg, symbol: doc.symbol, why })),
+      onSkip: (doc, why) => {
+        skipped.push({ doc, why });
+        dm(doc._id, render.autoVoteSkipText({ cfg, symbol: doc.symbol, why }));
+      },
     });
+    if (cast.length || skipped.length) autoVoteReport(render.autoVoteReportText({ cfg, round: cfg.roundNumber, cast, skipped }));
     if (res.cast) {
       log.log(`[jobs] auto votes: ${res.cast} cast, ${res.retry} later, ${res.skipped} skipped (round ${cfg.roundNumber})`);
       triggerBoard();
       triggerSummary();
     }
     return res;
+  }
+
+  /** One message to the auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL). Never throws. */
+  function autoVoteReport(html) {
+    const ch = config.autoVoteChannel;
+    if (!ch) return;
+    poster.channelQ.enqueue(ch, null, () =>
+      telegram
+        .sendMessage(ch, html, { parse_mode: "HTML", link_preview_options: { is_disabled: true } })
+        .catch((e) => log.warn(`[jobs] auto vote report to ${ch}: ${errText(e)}`))
+    );
+  }
+  const onAutoOn = async ({ voter, symbol }) => {
+    const cfg = await Config.get();
+    autoVoteReport(render.autoVoteSwitchText({ cfg, on: true, who: render.autoVoter({ username: voter.username, firstName: voter.first_name, _id: voter.id }), symbol }));
+  };
+  const onAutoOff = async ({ doc }) => {
+    const cfg = await Config.get();
+    autoVoteReport(render.autoVoteSwitchText({ cfg, on: false, who: render.autoVoter(doc), symbol: doc.symbol }));
+  };
+
+  let autoListening = false;
+  /** Report every auto vote turned on or off to the auto vote channel. */
+  function listenAutoVote() {
+    if (autoListening) return;
+    autoListening = true;
+    autoVote.events.on("on", (e) => onAutoOn(e).catch(() => {}));
+    autoVote.events.on("off", (e) => onAutoOff(e).catch(() => {}));
   }
 
   function triggerBoard() {
@@ -267,6 +302,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
     every(() => postIdle("reminder"), TICK_MS, "reminder", 30000);
     every(announceRounds, 30000, "rounds", 5000);
     every(runAutoVotes, TICK_MS, "autovote", 20000);
+    listenAutoVote();
     // The board is filled with real top boosted tokens (0 votes) at any time,
     // not only at a round boundary.
     every(async () => {
@@ -285,6 +321,8 @@ function createJobs(telegram, poster, { log = console } = {}) {
     if (config.reportsChannel) every(updateSummary, 5 * 60000, "summary", 20000);
   }
   function stop() {
+    autoVote.events.removeAllListeners();
+    autoListening = false;
     offLive();
     offLive = () => {};
     timers.forEach((t) => clearInterval(t) || clearTimeout(t));
@@ -292,7 +330,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
     clearTimeout(summaryTimer);
   }
 
-  return { postIdle, updateBoard, updateSummary, summaryData, announceRounds, runAutoVotes, triggerBoard, start, stop, muted };
+  return { autoVoteReport, listenAutoVote, postIdle, updateBoard, updateSummary, summaryData, announceRounds, runAutoVotes, triggerBoard, start, stop, muted };
 }
 
 module.exports = { createJobs };

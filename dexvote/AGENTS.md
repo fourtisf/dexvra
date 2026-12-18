@@ -238,6 +238,10 @@ Read `README.md` first; it documents every behaviour.
   - it is shown, not hidden: `/api/leaderboard` rows carry `autoVotes` (this round), the site writes "N auto" under the
     count, `/dvstats` and the reports dashboard count source `auto`;
   - no vote banner per auto vote (a round start would flood every group); the voter gets a DM (Telegram accounts);
+  - **the auto vote channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`, the operator's channel, 2026-12-18;
+    empty turns it off) gets ONE report per run that cast or skipped auto votes (token, voter, total, DexRank, or why it
+    could not count), and a line whenever someone turns auto vote ON or OFF (`autoVote.events` → `jobs.listenAutoVote`).
+    @dexvrabot must be an admin there;
   - `jobs.runAutoVotes` runs every minute and rolls an expired round FIRST, so a vote is never cast into a round that
     is about to be wiped. Tests: `test/autoVote.test.js`, the `/dvauto` test in `test/bot.test.js`.
 - **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).

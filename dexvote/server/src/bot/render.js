@@ -608,7 +608,41 @@ function autoVoteSkipText({ cfg, symbol, why }) {
   return `${emoji(cfg, "warning")} <b>Your auto vote for $${s} did not count this round.</b>\n\n${esc(why)}.\n\n<i>/dvauto to pick another token.</i>`;
 }
 
+/** Who, for an auto vote report: @username, a first name, or the masked id. */
+function autoVoter(doc) {
+  if (doc.username) return `@${esc(doc.username)}`;
+  if (doc.firstName) return esc(doc.firstName);
+  return esc(String(doc._id || doc.id || "").replace(/^em_.*/, "an email account"));
+}
+
+/**
+ * The auto vote channel's report of one run: what was cast and what could not
+ * count this round. One message per run, so a round start is one post.
+ */
+function autoVoteReportText({ cfg, round, cast = [], skipped = [], cap = 25 }) {
+  const out = [`${emoji(cfg, "vote")} <b>Auto vote</b> · round ${esc(round)} · ${cast.length} cast${skipped.length ? `, ${skipped.length} skipped` : ""}`, ""];
+  for (const c of cast.slice(0, cap)) {
+    out.push(`${emoji(cfg, "success")} ${symbolLink(c.token)} ← ${autoVoter(c.doc)} · total ${esc(c.standing.totalVotes)} · DexRank #${esc(c.standing.rank)}`);
+  }
+  if (cast.length > cap) out.push(`… and ${cast.length - cap} more`);
+  for (const s of skipped.slice(0, cap)) {
+    out.push(`${emoji(cfg, "warning")} $${esc(String(s.doc.symbol || "").replace(/^\$+/, ""))} ← ${autoVoter(s.doc)}: ${esc(s.why)}`);
+  }
+  return out.join("\n");
+}
+
+/** The auto vote channel's note when someone turns auto vote on or off. */
+function autoVoteSwitchText({ cfg, on, who, symbol }) {
+  const s = esc(String(symbol || "").replace(/^\$+/, ""));
+  return on
+    ? `${emoji(cfg, "success")} <b>Auto vote ON</b>: ${who} → $${s} (one vote each round)`
+    : `${emoji(cfg, "warning")} <b>Auto vote OFF</b>: ${who} (was $${s})`;
+}
+
 module.exports = {
+  autoVoteReportText,
+  autoVoteSwitchText,
+  autoVoter,
   appUrl,
   esc,
   fmt,
