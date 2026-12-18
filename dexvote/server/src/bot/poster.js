@@ -10,6 +10,9 @@
  *   vote     → a NEW vote banner in the group, mirror to DEXVOTE_CHANNEL,
  *              audit to DEXVOTE_REPORTS_CHANNEL, re-caption the pinned
  *              activation banner, trending post when a threshold is crossed
+ *   system   → a SYSTEM POINT post (announceSystemPoint): the DexVote clip and
+ *              its own labelled caption; never the token's vote video, the vote
+ *              banner or the vote wording
  *
  * Telegram allows ~20 messages a minute in one group. Every send goes
  * through a per-chat queue that spaces messages, honours 429 retry_after,
@@ -102,6 +105,8 @@ function createPoster(
     channels = [config.announceChannel, config.trendingChannel],
     // Where an operator alert goes: the reports channel, else every operator's DM.
     alertTo = config.reportsChannel ? [config.reportsChannel] : config.adminIds,
+    // Where a system point is announced: {channel, groups} (DEXVOTE_SYSTEM_POSTS).
+    systemPosts = config.systemPosts,
   } = {}
 ) {
   // null turns the video off entirely (tests); undefined = the real one.
@@ -554,6 +559,88 @@ function createPoster(
     });
   }
 
+  // ── System points, announced (operator, 2026-12-18) ──────────────────────
+  // "setiap vote auto system diumumkan ke channel vote realtime, dan ke grup
+  // yang memasang tokennya", then "gifnya ga usah pake system point, pake gif
+  // yang sudah di set aja". A system point is announced as what it IS:
+  //   - media: the DexVote clip that is already set (video.brandClip: diamond →
+  //     the DexVote logo). It names no token and says nothing about a vote.
+  //     NEVER the token's own vote video: that one says "+1 vote" and "Dexvoted",
+  //     which is false for a point nobody cast. Never the vote banner photo
+  //     ("NEW DEXVOTE") either: with video off or refused the post is text;
+  //   - render.systemPointCaption: its own headline, the system number and the
+  //     votes apart, and the legend ("They are not votes…") in every post. No
+  //     vote caption, no operator's vote template;
+  //   - nothing else a vote does: no count, no DM, no reports entry, no
+  //     re-captioned pin, no trending.
+  // Channel: DexVote's channel, no buttons (channel rule). Groups: every group
+  // where the token is active and not paused, with the vote keyboard so a real
+  // person can vote from the post. Coalesced per token while a chat's queue is
+  // busy, so a slow chat gets the latest number once, not a backlog.
+  const systemMuted = new Set(); // groups that cannot be posted in (until restart)
+  function sendSystemPost(chatId, token, count, replyMarkup) {
+    return async () => {
+      const { cfg, standing: st } = await context(token);
+      const caption = render.systemPointCaption({ token, standing: st, cfg, count });
+      const kb = replyMarkup ? replyMarkup(cfg) : null;
+      const file = video && cfg.activationVideoEnabled !== false && typeof video.brandClip === "function" ? video.brandClip() : null;
+      if (file) {
+        try {
+          const extra = { caption, parse_mode: "HTML" };
+          if (kb) extra.reply_markup = kb;
+          // The channel gets the file by PATH (the main bot's premium account uploads it, once).
+          const media = isChannel(chatId) ? { source: path.resolve(file) } : video.media(file);
+          const msg = await telegram.sendAnimation(chatId, media, extra);
+          video.remember(file, msg);
+          return msg;
+        } catch (e) {
+          if (!isMediaRefused(e)) throw e;
+          log.warn(`[poster] animation refused in ${chatId}, sending the system point as text: ${errText(e)}`);
+        }
+      }
+      return telegram.sendMessage(chatId, caption, {
+        parse_mode: "HTML",
+        link_preview_options: { is_disabled: true },
+        ...(kb ? { reply_markup: kb } : {}),
+      });
+    };
+  }
+  /**
+   * @param {{tokenKey:string, count:number}} point  what systemAuto.tick() added
+   * @returns {Promise<number>} posts queued (channel + groups)
+   */
+  async function announceSystemPoint(point) {
+    const where = systemPosts || {};
+    const tokenKey = point && point.tokenKey;
+    if (!tokenKey || !(point.count > 0) || (!where.channel && !where.groups)) return 0;
+    const docs = await Token.find({ tokenKey, active: true }).lean();
+    if (!docs.length) return 0;
+    let queued = 0;
+    if (where.channel && config.announceChannel) {
+      queued += 1;
+      channelQ.enqueue(config.announceChannel, `system:${tokenKey}`, sendSystemPost(config.announceChannel, docs[0], point.count, null));
+    }
+    if (where.groups) {
+      for (const d of docs) {
+        if (!isTelegramGroup(d.groupId) || d.paused || systemMuted.has(String(d.groupId))) continue;
+        queued += 1;
+        const send = sendSystemPost(d.groupId, d, point.count, (cfg) => render.voteKeyboard(d, cfg));
+        groupQ.enqueue(d.groupId, `system:${d._id}`, async () => {
+          try {
+            return await send();
+          } catch (e) {
+            if (!isGone(e)) throw e;
+            // The bot is gone from that group: say it once, not every minute.
+            systemMuted.add(String(d.groupId));
+            log.warn(`[poster] system posts stopped for ${d.groupId} ($${d.symbol}): ${errText(e)}`);
+            return null;
+          }
+        });
+      }
+    }
+    return queued;
+  }
+
   function stop() {
     captionTimers.forEach((t) => clearTimeout(t));
     captionTimers.clear();
@@ -573,6 +660,7 @@ function createPoster(
     postChannelVote,
     announceTrending,
     afterVote,
+    announceSystemPoint,
     dmVoter,
     reportActivation,
     opsAlert,

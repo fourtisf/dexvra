@@ -102,8 +102,13 @@ relay secret (root only, never behind dexvra.io; the path kept its old name). On
   do not count for DexRank, trending or the round results." **The website shows the vote count only**: no system
   number, tag or text there (operator, 2026-12-18), and its count is `totalVotes` alone. The API gives `totalVotes`
   and `systemCount` as two fields.
-- No vote banner, no DM, no trending post. The auto channel gets one line when the switch is flipped and one summary
-  an hour.
+- **Each point is announced, as a system point.** One post in DexVote's channel and one in every group that runs the
+  token, right after the minute's point: the DexVote clip (diamond → the DexVote logo) with the caption
+  "System point for $SYM", `System: +N this round (not votes)`, the real vote total on its own line, and the line
+  above. It never uses the token's own vote video (that one says "+1 vote" and "Dexvoted") or the vote wording, and it
+  does nothing else a vote does (no count, no DM, no trending post).
+  `DEXVOTE_SYSTEM_POSTS` turns it off or keeps one of the two.
+- The auto channel gets one line when the switch is flipped and one summary an hour.
 - **Never sum the two numbers, rank by the sum, or drop the label.** Votes are what the community did, and they are
   sold (Buy Votes): a number the system made up must not be readable as one. `test/systemAuto.test.js` pins each rule.
 
@@ -173,6 +178,7 @@ Rules:
 | `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
+| `DEXVOTE_SYSTEM_POSTS` | blank = channel and groups | where each system point is announced (as a system point, never as a vote): `channel` = DexVote's channel only, `groups` = the token's groups only, `0` = nowhere |
 | `DEXVOTE_AUTOVOTE_CHANNEL` | `-1005712977711` | system auto reports: one line when the switch is turned ON or OFF, and one summary an hour while it is ON (votes and system points apart); empty = off |
 
 **Premium emoji in the channels.** Telegram removes a bot's custom emoji in a channel, so DexVote's channel posts and

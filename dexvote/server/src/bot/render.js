@@ -234,6 +234,27 @@ function systemTag(n) {
   return v > 0 ? ` · system +${fmt(v)}` : "";
 }
 
+/**
+ * ONE system point, announced in DexVote's channel and in the groups that run the
+ * token (poster.announceSystemPoint). It is NOT the vote banner and may never
+ * read like one: its own headline ("System point", never "a new Dexvote"), the
+ * system number and the votes on separate lines, and the legend in every post.
+ * No operator template on purpose: a saved "vote" template would lose the label.
+ */
+function systemPointCaption({ token, standing, cfg, count }) {
+  const st = standing || {};
+  const chain = chainLabel(cfg, token.chain);
+  return [
+    `${emoji(cfg, "sparkle")} <b>System point for ${symbolLink(token)}</b>${chain ? ` ${chain}` : ""}`,
+    "",
+    `${emoji(cfg, "stats")} <b>System:</b> +${fmt(count)} this round (not votes)`,
+    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${countEmoji(cfg, st.totalVotes)} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${rankLabel(cfg, st.rank)}`,
+    "",
+    `${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>`,
+  ].join("\n");
+}
+
 function rankRowHtml(cfg, r, i, field = "totalVotes") {
   const chain = chainLabel(cfg, r.chain);
   // `systemCount` is on a row only where the caller attached it (systemAuto.withSystem).
@@ -595,7 +616,7 @@ function systemSwitchText({ cfg, on, by }) {
   if (!on) return `${emoji(cfg, "warning")} <b>System auto OFF</b>${who}`;
   return [
     `${emoji(cfg, "success")} <b>System auto ON</b>${who}`,
-    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Shown as "system +N" beside the votes, never counted as votes.</i>`,
+    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Each one is announced as a system point in the channel and in the token's groups. Shown as "system +N" beside the votes, never counted as votes.</i>`,
   ].join("\n");
 }
 
@@ -613,6 +634,7 @@ function systemReportText({ cfg, round, total, tokens = [], state }) {
 module.exports = {
   SYSTEM_LEGEND,
   systemTag,
+  systemPointCaption,
   systemSwitchText,
   systemReportText,
   appUrl,

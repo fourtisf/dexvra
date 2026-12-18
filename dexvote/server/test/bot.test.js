@@ -649,11 +649,26 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
     const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
     expect(reports()).toHaveLength(1); // the switch; not a post a minute
     expect(reports()[0].payload.text).toMatch(/System auto ON<\/b> · by @member/);
-    // a system point is not a vote: no count, no log entry, no banner, no DM, no trending
+    // a system point is not a vote: no count, no log entry, no DM, no trending
     expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 0, periodVotes: 0 });
     expect(await Vote.countDocuments()).toBe(0);
-    expect(sent("sendPhoto").concat(sent("sendAnimation")).filter((c) => c.payload.chat_id === String(GROUP.id))).toHaveLength(0);
     expect(sent("sendMessage").filter((c) => String(c.payload.chat_id) === "22")).toHaveLength(0);
+    // each point IS announced in the token's group, as a system point: its own post, never a vote banner
+    const posts = ["sendAnimation", "sendPhoto", "sendMessage"]
+      .flatMap((m) => sent(m))
+      .filter((c) => String(c.payload.chat_id) === String(GROUP.id))
+      .map((c) => c.payload.caption || c.payload.text || "");
+    expect(posts.length).toBeGreaterThanOrEqual(1);
+    for (const text of posts) {
+      expect(text).toMatch(/System point for <a [^>]*>\$ONE<\/a>/);
+      expect(text).toMatch(/System:<\/b> \+[12] this round \(not votes\)/);
+      expect(text).toMatch(/Total Dexvotes:<\/b><\/u> 0 /);
+      expect(text).toMatch(/They are not votes/);
+      expect(text).not.toMatch(/new Dexvote/);
+    }
+    expect(posts.some((text) => /System:<\/b> \+2 this round/.test(text))).toBe(true);
+    // this harness has no DexVote clip: the post is text, never the drawn "NEW DEXVOTE" banner photo
+    expect(sent("sendPhoto").filter((c) => String(c.payload.chat_id) === String(GROUP.id))).toHaveLength(0);
 
     // /dexrank shows the number beside the votes, labelled, with what it is
     calls = [];

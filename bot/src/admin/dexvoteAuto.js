@@ -123,6 +123,7 @@ function panelText(data) {
     `• Every minute the system adds +1 to ONE token of the DexRank top ${top}.`,
     `• The token is drawn at random and the system stays on it for a random ${min}–${max} minutes, then moves to another one. So every token ends up with a different number (about 1,440 a day in all).`,
     '• <b>System points are NOT votes.</b> They are shown beside the votes, labelled "system +N", on the pinned board and in /dexrank. The website shows votes only.',
+    '• Every point is announced as a "System point" (with the DexVote GIF, never the token\'s "+1 vote" video) in the DexVote channel and in every group that runs the token.',
     "• They never change a vote count, the DexRank order, trending or the round results. A new round starts them at zero.",
     "• The auto channel gets a line when it is switched and a summary every hour."
   );
