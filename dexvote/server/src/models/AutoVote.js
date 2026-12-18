@@ -13,7 +13,11 @@ const mongoose = require("mongoose");
 const autoVoteSchema = new mongoose.Schema(
   {
     _id: { type: String }, // the voter's id: a Telegram id, or em_… for an email account
-    tokenKey: { type: String, required: true, index: true },
+    // "token": one fixed token (tokenKey). "rotate" (the admin bot's ON, 2026-12-18): no token is
+    // picked by the admin; each round the vote goes to the board token that waited longest for an
+    // auto vote (services/autoVote.js pickRotate). tokenKey/symbol then hold the LAST pick.
+    mode: { type: String, enum: ["token", "rotate"], default: "token" },
+    tokenKey: { type: String, default: "", index: true },
     symbol: { type: String, default: "" },
     username: { type: String, default: "" },
     firstName: { type: String, default: "" },

@@ -38,14 +38,15 @@ test.before(async () => {
       seen.push({ url: req.url, secret: req.headers["x-dexvote-relay-secret"], body: b });
       const out = (o) => res.end(JSON.stringify(o));
       if (req.headers["x-dexvote-relay-secret"] !== process.env.DEXVOTE_RELAY_SECRET) return (res.statusCode = 401), out({ ok: false });
-      if (b.action === "set") state = { tokenKey: "bsc:0x1", symbol: "ONE", enabled: true, votedThisRound: false };
+      if (b.action === "on") state = { mode: "rotate", tokenKey: "", symbol: "", enabled: true, votedThisRound: false };
       if (b.action === "off" && state) state = { ...state, enabled: false };
       out({
         ok: true,
         round: 7,
+        roundEndsAt: "2026-12-20T15:00:00.000Z",
         autoVote: state,
         tokens: [{ id: TOKEN_ID, tokenKey: "bsc:0x1", symbol: "ONE", chain: "bsc", rank: 1, votes: 3 }],
-        on: state && state.enabled ? [{ userId: String(ADMIN.id), username: "owner", symbol: "ONE" }] : [],
+        on: state && state.enabled ? [{ userId: String(ADMIN.id), username: "owner", mode: "rotate", symbol: "" }] : [],
       });
     });
   });
@@ -82,33 +83,43 @@ test("the admin menu has the DexVote Auto Vote button", () => {
   assert.ok(cbs.includes("dva"), cbs.join(","));
 });
 
-test("an admin opens the panel, turns on THEIR OWN auto vote, and turns it off", async () => {
+test("an admin turns THEIR OWN auto vote ON with one tap (no token to pick), and OFF", async () => {
   const h = harness();
   await h.tap("dva");
   const panel = h.last("editMessageText").payload;
   assert.match(panel.text, /DexVote Auto Vote/);
   assert.match(panel.text, /OFF/);
-  const pick = panel.reply_markup.inline_keyboard.flat().find((b) => b.callback_data === `dva:s:${TOKEN_ID}`);
-  assert.ok(pick, "a token button");
+  assert.match(panel.text, /How it works/);
+  const btns = panel.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.deepStrictEqual(btns, ["dva:on", "dva:r", "home"]);
 
-  await h.tap(pick.callback_data);
-  const set = seen.find((s) => s.body.action === "set");
-  assert.strictEqual(set.secret, process.env.DEXVOTE_RELAY_SECRET);
-  assert.strictEqual(set.url, "/internal/autovote");
-  assert.deepStrictEqual(set.body, { action: "set", voter: { id: String(ADMIN.id), username: "owner", first_name: "Owner" }, tokenId: TOKEN_ID });
-  assert.match(String(h.last("answerCallbackQuery").payload.text), /Auto vote on for \$ONE/);
-  assert.match(h.last("editMessageText").payload.text, /Your auto vote: ON<\/b> for \$ONE/);
+  await h.tap("dva:on");
+  const on = seen.filter((x) => x.body.action === "on").pop();
+  assert.strictEqual(on.secret, process.env.DEXVOTE_RELAY_SECRET);
+  assert.strictEqual(on.url, "/internal/autovote");
+  assert.deepStrictEqual(on.body, { action: "on", voter: { id: String(ADMIN.id), username: "owner", first_name: "Owner" } });
+  assert.match(String(h.last("answerCallbackQuery").payload.text), /Auto vote is ON/);
+  const after = h.last("editMessageText").payload;
+  assert.match(after.text, /Your auto vote: ON<\/b> · every DexRank token in turn/);
+  assert.match(after.text, /@owner → rotating/);
+  assert.deepStrictEqual(after.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:off", "dva:r", "home"]);
 
   await h.tap("dva:off");
-  assert.deepStrictEqual(seen.filter((s) => s.body.action === "off").pop().body, { action: "off", userId: String(ADMIN.id) });
+  assert.deepStrictEqual(seen.filter((x) => x.body.action === "off").pop().body, { action: "off", userId: String(ADMIN.id) });
   assert.match(h.last("editMessageText").payload.text, /Your auto vote: OFF/);
+});
+
+test("the panel says when the next vote goes in", () => {
+  const t = dexvoteAuto.panelText({ round: 7, roundEndsAt: "2026-12-20T15:00:00.000Z", autoVote: { mode: "rotate", enabled: true, votedThisRound: true, symbol: "HODL" }, tokens: [{}], on: [] });
+  assert.match(t, /Round 7: your vote went to \$HODL/);
+  assert.match(t, /Next vote: when round 8 starts \(2026-12-20 15:00 UTC\)/);
 });
 
 test("a non-admin is refused and DexVote is never asked", async () => {
   const h = harness();
   const before = seen.length;
   await h.tap("dva", STRANGER);
-  await h.tap(`dva:s:${TOKEN_ID}`, STRANGER);
+  await h.tap("dva:on", STRANGER);
   assert.strictEqual(seen.length, before);
   assert.match(String(h.last("answerCallbackQuery").payload.text), /Admins only/);
 });

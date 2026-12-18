@@ -251,13 +251,13 @@ function createJobs(telegram, poster, { log = console } = {}) {
         .catch((e) => log.warn(`[jobs] auto vote report to ${ch}: ${errText(e)}`))
     );
   }
-  const onAutoOn = async ({ voter, symbol }) => {
+  const onAutoOn = async ({ voter, symbol, rotate }) => {
     const cfg = await Config.get();
-    autoVoteReport(render.autoVoteSwitchText({ cfg, on: true, who: render.autoVoter({ username: voter.username, firstName: voter.first_name, _id: voter.id }), symbol }));
+    autoVoteReport(render.autoVoteSwitchText({ cfg, on: true, who: render.autoVoter({ username: voter.username, firstName: voter.first_name, _id: voter.id }), symbol, rotate }));
   };
   const onAutoOff = async ({ doc }) => {
     const cfg = await Config.get();
-    autoVoteReport(render.autoVoteSwitchText({ cfg, on: false, who: render.autoVoter(doc), symbol: doc.symbol }));
+    autoVoteReport(render.autoVoteSwitchText({ cfg, on: false, who: render.autoVoter(doc), symbol: doc.symbol, rotate: doc.mode === "rotate" }));
   };
 
   let autoListening = false;

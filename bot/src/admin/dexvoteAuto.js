@@ -1,8 +1,9 @@
 // ⚡ DexVote Auto Vote — the ONE place auto vote is turned on (operator,
 // 2026-12-18: "auto vote itu khusus admin di adminbot bukan untuk publik").
 //
-// Each admin sets THEIR OWN auto vote: DexVote casts that admin's single vote
-// for one token, once per 48 h round, through the same castVote() as every
+// Each admin turns THEIR OWN auto vote ON or OFF, and picks nothing: DexVote
+// casts that admin's single vote once per 48 h round for the DexRank token that
+// waited longest for an auto vote (so every token on the board gets its turn), through the same castVote() as every
 // other vote (ban, cooldown, pause). It never votes for anyone else, and it
 // never casts more than one vote per admin per round.
 //
@@ -57,20 +58,43 @@ function createClient({ url = urlFrom(), secret = process.env.DEXVOTE_RELAY_SECR
 const sym = (s) => `$${escapeHtml(String(s || "TOKEN").replace(/^\$+/, ""))}`;
 const who = (d) => (d.username ? `@${escapeHtml(d.username)}` : escapeHtml(d.firstName || d.userId));
 
+function fmtUtc(d) {
+  if (!d) return "";
+  const t = new Date(d);
+  return Number.isFinite(t.getTime()) ? `${t.toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+}
+
 function panelText(data) {
   const a = data.autoVote;
   const lines = ["⚡ <b>DexVote Auto Vote</b> · admins only", ""];
   if (a && a.enabled) {
-    lines.push(`✅ <b>Your auto vote: ON</b> for ${sym(a.symbol)}`);
-    lines.push(a.votedThisRound ? `✅ Your vote is in for round ${escapeHtml(data.round)}.` : "⏳ Your vote goes in within a minute.");
+    lines.push(a.mode === "rotate" ? "✅ <b>Your auto vote: ON</b> · every DexRank token in turn" : `✅ <b>Your auto vote: ON</b> for ${sym(a.symbol)}`);
+    if (a.votedThisRound) {
+      lines.push(`✅ Round ${escapeHtml(data.round)}: your vote went to ${sym(a.symbol)}.`);
+      const next = fmtUtc(data.roundEndsAt);
+      if (next) lines.push(`⏳ Next vote: when round ${escapeHtml(Number(data.round) + 1)} starts (${next}).`);
+    } else {
+      lines.push("⏳ Your vote for this round goes in within a minute.");
+    }
     if (a.lastError) lines.push(`⚠️ ${escapeHtml(a.lastError)}`);
   } else {
-    lines.push("▫️ <b>Your auto vote: OFF.</b> Pick a token below.");
+    lines.push("▫️ <b>Your auto vote: OFF.</b>");
   }
-  lines.push("", "<i>DexVote casts YOUR own vote for that token once every round (48 h). One vote per admin per round, shown on DexRank as an auto vote. Reported in the auto vote channel.</i>");
+  lines.push(
+    "",
+    "<b>How it works</b>",
+    "• Turn it ON once. You pick nothing.",
+    "• Every round (48 h) DexVote casts YOUR one vote for the DexRank token that has waited longest for an auto vote. A token that never had one goes first.",
+    "• So over the rounds, and across every admin who has it on, every token on the board gets votes.",
+    "• Checked every minute: your vote goes in within a minute of turning it ON and of each new round. Never more than ONE vote per admin per round.",
+    "• Each vote is shown on DexRank as an auto vote, reported in the auto vote channel, and you get a DM from @dexvrabot."
+  );
   if (data.on && data.on.length) {
     lines.push("", `<b>Admins with auto vote on (${data.on.length})</b>`);
-    for (const d of data.on.slice(0, 15)) lines.push(`• ${who(d)} → ${sym(d.symbol)}${d.lastError ? ` ⚠️ ${escapeHtml(d.lastError)}` : ""}`);
+    for (const d of data.on.slice(0, 15)) {
+      const what = d.mode === "rotate" ? `rotating${d.symbol ? `, last ${sym(d.symbol)}` : ""}` : sym(d.symbol);
+      lines.push(`• ${who(d)} → ${what}${d.lastError ? ` ⚠️ ${escapeHtml(d.lastError)}` : ""}`);
+    }
   }
   if (!data.tokens || !data.tokens.length) lines.push("", "No token is on DexRank yet.");
   return lines.join("\n");
@@ -78,19 +102,11 @@ function panelText(data) {
 
 function panelKb(data) {
   const a = data.autoVote;
-  const rows = [];
-  const toks = data.tokens || [];
-  for (let i = 0; i < toks.length; i += 2) {
-    rows.push(
-      toks.slice(i, i + 2).map((t) => {
-        const on = a && a.enabled && a.tokenKey === t.tokenKey;
-        return Markup.button.callback(`${on ? "✅" : `#${t.rank}`} ${sym(t.symbol).slice(0, 18)}`, `dva:s:${t.id}`);
-      })
-    );
-  }
-  if (a && a.enabled) rows.push([Markup.button.callback("❌ Turn my auto vote off", "dva:off")]);
-  rows.push([Markup.button.callback("🔄 Refresh", "dva:r"), Markup.button.callback("⬅️ Back", "home")]);
-  return Markup.inlineKeyboard(rows);
+  const on = a && a.enabled && a.mode === "rotate";
+  return Markup.inlineKeyboard([
+    [on ? Markup.button.callback("❌ Turn auto vote OFF", "dva:off") : Markup.button.callback("✅ Turn auto vote ON", "dva:on")],
+    [Markup.button.callback("🔄 Refresh", "dva:r"), Markup.button.callback("⬅️ Back", "home")],
+  ]);
 }
 
 /** Registers the panel on the admin bot. `guard` = admin + private chat. */
@@ -108,12 +124,12 @@ function register(bot, { guard, edit, call = createClient() }) {
     ctx.answerCbQuery().catch(() => {});
     await show(ctx);
   });
-  bot.action(/^dva:s:([a-f0-9]{24})$/, async (ctx) => {
+  bot.action("dva:on", async (ctx) => {
     if (!guard(ctx)) return;
     const f = ctx.from;
     try {
-      const r = await call({ action: "set", voter: { id: String(f.id), username: f.username || "", first_name: f.first_name || "" }, tokenId: ctx.match[1] });
-      ctx.answerCbQuery(`✅ Auto vote on for ${String(r.autoVote && r.autoVote.symbol ? `$${r.autoVote.symbol}` : "the token")}`).catch(() => {});
+      await call({ action: "on", voter: { id: String(f.id), username: f.username || "", first_name: f.first_name || "" } });
+      ctx.answerCbQuery("✅ Auto vote is ON: every DexRank token in turn").catch(() => {});
     } catch (e) {
       ctx.answerCbQuery(`❌ ${e.message}`.slice(0, 190), { show_alert: true }).catch(() => {});
     }
