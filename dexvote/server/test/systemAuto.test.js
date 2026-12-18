@@ -311,7 +311,7 @@ test("every surface that shows a system number says what it is, and never adds i
   // the post that announces ONE point: the system number and the votes apart, labelled, never the vote wording
   const post = render.systemPointCaption({ token: { symbol: "T1", chain: "bsc", tokenAddress: addr(1) }, standing: await standing(key(1)), cfg: {}, count: 7 });
   expect(post).toMatch(/^✨ <b>System point for <a [^>]*>\$T1<\/a><\/b>/);
-  expect(post).toMatch(/System:<\/b> \+7 this round \(not votes\)/);
+  expect(post).toMatch(/System:<\/b><\/u> \+7 this round \(not votes\)/);
   expect(post).toMatch(/Total Dexvotes:<\/b><\/u> 3 /); // never 10
   expect(post).not.toMatch(/\b10\b/);
   expect(post).toContain(render.SYSTEM_LEGEND);

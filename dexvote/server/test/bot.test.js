@@ -661,12 +661,12 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
     expect(posts.length).toBeGreaterThanOrEqual(1);
     for (const text of posts) {
       expect(text).toMatch(/System point for <a [^>]*>\$ONE<\/a>/);
-      expect(text).toMatch(/System:<\/b> \+[12] this round \(not votes\)/);
+      expect(text).toMatch(/System:<\/b><\/u> \+[12] this round \(not votes\)/);
       expect(text).toMatch(/Total Dexvotes:<\/b><\/u> 0 /);
       expect(text).toMatch(/They are not votes/);
       expect(text).not.toMatch(/new Dexvote/);
     }
-    expect(posts.some((text) => /System:<\/b> \+2 this round/.test(text))).toBe(true);
+    expect(posts.some((text) => /System:<\/b><\/u> \+2 this round/.test(text))).toBe(true);
     // this harness has no DexVote clip: the post is text, never the drawn "NEW DEXVOTE" banner photo
     expect(sent("sendPhoto").filter((c) => String(c.payload.chat_id) === String(GROUP.id))).toHaveLength(0);
 

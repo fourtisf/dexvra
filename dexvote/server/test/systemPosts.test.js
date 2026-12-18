@@ -127,13 +127,31 @@ test("a system point is announced in the channel and in EVERY group that runs th
 });
 
 test("it is announced AS A SYSTEM POINT: its own caption, the votes apart, the legend; never the vote wording", async () => {
-  await Token.create({ ...BASE, groupId: "-1002", totalVotes: 5, periodVotes: 5 });
+  const doc = await Token.create({ ...BASE, groupId: "-1002", totalVotes: 5, periodVotes: 5 });
+  await Token.create({ tokenKey: "bsc:0xtop", chain: "bsc", tokenAddress: "0xtop", symbol: "TOP", groupId: "-1009", totalVotes: 8, periodVotes: 8 });
   await poster.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 37 });
   await settle();
   expect(calls).toHaveLength(2);
+
+  // "seperti ini": the vote post's LAYOUT, line for line (Total Dexvotes, DexRank, the cooldown line, the Top 3
+  // block). Take away the two lines a system post adds and only the HEADLINE differs from a vote post.
+  const token = doc.toObject();
+  const vote = render.voteCaption({ token, ...(await poster.context(token)) }).split("\n");
+  const sys = calls[0].caption.split("\n");
+  const added = sys.filter((l) => /<b>System:<\/b>|They are not votes/.test(l));
+  expect(added).toHaveLength(2);
+  const rest = sys.filter((l) => !added.includes(l));
+  while (rest[rest.length - 1] === "") rest.pop();
+  expect(rest.slice(1)).toEqual(vote.slice(1));
+  expect(vote[0]).toMatch(/has received a new Dexvote!/);
+  expect(rest[0]).toMatch(/System point for/);
+  expect(calls[0].caption).toMatch(/Each user gets to dexvote every \d+ seconds/);
+  // the Top 3 block is votes only: 8 and 5, no system number in it
+  expect(calls[0].caption).toMatch(/Top 3 on DexRank<\/b>\n.*\$TOP<\/a>.* — 8\n.*\$MULTI<\/a>.* — 5<\/blockquote>/);
+
   for (const c of calls) {
     expect(c.caption).toMatch(/<b>System point for <a [^>]*>\$MULTI<\/a><\/b>/);
-    expect(c.caption).toMatch(/System:<\/b> \+37 this round \(not votes\)/);
+    expect(c.caption).toMatch(/System:<\/b><\/u> \+37 this round \(not votes\)/);
     expect(c.caption).toMatch(/Total Dexvotes:<\/b><\/u> 5 /); // the real votes, not 5 + 37
     expect(c.caption).not.toMatch(/42/);
     expect(c.caption).toContain(render.SYSTEM_LEGEND);
@@ -304,7 +322,7 @@ test("a chat that is busy gets the LATEST number once, not a backlog", async () 
   } finally {
     telegram.sendAnimation = send;
   }
-  expect(calls.map((c) => (c.caption.match(/System:<\/b> \+(\d+)/) || [])[1])).toEqual(["1", "3"]);
+  expect(calls.map((c) => (c.caption.match(/System:<\/b><\/u> \+(\d+)/) || [])[1])).toEqual(["1", "3"]);
 });
 
 test("THE MINUTE JOB announces each point it adds, right away, and nothing while the switch is off", async () => {
@@ -322,7 +340,7 @@ test("THE MINUTE JOB announces each point it adds, right away, and nothing while
     await settle();
     const first = calls.filter((c) => /System point for/.test(c.caption));
     expect(first.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(first[0].caption).toMatch(/System:<\/b> \+1 this round/);
+    expect(first[0].caption).toMatch(/System:<\/b><\/u> \+1 this round/);
 
     calls = [];
     expect((await jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // inside the minute: no point, no post
@@ -333,7 +351,7 @@ test("THE MINUTE JOB announces each point it adds, right away, and nothing while
     await settle();
     const second = calls.filter((c) => /System point for/.test(c.caption));
     expect(second.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(second[0].caption).toMatch(/System:<\/b> \+2 this round/);
+    expect(second[0].caption).toMatch(/System:<\/b><\/u> \+2 this round/);
     // the votes did not move
     expect(await Token.findOne({ groupId: "-1002" }).lean()).toMatchObject({ totalVotes: 4, periodVotes: 4 });
     expect(await Vote.countDocuments()).toBe(0);
