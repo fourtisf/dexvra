@@ -569,11 +569,6 @@ function reportsSummaryText({ windows, sources, generatedAt }) {
 }
 
 // ── Auto vote (services/autoVote.js) ─────────────────────────────────────
-/** What a member of the public sees for /dvauto and the old auto vote buttons. */
-function autoVoteAdminOnlyText({ cfg }) {
-  return `${emoji(cfg, "info")} <b>Auto vote is for Dexvra admins only.</b>\n\nVote by hand with the ⚡ Dexvote button: one vote per round counts the same.`;
-}
-
 /** DM after an auto vote counted. */
 function autoVoteCastText({ cfg, token, standing, round }) {
   return [
@@ -675,7 +670,6 @@ module.exports = {
   reportActivationText,
   reportsSummaryText,
   buyerHandle,
-  autoVoteAdminOnlyText,
   autoVoteCastText,
   autoVoteSkipText,
 };

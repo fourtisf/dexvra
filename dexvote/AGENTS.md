@@ -232,8 +232,8 @@ Read `README.md` first; it documents every behaviour.
   turns it on for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`, guarded by
   `isAdminUser`), which calls `POST /internal/autovote` (`app.js`, relay secret, root only) and marks the document
   `byAdmin`. `runDue` casts `byAdmin` documents only; public ones from before are turned off at start
-  (`retirePublic`). The public has NO way in: `/dvauto` and old `dv_auto*` buttons only say "admins only", no launcher
-  or website button, no `/api/me/autovote`. DexVote casts THAT admin's own vote once per round, through `castVote()`
+  (`retirePublic`). The public has NO way in, and @dexvrabot has no auto vote at all: no `/dvauto` (removed, it gets no
+  answer), old `dv_auto*` buttons are answered silently and do nothing, no launcher or website button, no `/api/me/autovote`. DexVote casts THAT admin's own vote once per round, through `castVote()`
   with `source: "auto"` (ban, rate limit, cooldown, pause all apply). Do not add a public route back. Keep it that way:
   - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not
     give a second vote that round (`lastRound` is kept);

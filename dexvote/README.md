@@ -86,8 +86,8 @@ banners instead of being rejected by Telegram.
 **Admins only** (operator, 2026-12-18). A Dexvra admin (`ADMIN_IDS` / admin usernames of the main bot) turns on
 **auto vote** for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`). The admin bot
 calls DexVote's `POST /internal/autovote` on this box with the relay secret (root only, never behind dexvra.io).
-The public has no auto vote: `/dvauto` and the buttons of old panels only answer "Auto vote is for Dexvra admins
-only", the launcher and the website have no auto vote button, and there is no public API route. Auto votes turned on
+@dexvrabot has no auto vote at all (operator, 2026-12-18): no `/dvauto` (it gets no answer), the buttons of old
+panels do nothing, the launcher and the website have no auto vote button, and there is no public API route. Auto votes turned on
 by the public before that are never cast and are turned off at start (`autoVote.retirePublic`). From then on DexVote
 casts **that admin's own vote** for the token once every round.
 - **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
@@ -258,7 +258,6 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | `/dvsetup [CA] [chain]` | group admin | group (or DM: group picker) |
 | `/delact` | group admin | group |
 | `/dexrank` (Top 50), `/dextrending` (last 24h) | everyone | anywhere |
-| `/dvauto` (answers that auto vote is admins-only, set in @dexvraadminbot) | everyone | anywhere |
 | `/start`, `/help` | everyone | anywhere |
 | `/dvsettings` + shortcuts above, `/dvinvoices` | operator (`ADMIN_IDS`) | DM |
 | `/dvban`, `/dvunban`, `/dvpause`, `/dvresume`, `/dvset`, `/dvprice`, `/dvbanner`, `/dvnewround` | operator | DM (quick commands, same settings as the panel) |
