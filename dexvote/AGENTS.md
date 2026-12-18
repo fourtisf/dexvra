@@ -108,6 +108,10 @@ Read `README.md` first; it documents every behaviour.
 - **Every vote reaches the channel:** a vote on a token in NO group (a seeded token voted from the website or the
   Mini App) is posted to @dexvravote by `poster.postChannelVote`; before, it reached no chat at all
   (`test/channelVote.test.js`, the one test that turns the channel on).
+- **Every group that runs the token hears the vote** (`poster.announceVote`, 2026-12-18): a vote from the website, the
+  Mini App or any group posts the vote banner in EVERY group where that token is active, and once in the channel.
+  `castVote()` counts it on one Token document; before, only that document's group got the banner, and a website vote
+  that landed on the seed document reached no group at all (`test/channelVote.test.js`).
 - **Speed:** the channel copy of a vote is queued BEFORE the group post (it used to wait for it), and the main bot
   uploads each clip file ONCE: later posts reuse the sent media (`bot/src/gramjs.js` media cache, keyed by path, size
   and mtime; a refused copy is uploaded again). Each channel vote logs its lag:
