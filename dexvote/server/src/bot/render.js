@@ -611,8 +611,13 @@ function autoVoteReportText({ cfg, round, cast = [], skipped = [], cap = 25 }) {
 }
 
 /** The auto vote channel's note when someone turns auto vote on or off. */
-function autoVoteSwitchText({ cfg, on, who, symbol }) {
+function autoVoteSwitchText({ cfg, on, who, symbol, rotate = false }) {
   const s = esc(String(symbol || "").replace(/^\$+/, ""));
+  if (rotate) {
+    return on
+      ? `${emoji(cfg, "success")} <b>Auto vote ON</b>: ${who} → every DexRank token in turn (one vote each round)`
+      : `${emoji(cfg, "warning")} <b>Auto vote OFF</b>: ${who} (was rotating)`;
+  }
   return on
     ? `${emoji(cfg, "success")} <b>Auto vote ON</b>: ${who} → $${s} (one vote each round)`
     : `${emoji(cfg, "warning")} <b>Auto vote OFF</b>: ${who} (was $${s})`;

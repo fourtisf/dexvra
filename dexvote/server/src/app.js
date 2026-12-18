@@ -70,6 +70,7 @@ function createApp({ relaySecret } = {}) {
   // the relay secret. Root only, like /internal/telegram: never reachable from
   // dexvra.io's proxy (that forwards /dexvote/* only).
   //   {action:"panel", userId}             → the admin's auto vote, top tokens, who has it on
+  //   {action:"on", voter:{id,…}}           → on, rotating: each round the token that waited longest
   //   {action:"set", voter:{id,…}, tokenId} → on (or moved) for that token, the admin's own vote
   //   {action:"off", userId}               → off
   app.post("/internal/autovote", express.json({ limit: "8kb" }), async (req, res) => {
@@ -89,9 +90,10 @@ function createApp({ relaySecret } = {}) {
         return res.json({
           ok: true,
           round: cfg.roundNumber,
+          roundEndsAt: cfg.periodStartedAt ? new Date(new Date(cfg.periodStartedAt).getTime() + (cfg.periodDays || 2) * 86400000) : null,
           autoVote: auto,
           tokens: rows.map((r) => ({ id: String(r.id), tokenKey: r.tokenKey, symbol: r.symbol, chain: r.chain, rank: r.rank, votes: r.periodVotes })),
-          on: on.map((d) => ({ userId: d._id, username: d.username, firstName: d.firstName, symbol: d.symbol, lastVotedAt: d.lastVotedAt, lastError: d.lastError })),
+          on: on.map((d) => ({ userId: d._id, username: d.username, firstName: d.firstName, mode: d.mode || "token", symbol: d.symbol, lastVotedAt: d.lastVotedAt, lastError: d.lastError })),
         });
       }
       if (b.action === "set") {
@@ -103,6 +105,13 @@ function createApp({ relaySecret } = {}) {
         if (!doc || !doc.active) return res.status(404).json({ ok: false, error: "This token is not on DexRank any more" });
         const voter = { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
         return res.json({ ok: true, autoVote: await autoVote.set(voter, doc.tokenKey) });
+      }
+      if (b.action === "on") {
+        const v = b.voter || {};
+        const id = idOf(v.id);
+        if (!id) return res.status(400).json({ ok: false, error: "voter.id required" });
+        const voter = { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
+        return res.json({ ok: true, autoVote: await autoVote.setRotate(voter) });
       }
       if (b.action === "off") {
         const userId = idOf(b.userId);

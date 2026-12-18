@@ -4,7 +4,11 @@
  *
  *   who     Dexvra ADMINS only (operator, 2026-12-18): turned on from
  *           @dexvraadminbot through POST /internal/autovote, never by the public
- *   on      the admin picks a token; it is THAT admin's own vote
+ *   on      the admin turns it ON (rotate: no token to pick) or picks one token; it is
+ *           THAT admin's own vote either way
+ *   rotate  each round the vote goes to the board token that has waited longest for
+ *           an auto vote (never first, ties at random), so over the rounds and the
+ *           admins every token on DexRank gets one. Still ONE vote per admin per round.
  *   round   at most ONE auto vote per voter per round, claimed atomically
  *           (`lastRound != n` → n), then cast through castVote() with
  *           source "auto": ban, rate limit, cooldown and pause all apply
@@ -19,6 +23,7 @@
 const { AutoVote, Token, Config, Vote } = require("../models");
 const { castVote, VoteError } = require("./voteService");
 const { rolloverIfExpired } = require("./rounds");
+const { rankRows } = require("./leaderboard");
 
 const PER_RUN = 50;
 
@@ -40,6 +45,7 @@ class AutoVoteError extends Error {
 function view(doc, round) {
   if (!doc) return null;
   return {
+    mode: doc.mode || "token",
     tokenKey: doc.tokenKey,
     symbol: doc.symbol,
     enabled: Boolean(doc.enabled),
@@ -86,6 +92,47 @@ async function set(voter, tokenKey) {
   return now;
 }
 
+/**
+ * Turn auto vote ON in rotate mode for `voter`: no token to pick. Each round
+ * runDue gives this voter's ONE vote to the board token that waited longest.
+ * Switching modes does not give a second vote that round: `lastRound` is kept.
+ */
+async function setRotate(voter) {
+  if (!voter || !voter.id) throw new AutoVoteError("NO_AUTH", "Log in first");
+  await AutoVote.updateOne(
+    { _id: String(voter.id) },
+    {
+      $set: { mode: "rotate", username: voter.username || "", firstName: voter.first_name || "", enabled: true, byAdmin: true, lastError: "" },
+      $setOnInsert: { tokenKey: "", symbol: "", lastRound: 0, lastVotedAt: null },
+    },
+    { upsert: true }
+  );
+  const now = await get(voter.id);
+  emit("on", { voter, rotate: true, symbol: "", tokenKey: "" });
+  return now;
+}
+
+/**
+ * The board tokens for a rotating auto vote, best first: never given an auto
+ * vote first, then the one whose last auto vote is OLDEST; ties at random. The
+ * vote log is the memory, so the next admin in the same run (whose vote was
+ * just logged) gets the next token.
+ */
+async function rotateOrder({ limit = 50 } = {}) {
+  const { rows } = await rankRows({ limit });
+  const live = rows.filter((r) => !r.paused);
+  if (!live.length) return [];
+  const last = await Vote.aggregate([
+    { $match: { source: "auto", tokenKey: { $in: live.map((r) => r.tokenKey) } } },
+    { $group: { _id: "$tokenKey", at: { $max: "$createdAt" } } },
+  ]);
+  const at = new Map(last.map((l) => [l._id, new Date(l.at).getTime()]));
+  return live
+    .map((r) => ({ r, t: at.has(r.tokenKey) ? at.get(r.tokenKey) : -1, k: Math.random() }))
+    .sort((a, b) => a.t - b.t || a.k - b.k)
+    .map((x) => x.r);
+}
+
 /** Turn it off. The setting is kept (off), so the voter sees what it was. */
 async function clear(userId) {
   const before = await AutoVote.findOne({ _id: String(userId) }).lean();
@@ -122,7 +169,7 @@ async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
     if (!claimed) continue;
     const voter = { id: claimed._id, username: claimed.username, first_name: claimed.firstName };
     try {
-      const r = await castVote({ tokenKey: claimed.tokenKey, voter, source: "auto" });
+      const r = claimed.mode === "rotate" ? await castRotate(claimed, voter) : await castVote({ tokenKey: claimed.tokenKey, voter, source: "auto" });
       await AutoVote.updateOne({ _id: claimed._id }, { $set: { lastVotedAt: new Date(), lastError: "" } });
       out.cast += 1;
       if (onVote) onVote(r, claimed);
@@ -155,9 +202,34 @@ async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
   return out;
 }
 
+/**
+ * One rotating auto vote: the token that waited longest, else the next one when
+ * that token cannot take a vote (paused, removed, this voter's cooldown). The
+ * pick is written on the document (tokenKey, symbol) for the reports and the DM.
+ */
+async function castRotate(doc, voter) {
+  const order = await rotateOrder();
+  if (!order.length) throw new VoteError("NOT_FOUND", "No token is on DexRank yet");
+  let lastErr = null;
+  for (const t of order.slice(0, 5)) {
+    try {
+      const r = await castVote({ tokenKey: t.tokenKey, voter, source: "auto" });
+      const symbol = String(t.symbol || "").replace(/^\$+/, "");
+      await AutoVote.updateOne({ _id: doc._id }, { $set: { tokenKey: t.tokenKey, symbol } });
+      doc.tokenKey = t.tokenKey;
+      doc.symbol = symbol;
+      return r;
+    } catch (e) {
+      if (!(e instanceof VoteError) || e.code === "BANNED" || e.code === "RATE_LIMIT") throw e;
+      lastErr = e; // PAUSED / NOT_FOUND / COOLDOWN on this token: the next one
+    }
+  }
+  throw lastErr;
+}
+
 /** tokenKey → how many voters have auto vote on for it (the admin panel, the board). */
 async function countsByToken() {
-  const rows = await AutoVote.aggregate([{ $match: { enabled: true, byAdmin: true } }, { $group: { _id: "$tokenKey", n: { $sum: 1 } } }]);
+  const rows = await AutoVote.aggregate([{ $match: { enabled: true, byAdmin: true, mode: { $ne: "rotate" } } }, { $group: { _id: "$tokenKey", n: { $sum: 1 } } }]);
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
 }
 
@@ -188,4 +260,4 @@ async function castThisRound(since) {
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
 }
 
-module.exports = { events, get, set, clear, runDue, countsByToken, castThisRound, retirePublic, listOn, AutoVoteError, PER_RUN };
+module.exports = { events, get, set, setRotate, rotateOrder, clear, runDue, countsByToken, castThisRound, retirePublic, listOn, AutoVoteError, PER_RUN };

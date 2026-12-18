@@ -175,3 +175,42 @@ test("internal route: relay secret only; the admin bot sets, reads and clears th
   expect(off.body.autoVote).toMatchObject({ enabled: false });
   await call({ action: "nope" }).expect(400);
 });
+
+test("rotate: no token picked; each admin's ONE vote goes to the token that waited longest, so the board takes turns", async () => {
+  await autoVote.setRotate(alice);
+  await autoVote.setRotate(bob);
+  expect((await autoVote.get("1")).mode).toBe("rotate");
+  const r1 = await autoVote.runDue({ log: quiet });
+  expect(r1.cast).toBe(2);
+  // two admins, two tokens: one vote each, never both on one token while another waited
+  expect([await votesOf(one), await votesOf(two)]).toEqual([1, 1]);
+  expect(await Vote.countDocuments({ source: "auto" })).toBe(2);
+  expect((await autoVote.runDue({ log: quiet })).cast).toBe(0); // once a round
+
+  // next round: alice alone; the token whose last auto vote is OLDEST goes first
+  await autoVote.clear("2");
+  const firstKey = (await Vote.find({ source: "auto" }).sort({ createdAt: 1 }).lean())[0].tokenKey;
+  await Cooldown.deleteMany({});
+  await rolloverIfExpired({ force: true });
+  // a rollover tops the board up with seeds; this test is about the two tokens it started with
+  await Token.deleteMany({ _id: { $nin: [one._id, two._id] } });
+  expect((await autoVote.runDue({ log: quiet })).cast).toBe(1);
+  expect((await AutoVote.findById("1").lean()).tokenKey).toBe(firstKey);
+});
+
+test("rotate: a paused token is passed over for the next one", async () => {
+  await Token.updateOne({ _id: one._id }, { $set: { paused: true } });
+  await autoVote.setRotate(alice);
+  expect((await autoVote.runDue({ log: quiet })).cast).toBe(1);
+  expect(await votesOf(two)).toBe(1);
+  expect(await votesOf(one)).toBe(0);
+});
+
+test("internal route: action on turns the admin's rotating auto vote on", async () => {
+  const on = await request(app).post("/internal/autovote").set("x-dexvote-relay-secret", SECRET).send({ action: "on", voter: { id: "1", username: "alice" } }).expect(200);
+  expect(on.body.autoVote).toMatchObject({ mode: "rotate", enabled: true });
+  expect((await AutoVote.findById("1").lean()).byAdmin).toBe(true);
+  const panel = await request(app).post("/internal/autovote").set("x-dexvote-relay-secret", SECRET).send({ action: "panel", userId: "1" }).expect(200);
+  expect(panel.body.on[0]).toMatchObject({ mode: "rotate" });
+  expect(panel.body.roundEndsAt).toBeTruthy();
+});
