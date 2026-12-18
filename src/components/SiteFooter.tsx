@@ -17,6 +17,7 @@ import {
   INSTAGRAM_HANDLE,
   INSTAGRAM_URL,
 } from "@/config/brand";
+import { TELEGRAM_GROUP_URL } from "@/config/socials";
 import { Logo } from "./Logo";
 import { SocialIcon } from "./SocialIcon";
 
@@ -112,10 +113,17 @@ export function SiteFooter() {
             )}
           </nav>
         ))}
+        {/* 2026-12-18, "Add Support column": the address used to sit only in the legal line, small and grey. */}
+        <nav className="sfoot-col" aria-label="Support">
+          <h3>Support</h3>
+          <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>
+          <a href={TELEGRAM_GROUP_URL} target="_blank" rel="noopener noreferrer">
+            Community group
+          </a>
+        </nav>
       </div>
       <div className="sfoot-bar">
         <span>© 2026 {BRAND_NAME}. Do your own research: nothing here is financial advice.</span>
-        <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>
       </div>
     </footer>
   );
