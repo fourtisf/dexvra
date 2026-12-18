@@ -6,9 +6,9 @@
  *           @dexvraadminbot through POST /internal/autovote, never by the public
  *   on      the admin turns it ON (rotate: no token to pick) or picks one token; it is
  *           THAT admin's own vote either way
- *   rotate  each round the vote goes to the board token that has waited longest for
- *           an auto vote (never first, ties at random), so over the rounds and the
- *           admins every token on DexRank gets one. Still ONE vote per admin per round.
+ *   rotate  each round the vote goes to a board token drawn at random, weighted by
+ *           √(its REAL votes this round + 1): busier tokens are picked more often,
+ *           small ones still get some. Still ONE vote per admin per round.
  *   round   at most ONE auto vote per voter per round, claimed atomically
  *           (`lastRound != n` → n), then cast through castVote() with
  *           source "auto": ban, rate limit, cooldown and pause all apply
@@ -113,23 +113,39 @@ async function setRotate(voter) {
 }
 
 /**
- * The board tokens for a rotating auto vote, best first: never given an auto
- * vote first, then the one whose last auto vote is OLDEST; ties at random. The
- * vote log is the memory, so the next admin in the same run (whose vote was
- * just logged) gets the next token.
+ * A token's weight for a rotating auto vote: √(real votes this round + 1)
+ * (operator, 2026-12-18: "berbobot asli", the square root option). REAL votes
+ * only: the auto votes are taken out, or auto votes would raise their own odds.
+ * The +1 gives a token with no real vote yet a chance; the square root keeps
+ * the order (more real votes → picked more often) without starving the small
+ * ones. With real votes 55/47/33/21/14/9/6/4/2/1 the odds are about
+ * 18.7/17.3/14.6/11.7/9.7/7.9/6.6/5.6/4.3/3.5 %. The draw is random every time,
+ * so the auto votes a token ends up with are uneven numbers, never a fixed share.
  */
-async function rotateOrder({ limit = 50 } = {}) {
-  const { rows } = await rankRows({ limit });
+function weightOf(realVotes) {
+  return Math.sqrt(Math.max(0, Number(realVotes) || 0) + 1);
+}
+
+/**
+ * The board tokens for a rotating auto vote, in the order to try them: a
+ * weighted draw without replacement (key = u^(1/w), highest first), so the
+ * first entry is token i with probability w_i / Σw, and the rest are the
+ * fallbacks when a pick cannot take the vote. Paused tokens are left out.
+ * `rng` is for tests.
+ */
+async function rotateOrder({ limit = 50, rng = Math.random } = {}) {
+  const [{ rows }, cfg] = await Promise.all([rankRows({ limit }), Config.get()]);
   const live = rows.filter((r) => !r.paused);
   if (!live.length) return [];
-  const last = await Vote.aggregate([
-    { $match: { source: "auto", tokenKey: { $in: live.map((r) => r.tokenKey) } } },
-    { $group: { _id: "$tokenKey", at: { $max: "$createdAt" } } },
-  ]);
-  const at = new Map(last.map((l) => [l._id, new Date(l.at).getTime()]));
+  const auto = await castThisRound(cfg.periodStartedAt);
   return live
-    .map((r) => ({ r, t: at.has(r.tokenKey) ? at.get(r.tokenKey) : -1, k: Math.random() }))
-    .sort((a, b) => a.t - b.t || a.k - b.k)
+    .map((r) => {
+      const real = Math.max(0, (r.periodVotes || 0) - (auto[r.tokenKey] || 0));
+      const w = weightOf(real);
+      const u = Math.min(Math.max(rng(), 1e-12), 1);
+      return { r, key: Math.pow(u, 1 / w) };
+    })
+    .sort((x, y) => y.key - x.key)
     .map((x) => x.r);
 }
 
@@ -203,7 +219,7 @@ async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
 }
 
 /**
- * One rotating auto vote: the token that waited longest, else the next one when
+ * One rotating auto vote: the weighted pick (rotateOrder), else the next one when
  * that token cannot take a vote (paused, removed, this voter's cooldown). The
  * pick is written on the document (tokenKey, symbol) for the reports and the DM.
  */
@@ -260,4 +276,4 @@ async function castThisRound(since) {
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
 }
 
-module.exports = { events, get, set, setRotate, rotateOrder, clear, runDue, countsByToken, castThisRound, retirePublic, listOn, AutoVoteError, PER_RUN };
+module.exports = { events, get, set, setRotate, rotateOrder, weightOf, clear, runDue, countsByToken, castThisRound, retirePublic, listOn, AutoVoteError, PER_RUN };

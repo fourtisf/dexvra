@@ -3,7 +3,7 @@
 //
 // Each admin turns THEIR OWN auto vote ON or OFF, and picks nothing: DexVote
 // casts that admin's single vote once per 48 h round for the DexRank token that
-// waited longest for an auto vote (so every token on the board gets its turn), through the same castVote() as every
+// is drawn at random, weighted by √(its real votes + 1), through the same castVote() as every
 // other vote (ban, cooldown, pause). It never votes for anyone else, and it
 // never casts more than one vote per admin per round.
 //
@@ -84,8 +84,8 @@ function panelText(data) {
     "",
     "<b>How it works</b>",
     "• Turn it ON once. You pick nothing.",
-    "• Every round (48 h) DexVote casts YOUR one vote for the DexRank token that has waited longest for an auto vote. A token that never had one goes first.",
-    "• So over the rounds, and across every admin who has it on, every token on the board gets votes.",
+    "• Every round (48 h) DexVote casts YOUR one vote for a DexRank token drawn at random, weighted by √(its real votes + 1): busier tokens are picked more often, small ones still get some.",
+    "• Every pick is a fresh draw, so the auto votes each token gets are uneven, never a fixed share.",
     "• Checked every minute: your vote goes in within a minute of turning it ON and of each new round. Never more than ONE vote per admin per round.",
     "• Each vote is shown on DexRank as an auto vote, reported in the auto vote channel, and you get a DM from @dexvrabot."
   );
