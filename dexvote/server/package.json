@@ -12,7 +12,8 @@
     "dev": "node --watch src/index.js",
     "test": "jest --runInBand",
     "mail:check": "node scripts/mail-check.js",
-    "mail:setup": "node scripts/mail-setup.js"
+    "mail:setup": "node scripts/mail-setup.js",
+    "video:status": "node scripts/video-status.js"
   },
   "jest": {
     "testEnvironment": "node",

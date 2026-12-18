@@ -178,7 +178,12 @@ Read `README.md` first; it documents every behaviour.
     votes, busiest first, at most 3 in the queue (seeded tokens are never activated, so nothing else rendered theirs);
   - the generic clip posted until a token's render is ready (or while the renderer is down) is the SAME intro's opening:
     diamond → DexVote logo, held (`node video/render.js --scene brand --gif --out server/assets/vote.mp4`). The old
-    diamond "+1" clip (`scene-vote.html`) is no longer used. `poster.sendBanner` falls back to the
+    diamond "+1" clip (`scene-vote.html`) is no longer used.
+  - **So it cannot happen silently again:** every vote post that could not use the token's own video is noted; a token
+    still on the generic clip 30 min later (`DEXVOTE_VIDEO_STUCK_MS`) while the renderer is up is told to the operators
+    (`poster.watchStuck`, once per 12 h per token). **`npm --prefix dexvote/server run video:status`** lists, per active
+    token, whether its own vote video exists and whether the box can render (exit 1 otherwise). A test pins the generic
+    clip as the wide intro opening, so the old square clip cannot come back by accident (`test/prerender.test.js`). `poster.sendBanner` falls back to the
   drawn banner photo only when video is off (`activationVideoEnabled`) or Telegram refuses it.
 - **Banner buttons:** 📊 DexRank → the website (`render.rankUrl()`), ⚡ DexVote → the DexVote channel
   (`render.channelUrl(cfg)`).

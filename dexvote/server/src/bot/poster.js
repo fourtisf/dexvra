@@ -126,6 +126,7 @@ function createPoster(
   function clipFor(token, kind) {
     if (VOTE_KINDS.has(kind) && typeof video.pickVote === "function") {
       prepareVoteVideo(token);
+      noteGeneric(token);
       return video.pickVote(token);
     }
     return video.pick(token);
@@ -140,12 +141,55 @@ function createPoster(
     if (video.voteReady && video.voteReady(token)) return;
     video.renderVote(token).catch((e) => log.warn(`[poster] vote video for ${token.tokenKey}: ${errText(e)}`));
   }
+  // ── The SYMPTOM is watched, not only its causes (2026-12-18) ─────────────
+  // Votes posting the generic clip was found by the operator from a screenshot,
+  // twice. Each vote post that could not use the token's OWN video is noted; a
+  // token still on the generic clip STUCK_MS after its first such post, while
+  // the renderer is up, is told to the operators (once per STUCK_REPEAT_MS). A
+  // renderer that is DOWN has its own alert (activationVideo.setDown).
+  const genericSince = new Map(); // tokenKey -> {at, token}
+  const stuckSaidAt = new Map();
+  const STUCK_MS = Number(process.env.DEXVOTE_VIDEO_STUCK_MS) || 30 * 60000;
+  const STUCK_REPEAT_MS = 12 * 60 * 60000;
+  function noteGeneric(token) {
+    if (!video || typeof video.voteReady !== "function") return;
+    if (video.voteReady(token)) genericSince.delete(token.tokenKey);
+    else if (!genericSince.has(token.tokenKey)) {
+      const { tokenKey, symbol, name, logoUrl } = token;
+      genericSince.set(tokenKey, { at: Date.now(), token: { tokenKey, symbol, name, logoUrl } });
+    }
+  }
+  function watchStuck(now = Date.now()) {
+    if (!video || typeof video.voteReady !== "function" || !video.renderEnabled || video.down) return [];
+    const stuck = [];
+    for (const [key, g] of genericSince) {
+      if (video.voteReady(g.token)) {
+        genericSince.delete(key);
+        continue;
+      }
+      if (now - g.at < STUCK_MS || now - (stuckSaidAt.get(key) || 0) < STUCK_REPEAT_MS) continue;
+      stuckSaidAt.set(key, now);
+      stuck.push(String(g.token.symbol || key).replace(/^\$+/, ""));
+    }
+    if (stuck.length) {
+      const mins = Math.round(STUCK_MS / 60000);
+      log.warn(`[video] still on the generic vote clip after ${mins} min: ${stuck.join(", ")}`);
+      opsAlert(
+        `⚠️ <b>DexVote: ${stuck.length} token(s) still post the generic vote clip</b> after ${mins} min, ` +
+          `although the renderer is up: ${stuck.map((x) => `$${render.esc(x)}`).join(", ")}.\n\n` +
+          `Their own video did not render. On the server: <code>npm --prefix dexvote/server run video:status</code>`
+      );
+    }
+    return stuck;
+  }
+
   /**
    * Renders the vote video of every active token that has none yet, a few at a
    * time, so a vote finds its own video ready instead of the generic clip
    * (seeded tokens are never activated, so nothing else rendered theirs first).
    */
   async function prerenderVotes({ max = 3 } = {}) {
+    watchStuck();
     if (!video || typeof video.renderVote !== "function" || !video.renderEnabled) return 0;
     const free = Math.max(0, max - (typeof video.busy === "function" ? video.busy() : 0));
     if (!free) return 0;
@@ -517,6 +561,7 @@ function createPoster(
 
   return {
     prerenderVotes,
+    watchStuck,
     context,
     sendBanner,
     postActivation,
