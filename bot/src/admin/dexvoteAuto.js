@@ -108,7 +108,8 @@ function panelText(data) {
     lines.push("", `<b>DexRank top ${tokens.length}</b> · votes and system points, apart`);
     for (const t of tokens) {
       const v = Number(t.votes) || 0;
-      const here = s.enabled && s.focus && s.focus.tokenKey === t.tokenKey ? " 👈" : "";
+      // "← now": text, not an emoji. Every emoji this bot prints must be in the Dexvra pack (emojiPackCoverage.test.js).
+      const here = s.enabled && s.focus && s.focus.tokenKey === t.tokenKey ? " ← now" : "";
       lines.push(`${escapeHtml(String(t.rank))}. ${sym(t.symbol)} — ${num(v)} ${v === 1 ? "vote" : "votes"} · system +${num(t.system)}${t.paused ? " · paused" : ""}${here}`);
     }
   } else {

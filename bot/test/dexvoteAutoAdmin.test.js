@@ -138,7 +138,7 @@ test("votes and system points are shown APART, never as one number, and the pane
   assert.match(t, /System points this round: <b>\+460<\/b> \(not votes\)/);
   assert.match(t, /DexRank top 3<\/b> · votes and system points, apart/);
   assert.match(t, /^1\. \$ONE — 1,234 votes · system \+340$/m);
-  assert.match(t, /^2\. \$TWO — 1 vote · system \+120 👈$/m); // the token the system is on
+  assert.match(t, /^2\. \$TWO — 1 vote · system \+120 ← now$/m); // the token the system is on
   assert.match(t, /^3\. \$&lt;b&gt;X — 0 votes · system \+0 · paused$/m); // a symbol is text, never markup
   assert.doesNotMatch(t, /1,574|\b121\b/); // 1,234 + 340 and 1 + 120 are printed nowhere
   assert.match(t, /Now on \$TWO, then it moves/); // its last minute: no "0 more min"
