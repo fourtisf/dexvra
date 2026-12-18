@@ -312,7 +312,7 @@ function createPoster(
   }
 
   /** A NEW vote banner in the group (coalesced per token while queued). */
-  function postVoteBanner(tokenRef) {
+  function postVoteBanner(tokenRef, { mirror = true } = {}) {
     const tokenId = tokenRef._id;
     return groupQ.enqueue(tokenRef.groupId, `vote:${tokenId}`, async () => {
       // Read at SEND time, so a coalesced banner shows the latest total.
@@ -322,7 +322,7 @@ function createPoster(
       const caption = render.voteCaption({ token, standing: st, cfg, top });
       // The channel copy is queued FIRST: it used to wait for the group post
       // (and its upload) to finish, which made @dexvravote lag behind the group.
-      if (config.announceChannel) mirrorToChannel(token, caption, cfg);
+      if (mirror && config.announceChannel) mirrorToChannel(token, caption, cfg);
       return sendBanner(token.groupId, token, "vote", caption, render.voteKeyboard(token, cfg), cfg);
     });
   }
@@ -458,16 +458,29 @@ function createPoster(
    */
   function afterVote(r, voter, source, { dm = false } = {}) {
     const token = r.token;
-    if (isTelegramGroup(token.groupId)) {
-      postVoteBanner(token); // the group banner, and its channel copy
-      scheduleActivationRefresh(token._id);
-    } else {
-      postChannelVote(token); // no group: the channel copy alone
-    }
+    announceVote(token).catch((e) => log.warn(`[poster] vote ${token.tokenKey}: ${errText(e)}`));
     report(token, voter, source, r.standing);
     listeners.board();
     if (dm && voter && voter.id) dmVoter(token, voter, r.standing, r.cfg || {}).catch(() => {});
     if (r.trending) announceTrending(r.trending.token).catch((e) => log.warn(`[poster] trending: ${errText(e)}`));
+  }
+
+  /**
+   * A vote is announced in EVERY group that runs the token, and once in the
+   * channel. castVote() counts it on one Token document (one group, or the
+   * seed); a token can run in several groups, and the website votes by
+   * tokenKey, so the vote's own document was the only group that heard of it
+   * (and a seed document meant no group at all).
+   */
+  async function announceVote(token) {
+    const docs = await Token.find({ tokenKey: token.tokenKey, active: true }, { _id: 1, groupId: 1, tokenKey: 1 }).lean();
+    const groups = docs.filter((d) => isTelegramGroup(d.groupId));
+    if (!groups.some((d) => String(d._id) === String(token._id)) && isTelegramGroup(token.groupId)) groups.push(token);
+    if (!groups.length) return postChannelVote(token); // no group: the channel copy alone
+    groups.forEach((d, i) => {
+      postVoteBanner(d, { mirror: i === 0 }); // each group's banner; the first one also queues the channel copy
+      scheduleActivationRefresh(d._id);
+    });
   }
 
   function stop() {

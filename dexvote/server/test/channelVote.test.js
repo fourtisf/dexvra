@@ -52,6 +52,7 @@ beforeEach(async () => {
   await Promise.all([Token, Config].map((m) => m.deleteMany({})));
 });
 async function settle() {
+  await new Promise((r) => setTimeout(r, 80)); // afterVote looks the groups up before it queues
   for (let i = 0; i < 100; i++) {
     await new Promise((r) => setTimeout(r, 10));
     if (poster.groupQ.idle() && poster.channelQ.idle()) return;
@@ -74,4 +75,25 @@ test("a vote on a GROUP token posts in the group and in the channel; the channel
   await settle();
   expect(calls.map((c) => c.chat).sort()).toEqual(["-1001", "@dexvravote"]);
   expect(order[0]).toBe("@dexvravote");
+});
+
+test("a website vote reaches EVERY group that runs the token, and the channel once", async () => {
+  const base = { tokenKey: "bsc:0xmulti", chain: "bsc", tokenAddress: "0xmulti", symbol: "MULTI" };
+  const seed = await Token.create({ ...base, groupId: SEED_GROUP_ID, totalVotes: 5 }); // the one the website vote counts on
+  await Token.create({ ...base, groupId: "-1002", totalVotes: 1 });
+  await Token.create({ ...base, groupId: "-1003", totalVotes: 0 });
+  await Token.create({ ...base, groupId: "-1004", active: false }); // paused there: no banner
+  await Token.create({ tokenKey: "bsc:0xother", chain: "bsc", tokenAddress: "0xother", symbol: "OTHER", groupId: "-1005" });
+  poster.afterVote({ token: seed.toObject(), standing: { totalVotes: 6, rank: 1 } }, { id: "5" }, "web");
+  await settle();
+  expect(calls.map((c) => c.chat).sort()).toEqual(["-1002", "-1003", "@dexvravote"]);
+});
+
+test("a vote in one group is announced in the other group running the same token too", async () => {
+  const base = { tokenKey: "bsc:0xtwo", chain: "bsc", tokenAddress: "0xtwo", symbol: "TWO" };
+  const a = await Token.create({ ...base, groupId: "-2001", totalVotes: 1 });
+  await Token.create({ ...base, groupId: "-2002" });
+  poster.afterVote({ token: a.toObject(), standing: { totalVotes: 1, rank: 1 } }, { id: "5" }, "button");
+  await settle();
+  expect(calls.map((c) => c.chat).sort()).toEqual(["-2001", "-2002", "@dexvravote"]);
 });
