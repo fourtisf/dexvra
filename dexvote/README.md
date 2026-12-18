@@ -340,6 +340,21 @@ The Mini App and Telegram Login both need **https**.
 
 For local development, run `npm --prefix server run dev` and `npm --prefix web run dev`. Vite proxies `/api` to `:8080`.
 
+### 3. Email sign-up (Create account on dexvra.io)
+Create account mails a 6-digit code to confirm the address, so it needs an SMTP sender in `dexvote/server/.env`.
+Without one, the site answers "Accounts are not set up yet."
+
+With Gmail: turn on 2-Step Verification for the sending Google account, make an **App password** (Google Account →
+Security → App passwords), and add `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` (that Gmail address),
+`SMTP_PASS` (the 16-letter app password, not the normal password) and `MAIL_FROM` (the same address). Then:
+
+```bash
+cd /opt/dexvra && npm --prefix dexvote/server run mail:check
+```
+
+It says which settings are missing and logs in to the SMTP server without sending anything. Add your own email
+address after the command (after `--`) to receive a test code. Then `pm2 restart dexvote`.
+
 ## Where DexVote still differs from FourVote
 
 | FourVote | DexVote | Why |
