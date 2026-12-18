@@ -80,7 +80,7 @@ const ADMIN_IDS = [...new Set([...BUILTIN_ADMIN_IDS, ...list(env.ADMIN_IDS)])];
 // this bot sells. So the id list stays the primary route and this is the
 // convenience one; when @dexvraceo's numeric id is known it belongs in
 // BUILTIN_ADMIN_IDS and this entry can go.
-const BUILTIN_ADMIN_USERNAMES = ["dexvraceo"];
+const BUILTIN_ADMIN_USERNAMES = ["dexvraceo", "NaufalCrypto9"]; // NaufalCrypto9: added 2026-12-18 at the operator's request
 // ⚠️ BOTH SOURCES GO THROUGH THE SAME NORMALISER, and that is the one rule here
 // worth a function. `isAdminUser` compares against a lowercased, @-stripped
 // name, so a built-in written as "@DexvraCEO" — the spelling an operator
