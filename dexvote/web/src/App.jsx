@@ -166,6 +166,7 @@ function AutoButton({ row, on, busy, onAuto }) {
   return (
     <button className={`dv-auto${on ? " is-on" : ""}`} disabled={busy} onClick={() => onAuto(row)} title={label} aria-label={label} aria-pressed={on}>
       <RepeatIcon />
+      <span className="dv-auto-label">{on ? "Auto on" : "Auto"}</span>
     </button>
   );
 }
@@ -185,7 +186,7 @@ function AutoBar({ auto, round, onOff, busy }) {
             ? auto.votedThisRound
               ? `Your vote for ${round ? `round ${round}` : "this round"} is in. The next one goes in when the next round starts.`
               : "Your vote for this round goes in within a minute."
-            : "Tap the loop button on a token and your vote goes in for it once every round, even when you are away."}
+            : "Tap Auto on a token and your vote goes in for it once every round, even when you are away."}
           {on && auto.lastError ? ` ${auto.lastError}.` : ""}
         </span>
       </div>

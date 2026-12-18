@@ -402,3 +402,16 @@ html.dv-embed .dv-app { max-width: none; padding: 0 0 8px; }
 }
 /* The phone header hides ghost buttons; this one is the way out of auto vote and must stay. */
 .dv-autobar .dv-autobar-off { display: inline-flex; flex: none; }
+/* The loop alone did not say what it does ("ini untuk apa?"): the button carries a word. */
+.dv-auto { display: inline-flex; align-items: center; gap: 6px; width: auto; height: 38px; padding: 0 13px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.dv-auto svg { width: 15px; height: 15px; }
+@media (max-width: 640px) {
+  .dv-auto { height: 34px; padding: 0 10px; font-size: 12px; gap: 5px; }
+}
+/* Phones: the token keeps its line, the two buttons (Auto, Dexvote) get the line under it. */
+@media (max-width: 640px) {
+  .dv-list .dv-row { grid-template-columns: 26px 40px minmax(0, 1fr) auto; row-gap: 10px; }
+  .dv-list .dv-row > .dv-acts { grid-column: 1 / -1; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+  .dv-list .dv-acts .dv-vote { width: 100%; }
+  .dv-list .dv-row-votes span { display: block; font-size: 11px; white-space: nowrap; }
+}
