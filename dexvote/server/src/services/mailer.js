@@ -48,8 +48,13 @@ function otpMail(otp, brand = "DexVote") {
   return { subject: `${otp} is your ${brand} code`, text, html };
 }
 
+/** Log in to the SMTP server without sending (scripts/mail-check.js). */
+async function verify() {
+  return tx().verify();
+}
+
 async function sendOtp(to, otp) {
   await tx().sendMail({ from: from() || "DexVote <no-reply@localhost>", to, ...otpMail(otp) });
 }
 
-module.exports = { enabled, sendOtp, otpMail, _setTransport: (t) => (forced = t) };
+module.exports = { enabled, verify, sendOtp, otpMail, _setTransport: (t) => (forced = t) };

@@ -10,7 +10,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "jest --runInBand"
+    "test": "jest --runInBand",
+    "mail:check": "node scripts/mail-check.js"
   },
   "jest": {
     "testEnvironment": "node",
