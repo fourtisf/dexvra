@@ -334,6 +334,22 @@ test("the auto channel texts: the switch, and the hourly summary with votes and 
   expect(await systemAuto.claimReport(new Date(t0 + 300 * 60000))).toBe(false); // off: no summary
 });
 
+test("the website shows VOTES only: it reads no system number at all, so it can never add one to a count", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const dir = path.join(__dirname, "..", "..", "web", "src");
+  const files = fs.readdirSync(dir).filter((f) => /\.(jsx?|css)$/.test(f));
+  expect(files).toEqual(expect.arrayContaining(["App.jsx", "styles.css"]));
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(dir, f), "utf8");
+    expect([f, /systemCount|system \+|dv-row-sys|dv-sys-note/.test(src)]).toEqual([f, false]);
+  }
+  // the number a row prints is the token's votes
+  const app = fs.readFileSync(path.join(dir, "App.jsx"), "utf8");
+  expect(app).toMatch(/const score = \(r\) => r\.totalVotes;/);
+  expect(app).toMatch(/<b>\{fmt\(score\(r\)\)\}<\/b>/);
+});
+
 // ── who may flip it ──────────────────────────────────────────────────────
 test("internal route: relay secret only, root only; panel, ON and OFF; no token to pick", async () => {
   await board(3, (i) => [4, 2, 0][i]);

@@ -115,7 +115,8 @@ router.get(
     // `autoVotes`: how many of a token's votes this round were an admin's auto vote (retired
     // 2026-12-18; the ones already counted stay labelled until the round resets).
     // `systemCount`: system points (services/systemAuto.js). NOT votes: a field of its own,
-    // never added to totalVotes and never part of the order of these rows.
+    // never added to totalVotes and never part of the order of these rows. The website does
+    // not read it: it shows votes only (operator, 2026-12-18).
     const [auto, system] = await Promise.all([autoVote.castThisRound(cfg.periodStartedAt), systemAuto.countsOf(cfg.roundNumber)]);
     res.json({ ok: true, sort: field, rows: rows.map((r) => ({ ...r, autoVotes: auto[r.tokenKey] || 0, systemCount: system[r.tokenKey] || 0 })) });
   })

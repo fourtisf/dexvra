@@ -99,8 +99,9 @@ relay secret (root only, never behind dexvra.io; the path kept its old name). On
 - **DexRank is ranked by votes only.** A token with 5,000 system points and no vote stays below a token with one vote.
 - **It is always shown apart and labelled.** The pinned board, `/dexrank` and the hourly summary write
   `$SYM — 12 · system +340` with the line "system +N: points the DexVote system adds by itself. They are not votes and
-  do not count for DexRank, trending or the round results." The website shows a dashed `system +N` tag under the vote
-  count and the same sentence under the board. The API gives `totalVotes` and `systemCount` as two fields.
+  do not count for DexRank, trending or the round results." **The website shows the vote count only**: no system
+  number, tag or text there (operator, 2026-12-18), and its count is `totalVotes` alone. The API gives `totalVotes`
+  and `systemCount` as two fields.
 - No vote banner, no DM, no trending post. The auto channel gets one line when the switch is flipped and one summary
   an hour.
 - **Never sum the two numbers, rank by the sum, or drop the label.** Votes are what the community did, and they are

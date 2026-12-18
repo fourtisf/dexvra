@@ -22,8 +22,10 @@
  * Votes are sold (Buy Votes) and read by the public as what the community did,
  * so a number the system made up may sit BESIDE a vote count, labelled
  * "system", and never inside it. Every surface that shows one says so
- * (render.systemTag / SYSTEM_LEGEND, the website's row and legend). Do not sum
- * the two, rank by the sum, or drop the label: test/systemAuto.test.js pins each.
+ * (render.systemTag / SYSTEM_LEGEND: the pinned board, /dexrank, the hourly
+ * summary, the admin panel). The WEBSITE shows votes only and no system number
+ * at all (operator, 2026-12-18). Do not sum the two, rank by the sum, or drop
+ * the label: test/systemAuto.test.js pins each.
  */
 const { EventEmitter } = require("events");
 const { SystemAuto, SystemPoint, Config } = require("../models");
@@ -162,7 +164,7 @@ async function tick({ now = new Date(), rng = Math.random, seedDeps } = {}) {
     { upsert: true, new: true }
   ).lean();
   await SystemAuto.updateOne({ _id: ID }, { $set: { focusKey: cur.tokenKey, focusSymbol: symbol, focusLeft: left - 1, round } });
-  // The website and the pinned board show the number: the same signal that follows a vote.
+  // The pinned board shows the number, so it is re-edited: the same signal that follows a vote.
   live.bump();
   return { ran: true, added: 1, round, token: { tokenKey: cur.tokenKey, symbol, rank: cur.rank }, count: point.count, stint, minutesLeft: left - 1 };
 }

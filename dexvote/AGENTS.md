@@ -241,9 +241,10 @@ Read `README.md` first; it documents every behaviour.
   - **never sum it into a vote count, never rank by it, never let it trend a token**: `rankRows` does not know it
     exists, and `systemAuto.withSystem` only attaches `systemCount` beside the votes, order untouched;
   - **never show it without its label**: Telegram rows write `· system +N` (`render.systemTag`) and the message carries
-    `render.SYSTEM_LEGEND` ("They are not votes…"), also outside an operator's own `/dexrank` template; the website has
-    the dashed `system +N` tag (never hidden on a phone) and the same sentence under the board; the admin panel prints
-    votes and system points apart. Do not rename it to "votes", "auto votes" or anything a reader takes for people;
+    `render.SYSTEM_LEGEND` ("They are not votes…"), also outside an operator's own `/dexrank` template; the admin panel prints
+    votes and system points apart. **The website shows VOTES ONLY** (operator, 2026-12-18: "di website tidak usah ada
+    system, cukup jumlah vote aja"): no system number, tag or legend, and `web/src` does not read `systemCount` at all,
+    so its count is `totalVotes` alone. Hiding the number there is fine; adding it into the vote count is not. Do not rename it to "votes", "auto votes" or anything a reader takes for people;
   - ONE switch (`SystemAuto` singleton), flipped only through `POST /internal/autovote` (`app.js`, relay secret, root
     only: `panel` / `on` / `off`). No public route, nothing in @dexvrabot (`/dvauto` gets no answer, old `dv_auto*`
     buttons are answered silently), nothing per admin: the panel has no "admins with auto on" list;
