@@ -236,9 +236,10 @@ Read `README.md` first; it documents every behaviour.
   answer), old `dv_auto*` buttons are answered silently and do nothing, no launcher or website button, no `/api/me/autovote`. DexVote casts THAT admin's own vote once per round, through `castVote()`
   with `source: "auto"` (ban, rate limit, cooldown, pause all apply). Do not add a public route back.
   **ON / OFF, no token to pick** (operator, 2026-12-18: "cukup nyalakan dan ofkan"): the panel's ON is `mode: "rotate"`
-  (`setRotate`). Each round that admin's ONE vote goes to the DexRank token whose last auto vote is OLDEST (never first,
-  ties at random, paused tokens passed over: `rotateOrder` / `castRotate`), so over the rounds and the admins every
-  token on the board gets its turn. Asked for instead: the bot voting EVERY token on the board itself. Declined: those
+  (`setRotate`). Each round that admin's ONE vote goes to a DexRank token drawn at random, WEIGHTED by
+  √(its REAL votes this round + 1) (operator, 2026-12-18: "berbobot asli", square root; auto votes are taken out so they
+  never raise their own odds; paused tokens are left out: `weightOf` / `rotateOrder` / `castRotate`). Busier tokens get
+  picked more often, small ones still get some, and the totals come out uneven because every pick is a fresh draw. Asked for instead: the bot voting EVERY token on the board itself. Declined: those
   are votes with no account behind them. Keep it that way:
   - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not
     give a second vote that round (`lastRound` is kept);

@@ -176,26 +176,41 @@ test("internal route: relay secret only; the admin bot sets, reads and clears th
   await call({ action: "nope" }).expect(400);
 });
 
-test("rotate: no token picked; each admin's ONE vote goes to the token that waited longest, so the board takes turns", async () => {
+test("rotate: the weight is √(real votes + 1): more real votes, more often; none still has a chance", () => {
+  expect(autoVote.weightOf(0)).toBe(1);
+  expect(autoVote.weightOf(3)).toBe(2);
+  expect(autoVote.weightOf(99)).toBe(10);
+  expect(autoVote.weightOf(-5)).toBe(1);
+});
+
+test("rotate: the draw follows the weights, counting REAL votes only (auto votes are taken out)", async () => {
+  // ONE: 99 real votes (weight 10); TWO: 0 real + 50 AUTO (weight 1, the auto votes do not count)
+  await Token.updateOne({ _id: one._id }, { $set: { periodVotes: 99, totalVotes: 99 } });
+  await Token.updateOne({ _id: two._id }, { $set: { periodVotes: 50, totalVotes: 50 } });
+  const since = (await Config.get()).periodStartedAt;
+  await Vote.insertMany(
+    Array.from({ length: 50 }, (_, i) => ({ tokenKey: two.tokenKey, tokenId: two._id, userId: `a${i}`, groupId: "-200", source: "auto", createdAt: new Date(new Date(since).getTime() + 1000) }))
+  );
+  let seed = 7;
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let first = 0;
+  const N = 600;
+  for (let i = 0; i < N; i++) if ((await autoVote.rotateOrder({ rng }))[0].tokenKey === one.tokenKey) first += 1;
+  // expected 10 / 11 = 90.9 %
+  expect(first / N).toBeGreaterThan(0.86);
+  expect(first / N).toBeLessThan(0.95);
+});
+
+test("rotate: no token picked; each admin's ONE vote goes in once a round", async () => {
   await autoVote.setRotate(alice);
   await autoVote.setRotate(bob);
   expect((await autoVote.get("1")).mode).toBe("rotate");
-  const r1 = await autoVote.runDue({ log: quiet });
-  expect(r1.cast).toBe(2);
-  // two admins, two tokens: one vote each, never both on one token while another waited
-  expect([await votesOf(one), await votesOf(two)]).toEqual([1, 1]);
+  expect((await autoVote.runDue({ log: quiet })).cast).toBe(2);
+  expect((await votesOf(one)) + (await votesOf(two))).toBe(2);
   expect(await Vote.countDocuments({ source: "auto" })).toBe(2);
   expect((await autoVote.runDue({ log: quiet })).cast).toBe(0); // once a round
-
-  // next round: alice alone; the token whose last auto vote is OLDEST goes first
-  await autoVote.clear("2");
-  const firstKey = (await Vote.find({ source: "auto" }).sort({ createdAt: 1 }).lean())[0].tokenKey;
-  await Cooldown.deleteMany({});
-  await rolloverIfExpired({ force: true });
-  // a rollover tops the board up with seeds; this test is about the two tokens it started with
-  await Token.deleteMany({ _id: { $nin: [one._id, two._id] } });
-  expect((await autoVote.runDue({ log: quiet })).cast).toBe(1);
-  expect((await AutoVote.findById("1").lean()).tokenKey).toBe(firstKey);
+  const pick = await AutoVote.findById("1").lean();
+  expect([one.tokenKey, two.tokenKey]).toContain(pick.tokenKey);
 });
 
 test("rotate: a paused token is passed over for the next one", async () => {

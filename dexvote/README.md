@@ -90,9 +90,10 @@ calls DexVote's `POST /internal/autovote` on this box with the relay secret (roo
 panels do nothing, the launcher and the website have no auto vote button, and there is no public API route. Auto votes turned on
 by the public before that are never cast and are turned off at start (`autoVote.retirePublic`).
 The admin only turns it **ON or OFF** and picks nothing. The job checks every minute; once per round (48 h), within a
-minute of the round starting (or of turning it ON), DexVote casts **that admin's own ONE vote** for the DexRank token
-that has waited longest for an auto vote (never first, ties at random, paused tokens passed over). Over the rounds
-and across admins, every token on the board gets its turn.
+minute of the round starting (or of turning it ON), DexVote casts **that admin's own ONE vote** for a DexRank token
+drawn at random, weighted by √(its real votes this round + 1). Auto votes are not counted in the weight, and paused
+tokens are left out. Example, real votes 55/47/33/21/14/9/6/4/2/1 → odds about 18.7/17.3/14.6/11.7/9.7/7.9/6.6/5.6/4.3/3.5 %.
+Busier tokens get picked more often, small ones still get some, and every pick is a fresh draw, so the totals are uneven.
 - **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
 - It goes through the same rules as a tap: a ban turns it off, a paused or removed token is skipped (and the voter is
   told why), the voter's cooldown is waited out.
