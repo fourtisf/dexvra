@@ -5,6 +5,9 @@ import { embedded, appPath, shellPath, tellShell } from "./embed.js";
 // Fallback poll; the live stream (/api/live) reloads the board the moment it changes.
 const REFRESH_MS = 5000;
 const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
+// "system +N" beside a vote count: points the DexVote system adds by itself (the server's systemAuto).
+// They are NOT votes. The site shows them apart from the count and always says what they are.
+const SYSTEM_NOTE = "Points the DexVote system adds by itself. They are not votes and do not count for DexRank, trending or the round results.";
 const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
 
 const CHAIN_NAMES = {
@@ -212,7 +215,7 @@ function Summary({ period, stats, live, onEnd, hours }) {
 function Row({ r, score, ...vote }) {
   const top = r.rank <= 3 && Number(score(r)) > 0;
   return (
-    <div className={`dv-row${top ? ` top t${r.rank}` : ""}`}>
+    <div className={`dv-row${top ? ` top t${r.rank}` : ""}${r.systemCount > 0 ? " sys" : ""}`}>
       <div className="dv-rank">{top ? <Medal rank={r.rank} /> : <RankBadge rank={r.rank} />}</div>
       <Logo url={r.logoUrl} symbol={r.symbol} size={44} />
       <div className="dv-row-main">
@@ -226,6 +229,11 @@ function Row({ r, score, ...vote }) {
       <div className="dv-row-votes">
         <b>{fmt(score(r))}</b>
         <span>{r.autoVotes > 0 ? `votes · ${r.autoVotes} auto` : "votes"}</span>
+        {r.systemCount > 0 && (
+          <em className="dv-row-sys" title={SYSTEM_NOTE}>
+            system +{fmt(r.systemCount)}
+          </em>
+        )}
       </div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
     </div>
@@ -523,11 +531,19 @@ export default function App() {
                 )}
               </div>
             ) : (
-              <div className="dv-board dv-list">
-                {filtered.map((r) => (
-                  <Row key={r.tokenKey} r={r} score={score} {...voteProps} />
-                ))}
-              </div>
+              <>
+                <div className="dv-board dv-list">
+                  {filtered.map((r) => (
+                    <Row key={r.tokenKey} r={r} score={score} {...voteProps} />
+                  ))}
+                </div>
+                {filtered.some((r) => r.systemCount > 0) && (
+                  <p className="dv-sys-note">
+                    <em>system +N</em>
+                    {SYSTEM_NOTE}
+                  </p>
+                )}
+              </>
             )}
           </>
         )}

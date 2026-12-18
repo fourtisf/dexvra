@@ -13,6 +13,7 @@ const { rolloverIfExpired, roundEndsAt } = require("../services/rounds");
 const tgAuth = require("../lib/telegramAuth");
 const live = require("../services/live");
 const autoVote = require("../services/autoVote");
+const systemAuto = require("../services/systemAuto");
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -110,10 +111,13 @@ router.get(
   wrap(async (req, res) => {
     await rolloverIfExpired();
     const { field, rows } = await rankRows({ limit: parseInt(req.query.limit, 10) || 50 });
-    // How many of each token's votes this round were auto votes: shown, never hidden.
     const cfg = await Config.get();
-    const auto = await autoVote.castThisRound(cfg.periodStartedAt);
-    res.json({ ok: true, sort: field, rows: rows.map((r) => ({ ...r, autoVotes: auto[r.tokenKey] || 0 })) });
+    // `autoVotes`: how many of a token's votes this round were an admin's auto vote (retired
+    // 2026-12-18; the ones already counted stay labelled until the round resets).
+    // `systemCount`: system points (services/systemAuto.js). NOT votes: a field of its own,
+    // never added to totalVotes and never part of the order of these rows.
+    const [auto, system] = await Promise.all([autoVote.castThisRound(cfg.periodStartedAt), systemAuto.countsOf(cfg.roundNumber)]);
+    res.json({ ok: true, sort: field, rows: rows.map((r) => ({ ...r, autoVotes: auto[r.tokenKey] || 0, systemCount: system[r.tokenKey] || 0 })) });
   })
 );
 
@@ -294,7 +298,7 @@ router.post(
   })
 );
 
-// Auto vote has no public route: it is admins-only, set from @dexvraadminbot
+// System auto has no public route: its ONE switch is flipped from @dexvraadminbot
 // through POST /internal/autovote (app.js, relay secret).
 
 // Error mapping: VoteError / AuthError → their status; anything else 500.
@@ -302,10 +306,6 @@ router.post(
 router.use((err, req, res, next) => {
   if (err instanceof VoteError) {
     return res.status(STATUS[err.code] || 400).json({ ok: false, code: err.code, error: err.message, secondsLeft: err.secondsLeft });
-  }
-  if (err instanceof autoVote.AutoVoteError) {
-    const status = { NO_AUTH: 401, BAD_REQUEST: 400, NOT_FOUND: 404 }[err.code] || 400;
-    return res.status(status).json({ ok: false, code: err.code, error: err.message });
   }
   if (err instanceof tgAuth.AuthError) {
     return res.status(err.status || 401).json({ ok: false, code: "AUTH", error: err.message });

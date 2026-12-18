@@ -77,8 +77,9 @@ const config = Object.freeze({
   announceChannel: chatRef(process.env.DEXVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "@dexvravote")),
   // Trending posts ("$X is now TRENDING for 24h!"). Optional.
   trendingChannel: chatRef(process.env.DEXVOTE_TRENDING_CHANNEL),
-  // Auto vote reports: every run that casts or skips auto votes, and every
-  // auto vote turned on or off (2026-12-18, the operator's channel). Set
+  // System auto reports (services/systemAuto.js): a line when the switch is
+  // turned on or off, and one summary an hour while it is on (2026-12-18, the
+  // operator's channel; the variable kept its name). Set
   // DEXVOTE_AUTOVOTE_CHANNEL= (empty) to turn it off.
   autoVoteChannel: chatRef(process.env.DEXVOTE_AUTOVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "-1005712977711")),
   // Per-vote audit + pinned summary dashboard. Optional, private.

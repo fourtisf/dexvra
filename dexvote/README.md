@@ -82,26 +82,34 @@ burst**: while a token's vote banner is still waiting to be sent, newer votes
 update it instead of queueing more. So a busy minute posts fewer, up-to-date
 banners instead of being rejected by Telegram.
 
-### Auto vote (admins only: their own vote, every round)
-**Admins only** (operator, 2026-12-18). A Dexvra admin (`ADMIN_IDS` / admin usernames of the main bot) turns on
-**auto vote** for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`). The admin bot
-calls DexVote's `POST /internal/autovote` on this box with the relay secret (root only, never behind dexvra.io).
-@dexvrabot has no auto vote at all (operator, 2026-12-18): no `/dvauto` (it gets no answer), the buttons of old
-panels do nothing, the launcher and the website have no auto vote button, and there is no public API route. Auto votes turned on
-by the public before that are never cast and are turned off at start (`autoVote.retirePublic`).
-The admin only turns it **ON or OFF** and picks nothing. The job checks every minute; once per round (48 h), within a
-minute of the round starting (or of turning it ON), DexVote casts **that admin's own ONE vote** for a DexRank token
-drawn at random, weighted by √(its real votes this round + 1). Auto votes are not counted in the weight, and paused
-tokens are left out. Example, real votes 55/47/33/21/14/9/6/4/2/1 → odds about 18.7/17.3/14.6/11.7/9.7/7.9/6.6/5.6/4.3/3.5 %.
-Busier tokens get picked more often, small ones still get some, and every pick is a fresh draw, so the totals are uneven.
-- **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
-- It goes through the same rules as a tap: a ban turns it off, a paused or removed token is skipped (and the voter is
-  told why), the voter's cooldown is waited out.
-- **Shown, not hidden:** every auto vote is logged with `source: "auto"`; the board rows carry `autoVotes` and the site
-  writes "N auto" under the count; `/dvstats` and the reports dashboard count them.
-- No vote banner is posted for an auto vote (a round start would flood every group); the voter gets a DM instead.
-- The admin turns it off or changes the token at any time in the admin bot. Hand votes still work as before.
-- There is no way to turn it on for somebody else, and no bot that votes on its own: see "No fake votes" in `AGENTS.md`.
+### System auto (one switch; system points, never votes)
+**One switch for the whole product** (operator, 2026-12-18: "auto vote is a system, not about the admin"). A Dexvra
+admin turns it **ON or OFF** in **@dexvraadminbot → ⚡ DexVote System Auto** (`bot/src/admin/dexvoteAuto.js`); there is
+nothing to pick and nothing per admin. The admin bot calls DexVote's `POST /internal/autovote` on this box with the
+relay secret (root only, never behind dexvra.io; the path kept its old name). Once ON it runs by itself in the
+`dexvote` process until somebody turns it OFF (`server/src/services/systemAuto.js`):
+- **Every minute** it adds **one system point** to **one token of the DexRank top 10** (paused tokens are left out).
+- The token is **drawn at random**, and the system **stays on it for a random 1–5 minutes**, then moves to another one.
+  So every token ends a round with a **different number**: about 1,440 points a day in all, 2,880 in a 48 h round.
+- A new round starts every token's system points at zero.
+
+**A system point is not a vote**, and nothing in DexVote treats it as one:
+- It is stored in its own collection (`SystemPoint`). `totalVotes` / `periodVotes` never move, no `Vote` is logged, the
+  trending threshold never sees it, and the round results (`Round.top`) are votes only.
+- **DexRank is ranked by votes only.** A token with 5,000 system points and no vote stays below a token with one vote.
+- **It is always shown apart and labelled.** The pinned board, `/dexrank` and the hourly summary write
+  `$SYM — 12 · system +340` with the line "system +N: points the DexVote system adds by itself. They are not votes and
+  do not count for DexRank, trending or the round results." The website shows a dashed `system +N` tag under the vote
+  count and the same sentence under the board. The API gives `totalVotes` and `systemCount` as two fields.
+- No vote banner, no DM, no trending post. The auto channel gets one line when the switch is flipped and one summary
+  an hour.
+- **Never sum the two numbers, rank by the sum, or drop the label.** Votes are what the community did, and they are
+  sold (Buy Votes): a number the system made up must not be readable as one. `test/systemAuto.test.js` pins each rule.
+
+The admins' own auto vote that existed before (one vote per admin per round) is **retired**: nothing casts a vote for
+anybody any more, and an auto vote that was still on is turned off at start (`autoVote.retireAll`). Auto votes already
+counted in the current round stay labelled "N auto" on the site until that round resets. @dexvrabot has no auto at all:
+no `/dvauto`, the buttons of old panels do nothing, and there is no public API route.
 
 ### DexRank and rounds
 - Ranked by **total votes**, one row per token (summed over groups).
@@ -164,7 +172,7 @@ Rules:
 | `DEXVOTE_CHANNEL` | [@dexvravote](https://t.me/dexvravote) (default) | every vote banner + one pinned **DexRank — Top 50** (edited in place) + round results |
 | `DEXVOTE_TRENDING_CHANNEL` | @FourtisTrending | trending posts |
 | `DEXVOTE_REPORTS_CHANNEL` | reports channel | one audit line per vote + a pinned summary dashboard |
-| `DEXVOTE_AUTOVOTE_CHANNEL` | `-1005712977711` | auto vote reports: one post per run that cast or skipped auto votes, and each auto vote turned on/off; empty = off |
+| `DEXVOTE_AUTOVOTE_CHANNEL` | `-1005712977711` | system auto reports: one line when the switch is turned ON or OFF, and one summary an hour while it is ON (votes and system points apart); empty = off |
 
 **Premium emoji in the channels.** Telegram removes a bot's custom emoji in a channel, so DexVote's channel posts and
 edits (vote mirror, DexRank board, trending, round results) are handed to the main Dexvra bot on
@@ -270,7 +278,7 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | Route | |
 |---|---|
 | `GET /api/period` | round, `secondsLeft` to the reset, cooldown, trending threshold |
-| `GET /api/leaderboard?limit=` | DexRank: one row per token, `totalVotes`, `autoVotes` (this round), `trendingUntil` |
+| `GET /api/leaderboard?limit=` | DexRank: one row per token, ranked by `totalVotes`; `systemCount` (system points this round, NOT votes, never part of `totalVotes`), `autoVotes` (retired auto votes still inside this round's total), `trendingUntil` |
 | `GET /api/trending` | votes in the last 24h, plus unique voters |
 | `GET /api/rounds` | past winners |
 | `GET /api/token/:tokenKey` | one token + rank (`tokenKey` = `chain:address`) |
@@ -381,7 +389,8 @@ without sending; your own address after `--` gets a test code.
 
 **Not included:**
 - **Auto-voter.** FourVote posts synthetic votes from a fake user every few minutes, and they count in the
-  public ranking that projects pay to climb. DexVote does not fake votes.
+  public ranking that projects pay to climb. DexVote does not fake votes. Its system auto (above) adds **system
+  points**, shown apart from the votes and labelled as the system's; they never count as votes or move the ranking.
 - **Uploading your own GIF/MP4 banners.** DexVote posts its own videos (ACTIVATED and the vote clip).
 - FourVote's links to Fourtis' own products (the "listed on Fourtis" check, BuyBot, Fourtis trending slots):
   DexVote has no listing site; a token only needs a DexScreener pair.

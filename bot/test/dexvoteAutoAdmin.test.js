@@ -1,9 +1,12 @@
-// "auto vote itu khusus admin di adminbot bukn untk publik" (2026-12-18).
+// "AUTO VOTE IS A SYSTEM NOT ABOUT THE ADMIN" (operator, 2026-12-18).
 //
-// DexVote auto vote is set from @dexvraadminbot and nowhere else. These drive
-// the REAL admin bot (build()) through Telegraf updates against a stub of
-// DexVote's POST /internal/autovote, so the menu button, the guard, the secret
-// header and the voter id that reaches DexVote are all the real ones.
+// DexVote's system auto is ONE switch, flipped from @dexvraadminbot and nowhere
+// else. These drive the REAL admin bot (build()) through Telegraf updates
+// against a stub of DexVote's POST /internal/autovote, so the menu button, the
+// guard, the secret header and the body that reaches DexVote are the real ones.
+//
+// What the panel must keep saying: system points are NOT votes, and the two
+// numbers are shown apart. And what it must no longer have: anything per admin.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -23,11 +26,24 @@ const dexvoteAuto = require("../src/admin/dexvoteAuto");
 const ADMIN = { id: Number(ADMIN_IDS[0]), is_bot: false, first_name: "Owner", username: "owner" };
 const STRANGER = { id: 999000111, is_bot: false, first_name: "Stranger", username: "stranger" };
 const CHAT = { id: 4242, type: "private" };
-const TOKEN_ID = "a".repeat(24);
 
 let server;
 const seen = [];
-let state = null;
+// The stub's switch, and a DexVote that is still on the build before this one.
+let sys = { enabled: false, focus: null, switchedBy: "", switchedAt: null };
+let oldBuild = false;
+
+const panel = () => ({
+  ok: true,
+  round: 7,
+  roundEndsAt: "2026-12-20T15:00:00.000Z",
+  system: { ...sys, total: sys.enabled ? 460 : 0, top: 10, stint: [1, 5] },
+  tokens: [
+    { rank: 1, tokenKey: "bsc:0x1", symbol: "ONE", chain: "bsc", paused: false, votes: 1234, system: sys.enabled ? 340 : 0 },
+    { rank: 2, tokenKey: "base:0x2", symbol: "TWO", chain: "base", paused: false, votes: 1, system: sys.enabled ? 120 : 0 },
+    { rank: 3, tokenKey: "bsc:0x3", symbol: "<b>X", chain: "bsc", paused: true, votes: 0, system: 0 },
+  ],
+});
 
 test.before(async () => {
   server = http.createServer((req, res) => {
@@ -38,16 +54,15 @@ test.before(async () => {
       seen.push({ url: req.url, secret: req.headers["x-dexvote-relay-secret"], body: b });
       const out = (o) => res.end(JSON.stringify(o));
       if (req.headers["x-dexvote-relay-secret"] !== process.env.DEXVOTE_RELAY_SECRET) return (res.statusCode = 401), out({ ok: false });
-      if (b.action === "on") state = { mode: "rotate", tokenKey: "", symbol: "", enabled: true, votedThisRound: false };
-      if (b.action === "off" && state) state = { ...state, enabled: false };
-      out({
-        ok: true,
-        round: 7,
-        roundEndsAt: "2026-12-20T15:00:00.000Z",
-        autoVote: state,
-        tokens: [{ id: TOKEN_ID, tokenKey: "bsc:0x1", symbol: "ONE", chain: "bsc", rank: 1, votes: 3 }],
-        on: state && state.enabled ? [{ userId: String(ADMIN.id), username: "owner", mode: "rotate", symbol: "" }] : [],
-      });
+      // the build before this one: a per-admin auto vote, no `system` in its answer
+      if (oldBuild) {
+        if (b.action === "on" && !b.voter) return (res.statusCode = 400), out({ ok: false, error: "bad voter" });
+        return out({ ok: true, round: 7, autoVote: null, tokens: [], on: [] });
+      }
+      const by = b.by && b.by.username ? `@${b.by.username}` : "";
+      if (b.action === "on") sys = { enabled: true, focus: { tokenKey: "base:0x2", symbol: "TWO", minutesLeft: 3 }, switchedBy: by, switchedAt: "2026-12-18T10:05:00.000Z" };
+      if (b.action === "off") sys = { enabled: false, focus: null, switchedBy: by, switchedAt: "2026-12-18T11:00:00.000Z" };
+      out(panel());
     });
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -78,41 +93,62 @@ function harness() {
   return { calls, tap, last };
 }
 
-test("the admin menu has the DexVote Auto Vote button", () => {
-  const cbs = require("../src/admin/adminBot")._menu.mainKb().reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
-  assert.ok(cbs.includes("dva"), cbs.join(","));
+test("the admin menu has the DexVote System Auto button, and it is not called a vote", () => {
+  const btns = require("../src/admin/adminBot")._menu.mainKb().reply_markup.inline_keyboard.flat();
+  const b = btns.find((x) => x.callback_data === "dva");
+  assert.ok(b, btns.map((x) => x.callback_data).join(","));
+  assert.match(b.text, /DexVote System Auto/);
+  assert.doesNotMatch(b.text, /auto vote/i);
 });
 
-test("an admin turns THEIR OWN auto vote ON with one tap (no token to pick), and OFF", async () => {
+test("ONE switch: an admin turns the SYSTEM on with one tap, it reports what it is on, and anyone turns it off", async () => {
   const h = harness();
   await h.tap("dva");
-  const panel = h.last("editMessageText").payload;
-  assert.match(panel.text, /DexVote Auto Vote/);
-  assert.match(panel.text, /OFF/);
-  assert.match(panel.text, /How it works/);
-  const btns = panel.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
-  assert.deepStrictEqual(btns, ["dva:on", "dva:r", "home"]);
+  const off = h.last("editMessageText").payload;
+  assert.match(off.text, /DexVote System Auto/);
+  assert.match(off.text, /System auto: OFF\.<\/b> Nothing is added/);
+  assert.match(off.text, /How it works/);
+  assert.deepStrictEqual(off.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:on", "dva:r", "home"]);
+  // reading the panel asks for nothing about the admin who opened it
+  assert.deepStrictEqual(seen.filter((x) => x.body.action === "panel").pop().body, { action: "panel" });
 
   await h.tap("dva:on");
   const on = seen.filter((x) => x.body.action === "on").pop();
   assert.strictEqual(on.secret, process.env.DEXVOTE_RELAY_SECRET);
   assert.strictEqual(on.url, "/internal/autovote");
-  assert.deepStrictEqual(on.body, { action: "on", voter: { id: String(ADMIN.id), username: "owner", first_name: "Owner" } });
-  assert.match(String(h.last("answerCallbackQuery").payload.text), /Auto vote is ON/);
+  // `by` is a label for the ops channel. Never `voter`: nobody's vote is involved
+  assert.deepStrictEqual(on.body, { action: "on", by: { id: String(ADMIN.id), username: "owner", first_name: "Owner" } });
+  assert.match(String(h.last("answerCallbackQuery").payload.text), /System auto is ON\. It runs by itself/);
   const after = h.last("editMessageText").payload;
-  assert.match(after.text, /Your auto vote: ON<\/b> · every DexRank token in turn/);
-  assert.match(after.text, /@owner → rotating/);
+  assert.match(after.text, /System auto: ON<\/b> · it runs by itself/);
+  assert.match(after.text, /Now on \$TWO for 3 more min, then it moves to another token/);
+  assert.match(after.text, /Turned ON by @owner · 2026-12-18 10:05 UTC/);
+  assert.match(after.text, /<b>Round 7<\/b> · resets 2026-12-20 15:00 UTC/);
   assert.deepStrictEqual(after.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:off", "dva:r", "home"]);
 
   await h.tap("dva:off");
-  assert.deepStrictEqual(seen.filter((x) => x.body.action === "off").pop().body, { action: "off", userId: String(ADMIN.id) });
-  assert.match(h.last("editMessageText").payload.text, /Your auto vote: OFF/);
+  assert.deepStrictEqual(seen.filter((x) => x.body.action === "off").pop().body, { action: "off", by: { id: String(ADMIN.id), username: "owner", first_name: "Owner" } });
+  assert.match(h.last("editMessageText").payload.text, /System auto: OFF/);
+  assert.match(h.last("editMessageText").payload.text, /Turned OFF by @owner/);
 });
 
-test("the panel says when the next vote goes in", () => {
-  const t = dexvoteAuto.panelText({ round: 7, roundEndsAt: "2026-12-20T15:00:00.000Z", autoVote: { mode: "rotate", enabled: true, votedThisRound: true, symbol: "HODL" }, tokens: [{}], on: [] });
-  assert.match(t, /Round 7: your vote went to \$HODL/);
-  assert.match(t, /Next vote: when round 8 starts \(2026-12-20 15:00 UTC\)/);
+test("votes and system points are shown APART, never as one number, and the panel says they are not votes", () => {
+  sys = { enabled: true, focus: { tokenKey: "base:0x2", symbol: "TWO", minutesLeft: 0 }, switchedBy: "", switchedAt: null };
+  const t = dexvoteAuto.panelText(panel());
+  assert.match(t, /System points this round: <b>\+460<\/b> \(not votes\)/);
+  assert.match(t, /DexRank top 3<\/b> · votes and system points, apart/);
+  assert.match(t, /^1\. \$ONE — 1,234 votes · system \+340$/m);
+  assert.match(t, /^2\. \$TWO — 1 vote · system \+120 👈$/m); // the token the system is on
+  assert.match(t, /^3\. \$&lt;b&gt;X — 0 votes · system \+0 · paused$/m); // a symbol is text, never markup
+  assert.doesNotMatch(t, /1,574|\b121\b/); // 1,234 + 340 and 1 + 120 are printed nowhere
+  assert.match(t, /Now on \$TWO, then it moves/); // its last minute: no "0 more min"
+  assert.match(t, /System points are NOT votes\./);
+  assert.match(t, /never change a vote count, the DexRank order, trending or the round results/);
+  assert.match(t, /random 1–5 minutes/);
+  // nothing per admin is left: no "your auto vote", no list of admins
+  assert.doesNotMatch(t, /Your auto vote|Admins with auto vote|admins only/i);
+  sys = { enabled: false, focus: null, switchedBy: "", switchedAt: null };
+  assert.match(dexvoteAuto.panelText({ ...panel(), tokens: [] }), /No token is on DexRank yet/);
 });
 
 test("a non-admin is refused and DexVote is never asked", async () => {
@@ -120,17 +156,37 @@ test("a non-admin is refused and DexVote is never asked", async () => {
   const before = seen.length;
   await h.tap("dva", STRANGER);
   await h.tap("dva:on", STRANGER);
+  await h.tap("dva:off", STRANGER);
   assert.strictEqual(seen.length, before);
   assert.match(String(h.last("answerCallbackQuery").payload.text), /Admins only/);
 });
 
+test("a DexVote still on the old build: the panel says to deploy, and ON cannot cast anybody's vote", async () => {
+  oldBuild = true;
+  try {
+    const h = harness();
+    await h.tap("dva");
+    assert.match(h.last("editMessageText").payload.text, /still on the old auto vote build: deploy main \(npm run deploy\)/);
+    await h.tap("dva:on");
+    // the old build turned ON an admin's own vote from `voter`: this bot never sends one
+    const sent = seen.filter((x) => x.body.action === "on").pop().body;
+    assert.strictEqual(sent.voter, undefined);
+    assert.strictEqual(sent.userId, undefined);
+    assert.match(String(h.last("answerCallbackQuery").payload.text), /^❌/);
+    assert.doesNotMatch(h.last("editMessageText").payload.text, /System auto: ON/);
+  } finally {
+    oldBuild = false;
+  }
+  assert.throws(() => dexvoteAuto.panelText({ ok: true, round: 7, autoVote: { enabled: true }, tokens: [], on: [] }), /old auto vote build/);
+});
+
 test("the client says why when DexVote is unreachable or refuses the secret", async () => {
   const down = dexvoteAuto.createClient({ url: "http://127.0.0.1:1/internal/autovote", secret: "x".repeat(32) });
-  await assert.rejects(down({ action: "panel", userId: "1" }), /DexVote did not answer/);
+  await assert.rejects(down({ action: "panel" }), /DexVote did not answer/);
   const wrong = dexvoteAuto.createClient({ url: process.env.DEXVOTE_AUTOVOTE_URL, secret: "w".repeat(32) });
-  await assert.rejects(wrong({ action: "panel", userId: "1" }), /same in bot\/\.env and dexvote\/server\/\.env/);
+  await assert.rejects(wrong({ action: "panel" }), /same in bot\/\.env and dexvote\/server\/\.env/);
   const none = dexvoteAuto.createClient({ url: process.env.DEXVOTE_AUTOVOTE_URL, secret: "" });
-  await assert.rejects(none({ action: "panel", userId: "1" }), /not set/);
+  await assert.rejects(none({ action: "panel" }), /not set/);
 });
 
 test("the URL follows DEXVOTE_RELAY_URL's host when only that is set", () => {

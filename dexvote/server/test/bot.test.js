@@ -1,4 +1,4 @@
-// The auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the auto vote test; config is frozen at require.
+// The auto channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the system auto test; config is frozen at require.
 process.env.DEXVOTE_AUTOVOTE_CHANNEL = "-100555";
 const path = require("path");
 const fs = require("fs");
@@ -613,43 +613,71 @@ test("operators get packages free", async () => {
   }
 });
 
-test("no auto vote in @dexvrabot: /dvauto gets no answer, old buttons do nothing; an admin's auto vote (from the admin bot) is cast and reported", async () => {
-  const { AutoVote } = require("../src/models");
-  const autoVote = require("../src/services/autoVote");
-  await AutoVote.deleteMany({});
+test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the system switch (from the admin bot) adds system points, never a vote", async () => {
+  const { AutoVote, SystemAuto, SystemPoint } = require("../src/models");
+  const systemAuto = require("../src/services/systemAuto");
+  await Promise.all([AutoVote, SystemAuto, SystemPoint].map((m) => m.deleteMany({})));
   const t = await activated();
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dvauto", dm(MEMBER)));
   expect(sent("sendMessage")).toHaveLength(0);
   await tg.bot.handleUpdate(msg(MEMBER, "/start dvauto", dm(MEMBER)));
-  expect(JSON.stringify(sent("sendMessage"))).not.toMatch(/[Aa]uto vote/);
+  expect(JSON.stringify(sent("sendMessage"))).not.toMatch(/[Aa]uto vote|[Ss]ystem auto/);
   // a button from an old panel still in a chat is answered silently and turns nothing on
   await tg.bot.handleUpdate(cb(MEMBER, `dv_autoset_${t._id}`, dm(MEMBER)));
   expect(toasts().pop() || "").toBe("");
   expect(await AutoVote.countDocuments()).toBe(0);
-  // the launcher has no auto vote button any more
+  expect((await systemAuto.state()).enabled).toBe(false);
+  // the launcher has no auto button
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dexvote", dm(MEMBER)));
   const kb = JSON.stringify(sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.reply_markup));
   expect(kb).not.toMatch(/dv_auto/);
 
-  // what @dexvraadminbot does through POST /internal/autovote
+  // what @dexvraadminbot does through POST /internal/autovote: ONE switch
   calls = [];
-  tg.jobs.listenAutoVote();
-  await autoVote.set({ id: "22", username: "member", first_name: "Member" }, t.tokenKey);
-  expect((await tg.jobs.runAutoVotes()).cast).toBe(1);
-  expect((await tg.jobs.runAutoVotes()).cast).toBe(0); // once a round
-  await flush();
-  const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
-  expect(reports()[0].payload.text).toMatch(/Auto vote ON<\/b>.*\$ONE/);
-  expect(reports()[1].payload.text).toMatch(/Auto vote<\/b> · round \d+ · 1 cast/);
-  expect(reports()).toHaveLength(2);
-  expect((await Token.findById(t._id)).totalVotes).toBe(1);
-  expect((await Vote.findOne().lean()).source).toBe("auto");
-  expect(sent("sendPhoto").filter((c) => c.payload.chat_id === String(GROUP.id))).toHaveLength(0);
-  expect(sent("sendMessage").find((c) => c.payload.chat_id === "22").payload.text).toMatch(/Your auto vote for .* is in[\s\S]*admin bot/);
+  tg.jobs.listenSystemAuto();
+  try {
+    expect((await tg.jobs.runSystemAuto()).added).toBe(0); // off: nothing
+    await systemAuto.setEnabled(true, { id: "22", username: "member", first_name: "Member" });
+    const t0 = Date.now();
+    const r = await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000) });
+    expect(r).toMatchObject({ added: 1, count: 1, token: { tokenKey: t.tokenKey } });
+    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // once a minute
+    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 120000) })).count).toBe(2);
+    await flush();
+    const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
+    expect(reports()).toHaveLength(1); // the switch; not a post a minute
+    expect(reports()[0].payload.text).toMatch(/System auto ON<\/b> · by @member/);
+    // a system point is not a vote: no count, no log entry, no banner, no DM, no trending
+    expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 0, periodVotes: 0 });
+    expect(await Vote.countDocuments()).toBe(0);
+    expect(sent("sendPhoto").concat(sent("sendAnimation")).filter((c) => c.payload.chat_id === String(GROUP.id))).toHaveLength(0);
+    expect(sent("sendMessage").filter((c) => String(c.payload.chat_id) === "22")).toHaveLength(0);
 
-  await autoVote.clear("22");
-  await flush();
-  expect(reports().pop().payload.text).toMatch(/Auto vote OFF<\/b>.*was \$ONE/);
+    // /dexrank shows the number beside the votes, labelled, with what it is
+    calls = [];
+    await tg.bot.handleUpdate(msg(MEMBER, "/dexrank", GROUP));
+    const rank = sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.text || c.payload.caption || "").join("\n");
+    expect(rank).toMatch(/— 0 · system \+2$/m);
+    expect(rank).toMatch(/They are not votes/);
+
+    // the hourly summary: votes and system points apart
+    calls = [];
+    const hour = await tg.jobs.runSystemAuto({ now: new Date(t0 + 61 * 60000) });
+    expect(hour.added).toBe(1);
+    await flush();
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · system \+3 this round[\s\S]*\$ONE<\/a> — 0 votes · system \+3\n[\s\S]*They are not votes/);
+
+    calls = [];
+    await systemAuto.setEnabled(false, { id: "11", username: "dev" });
+    await flush();
+    expect(reports().pop().payload.text).toMatch(/System auto OFF<\/b> · by @dev/);
+    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 200 * 60000) })).added).toBe(0);
+  } finally {
+    await systemAuto.setEnabled(false);
+    tg.jobs.stop();
+    await Promise.all([SystemAuto, SystemPoint].map((m) => m.deleteMany({})));
+  }
 });

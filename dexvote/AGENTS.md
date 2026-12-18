@@ -226,33 +226,35 @@ Read `README.md` first; it documents every behaviour.
 - **Counts:** every counter changes through atomic claims (cooldown upsert, round boundary, invoice
   pending → paid → credited, trending threshold). Keep it that way.
 - **No fake votes:** DexVote does not fake votes. Do not add a vote-bot, synthetic votes, or anything that votes
-  without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it").
-- **Auto vote is the one exception, and it is narrow** (2026-12-17, `services/autoVote.js`, `models/AutoVote.js`):
-  **ADMINS ONLY** (operator, 2026-12-18: "auto vote itu khusus admin di adminbot bukan untuk publik"). A Dexvra admin
-  turns it on for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`, guarded by
-  `isAdminUser`), which calls `POST /internal/autovote` (`app.js`, relay secret, root only) and marks the document
-  `byAdmin`. `runDue` casts `byAdmin` documents only; public ones from before are turned off at start
-  (`retirePublic`). The public has NO way in, and @dexvrabot has no auto vote at all: no `/dvauto` (removed, it gets no
-  answer), old `dv_auto*` buttons are answered silently and do nothing, no launcher or website button, no `/api/me/autovote`. DexVote casts THAT admin's own vote once per round, through `castVote()`
-  with `source: "auto"` (ban, rate limit, cooldown, pause all apply). Do not add a public route back.
-  **ON / OFF, no token to pick** (operator, 2026-12-18: "cukup nyalakan dan ofkan"): the panel's ON is `mode: "rotate"`
-  (`setRotate`). Each round that admin's ONE vote goes to a DexRank token drawn at random, WEIGHTED by
-  √(its REAL votes this round + 1) (operator, 2026-12-18: "berbobot asli", square root; auto votes are taken out so they
-  never raise their own odds; paused tokens are left out: `weightOf` / `rotateOrder` / `castRotate`). Busier tokens get
-  picked more often, small ones still get some, and the totals come out uneven because every pick is a fresh draw. Asked for instead: the bot voting EVERY token on the board itself. Declined: those
-  are votes with no account behind them. Keep it that way:
-  - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not
-    give a second vote that round (`lastRound` is kept);
-  - at most ONE auto vote per account per round, by an atomic claim (`lastRound != n` → n); no setting raises that;
-  - nobody can turn it on for anyone else: the admin bot sends the tapping admin's own Telegram id;
-  - it is shown, not hidden: `/api/leaderboard` rows carry `autoVotes` (this round), the site writes "N auto" under the
-    count, `/dvstats` and the reports dashboard count source `auto`;
-  - no vote banner per auto vote (a round start would flood every group); the admin gets a DM from @dexvrabot;
-  - **the auto vote channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`, the operator's channel, 2026-12-18;
-    empty turns it off) gets ONE report per run that cast or skipped auto votes (token, voter, total, DexRank, or why it
-    could not count), and a line whenever someone turns auto vote ON or OFF (`autoVote.events` → `jobs.listenAutoVote`).
-    @dexvrabot must be an admin there;
-  - `jobs.runAutoVotes` runs every minute and rolls an expired round FIRST, so a vote is never cast into a round that
-    is about to be wiped. Tests: `test/autoVote.test.js`, the auto vote test in `test/bot.test.js`,
-    `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
+  without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it", and
+  "the system should auto vote the top 10 every minute": that one became system points, below, which are not votes).
+- **System auto adds SYSTEM POINTS, never votes** (2026-12-18, `services/systemAuto.js`, `models/SystemAuto.js`,
+  `models/SystemPoint.js`). What the operator asked for: ONE switch in **@dexvraadminbot → ⚡ DexVote System Auto**
+  ("auto vote is a system not about the admin", "hapus kategori admin on") that, once ON, runs by itself: every minute
+  +1 for one token of the DexRank top 10, the token drawn at random and kept for a random 1–5 minutes, so every token
+  gets a different number. Asked for as VOTES, and declined as votes several times: they would be votes with no account
+  behind them, inside a count that is sold (Buy Votes), that trends a token at every 1,000 and that the public reads as
+  community support. What was built, with the operator's "Buat angka sistem": the same mechanics, as a SEPARATE number.
+  Keep every one of these, each is pinned in `test/systemAuto.test.js`:
+  - a system point is written to `SystemPoint` (its own collection, keyed `<round>|<tokenKey>`) and to nothing else:
+    no `Token.totalVotes` / `periodVotes`, no `Vote` document, no `claimTrending`, nothing in `Round.top`;
+  - **never sum it into a vote count, never rank by it, never let it trend a token**: `rankRows` does not know it
+    exists, and `systemAuto.withSystem` only attaches `systemCount` beside the votes, order untouched;
+  - **never show it without its label**: Telegram rows write `· system +N` (`render.systemTag`) and the message carries
+    `render.SYSTEM_LEGEND` ("They are not votes…"), also outside an operator's own `/dexrank` template; the website has
+    the dashed `system +N` tag (never hidden on a phone) and the same sentence under the board; the admin panel prints
+    votes and system points apart. Do not rename it to "votes", "auto votes" or anything a reader takes for people;
+  - ONE switch (`SystemAuto` singleton), flipped only through `POST /internal/autovote` (`app.js`, relay secret, root
+    only: `panel` / `on` / `off`). No public route, nothing in @dexvrabot (`/dvauto` gets no answer, old `dv_auto*`
+    buttons are answered silently), nothing per admin: the panel has no "admins with auto on" list;
+  - at most one point a minute, by an atomic claim on `lastTickAt` (two processes or two timers count once); an expired
+    round is rolled FIRST; a new round starts at zero; the last round's points are kept, older ones are deleted;
+  - no vote banner, no DM. **The auto channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`; empty = off)
+    gets a line when the switch is flipped (`systemAuto.events` → `jobs.listenSystemAuto`) and one summary an hour;
+  - `jobs.runSystemAuto` runs every minute. Tests: `test/systemAuto.test.js`, the system auto test in
+    `test/bot.test.js`, `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
+- **The admins' own auto vote is RETIRED** (it was one vote per admin per round, 2026-12-17/18). `services/autoVote.js`
+  only turns off what was still on (`retireAll`, at start) and keeps the auto votes already inside the current round's
+  totals labelled until it resets (`castThisRound` → `autoVotes` → "N auto" on the site). Nothing casts a vote for
+  anybody. Do not bring a vote-casting job back (`test/autoVote.test.js`).
 - **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).

@@ -89,7 +89,7 @@ function mainKb() {
     [Markup.button.callback("🔥 Trending board (chain logos · ranks 1–10)", "tb")],
     [Markup.button.callback("🤖 Auto Trending (auto-fill slots)", "at")],
     [Markup.button.callback("🆓 Auto Listing (free, $1M+ projects)", "al")],
-    [Markup.button.callback("⚡ DexVote Auto Vote (admins only)", "dva")],
+    [Markup.button.callback("⚡ DexVote System Auto (ON / OFF)", "dva")],
     [Markup.button.callback("📣 Broadcast", "bc")],
   ]);
 }
@@ -5690,7 +5690,8 @@ function build() {
     }
   });
 
-  // ⚡ DexVote Auto Vote: admins set their OWN auto vote here, and only here.
+  // ⚡ DexVote System Auto: the ONE system switch (ON / OFF), flipped here and only here.
+  // It adds system points beside the votes, never votes (see ./dexvoteAuto.js).
   require("./dexvoteAuto").register(bot, { guard, edit });
 
   bot.catch((err, ctx) => log.error(`[adminbot] ${ctx && ctx.updateType}: ${err && err.message}`));
