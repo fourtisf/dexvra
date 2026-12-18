@@ -1,0 +1,600 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, liveUrl, tg, inTelegram, getSession, setSession } from "./api.js";
+import { embedded, appPath, shellPath, tellShell } from "./embed.js";
+
+// Fallback poll; the live stream (/api/live) reloads the board the moment it changes.
+const REFRESH_MS = 5000;
+const fmt = (n) => (Number(n) || 0).toLocaleString("en-US");
+const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, "0");
+
+const CHAIN_NAMES = {
+  solana: "Solana", ethereum: "Ethereum", bsc: "BNB", base: "Base", robinhood: "Robinhood", tron: "Tron",
+  elysium: "Elysium", ton: "TON", sui: "Sui", polygon: "Polygon", arbitrum: "Arbitrum", optimism: "Optimism",
+  avalanche: "Avalanche", blast: "Blast", sonic: "Sonic", unichain: "Unichain", abstract: "Abstract",
+  apechain: "ApeChain", berachain: "Berachain", hyperevm: "HyperEVM", plasma: "Plasma", sei: "Sei", aptos: "Aptos",
+};
+
+/** The Dexvra diamond, in blue, transparent (the brand mark). */
+function Diamond({ size = 30 }) {
+  return <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="Dexvra" width={size} height={size} />;
+}
+
+/* The website draws no emoji (operator's choice: the pack's animated emoji looked
+ * out of place here). Chains use dexvra.io's own chain logos, ranks are numbers. */
+function ChainTag({ chain }) {
+  const c = String(chain || "").toLowerCase();
+  const [noLogo, setNoLogo] = useState(false);
+  if (!c) return null;
+  const name = CHAIN_NAMES[c] || c;
+  // Logo only (operator's choice); the name is the tooltip, and the text is shown only when there is no logo file.
+  if (noLogo) return <span className="dv-chain no-icon">{name}</span>;
+  return (
+    <span className="dv-chain" title={name}>
+      <img src={`/chains/${encodeURIComponent(c)}.svg`} alt={name} width="16" height="16" onError={() => setNoLogo(true)} />
+    </span>
+  );
+}
+
+/** A board position: a plain number. */
+const RankBadge = ({ rank }) => <span>{rank}</span>;
+
+/** The three leaders: a trophy in gold, silver or bronze (drawn, not an emoji). */
+const Medal = ({ rank }) => (
+  <span className={`dv-medal m${rank}`} title={`#${rank}`} role="img" aria-label={`Rank ${rank}`}>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M7 3h10v2h3v3a4 4 0 0 1-4 4h-.3A5 5 0 0 1 13 14.9V18h3v3H8v-3h3v-3.1A5 5 0 0 1 8.300 12H8a4 4 0 0 1-4-4V5h3V3zm0 4H6v1a2 2 0 0 0 1 1.730V7zm10 0v2.730A2 2 0 0 0 18 8V7h-1z" />
+    </svg>
+  </span>
+);
+
+const BoltIcon = () => (
+  <svg className="dv-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z" />
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.8-3.8" />
+  </svg>
+);
+
+/** The site's own path: "/dexvote" under dexvra.io (no trailing slash: dexvra.io
+ *  redirects "/dexvote/" to it), "/" at a bare origin. */
+function siteRoot() {
+  return import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+}
+
+/** The token's page on dexvra.io (any token, listed or not). */
+function tokenPage(r) {
+  if (!r || !r.chain || !r.address) return "";
+  return `https://dexvra.io/token/${encodeURIComponent(String(r.chain).toLowerCase())}/${encodeURIComponent(r.address)}`;
+}
+
+// One board only (DexTrending and Winners were removed); old ?view= links land on DexRank.
+const initialView = () => "round";
+
+function Countdown({ secondsLeft, onEnd }) {
+  const base = useRef({ snap: secondsLeft, at: Date.now() });
+  const fired = useRef(false);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    base.current = { snap: secondsLeft, at: Date.now() };
+    if (secondsLeft > 0) fired.current = false;
+  }, [secondsLeft]);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const left = typeof secondsLeft === "number" ? Math.max(0, base.current.snap - Math.floor((now - base.current.at) / 1000)) : null;
+  useEffect(() => {
+    // Round over: refetch shortly after, once the server has rolled it.
+    if (left === 0 && !fired.current) {
+      fired.current = true;
+      const t = setTimeout(onEnd, 1500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [left, onEnd]);
+  if (left === null) return null;
+  const cells = [
+    [Math.floor(left / 86400), "Days"],
+    [Math.floor((left % 86400) / 3600), "Hours"],
+    [Math.floor((left % 3600) / 60), "Min"],
+    [left % 60, "Sec"],
+  ];
+  return (
+    <div className="dv-clock">
+      {cells.map(([v, l]) => (
+        <div key={l} className="dv-clock-cell">
+          <b>{pad(v)}</b>
+          <span>{l}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Logo({ url, symbol, size = 44 }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  const style = { width: size, height: size };
+  if (!url || broken) {
+    // A token without artwork gets a monogram in its own colour (from its ticker), not a grey disc.
+    const hue = [...String(symbol || "?")].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7);
+    return (
+      <div className="dv-logo dv-logo-fallback" style={{ ...style, "--h": hue, fontSize: Math.round(size * 0.34) }}>
+        {(symbol || "?").slice(0, 2).toUpperCase()}
+      </div>
+    );
+  }
+  return <img className="dv-logo" style={style} src={url} alt={symbol} loading="lazy" onError={() => setBroken(true)} />;
+}
+
+function VoteButton({ row, cooldown, busy, onVote }) {
+  const disabled = busy || cooldown > 0;
+  return (
+    <button className={`dv-vote${cooldown > 0 ? " is-cooling" : ""}`} disabled={disabled} onClick={() => onVote(row)}>
+      {busy ? (
+        "…"
+      ) : cooldown > 0 ? (
+        `${cooldown}s`
+      ) : (
+        <>
+          <BoltIcon />
+          <span className="dv-vote-label">Dexvote</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+const isHot = (r) => r.trendingUntil && new Date(r.trendingUntil) > new Date();
+const Hot = ({ r }) => (isHot(r) ? <span className="dv-hot" title="Trending">Hot</span> : null);
+
+/** The token's name/symbol, linked to its Dexvra page. */
+const TokenLink = ({ r, className, children }) => {
+  const href = tokenPage(r) || r.pairUrl;
+  return href ? (
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  ) : (
+    <span className={className}>{children}</span>
+  );
+};
+
+/* "● Live" while the push stream is up; otherwise how old the numbers on screen are. */
+function LiveBadge({ on, updatedAt }) {
+  if (!updatedAt) return null;
+  const age = Math.max(0, Math.round((Date.now() - updatedAt) / 1000));
+  return (
+    <small className={`dv-live ${on ? "on" : "off"}`} title="DexRank updates the moment a vote lands">
+      {on ? "Live" : `updated ${age}s ago`}
+    </small>
+  );
+}
+
+/* The round: what is running, when it resets, and three figures. */
+function Summary({ period, stats, live, onEnd, hours }) {
+  return (
+    <section className="dv-sum">
+      <div className="dv-sum-top">
+        <div className="dv-sum-text">
+          <div className="dv-sum-eyebrow">
+            {live}
+            <span>{period?.round ? `Round ${period.round}` : "Current round"}</span>
+          </div>
+          <h2>Vote your token to the top</h2>
+          <p>Every vote counts once. The board resets every {hours} hours and every token stays on it.</p>
+        </div>
+        {period?.secondsLeft != null && (
+          <div className="dv-sum-clock">
+            <span>Round resets in</span>
+            <Countdown secondsLeft={period.secondsLeft} onEnd={onEnd} />
+          </div>
+        )}
+      </div>
+      <div className="dv-sum-stats">
+        {stats.map(([label, value]) => (
+          <div key={label}>
+            <b>{value}</b>
+            <span>{label}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/* One token on the board, as its own card: rank, token, votes, vote.
+   The number is the token's VOTES and nothing else. The points the server's system auto adds
+   are not shown on the website at all (operator, 2026-12-18: "cukup jumlah vote aja"), and
+   they are never added into this number: they are not votes. */
+function Row({ r, score, ...vote }) {
+  const top = r.rank <= 3 && Number(score(r)) > 0;
+  return (
+    <div className={`dv-row${top ? ` top t${r.rank}` : ""}`}>
+      <div className="dv-rank">{top ? <Medal rank={r.rank} /> : <RankBadge rank={r.rank} />}</div>
+      <Logo url={r.logoUrl} symbol={r.symbol} size={44} />
+      <div className="dv-row-main">
+        <div className="dv-row-sym">
+          <TokenLink r={r}>${r.symbol}</TokenLink>
+          <ChainTag chain={r.chain} />
+          <Hot r={r} />
+        </div>
+        <div className="dv-row-name">{r.name}</div>
+      </div>
+      <div className="dv-row-votes">
+        <b>{fmt(score(r))}</b>
+        <span>{r.autoVotes > 0 ? `votes · ${r.autoVotes} auto` : "votes"}</span>
+      </div>
+      {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
+    </div>
+  );
+}
+
+export default function App() {
+  const view = initialView();
+  const [meta, setMeta] = useState(null);
+  const [period, setPeriod] = useState(null);
+  // Rows are tagged with the view they were loaded FOR: a late answer for another tab
+  // (another tab's list arriving after a switch to DexRank) must never be shown as DexRank.
+  const [board, setBoard] = useState({ view: null, rows: [] });
+  const rows = board.view === view ? board.rows : [];
+  const [updatedAt, setUpdatedAt] = useState(0);
+  const [liveOn, setLiveOn] = useState(false);
+  const loadSeq = useRef(0);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [cooldowns, setCooldowns] = useState({});
+  const [toast, setToast] = useState(null);
+  const [session, setSess] = useState(getSession);
+  // dexvra.io's header has the same Log in (one account, one stored session): follow it.
+  useEffect(() => {
+    const on = (e) => (e.key === null || e.key === "dexvote.session") && setSess(getSession());
+    window.addEventListener("storage", on);
+    return () => window.removeEventListener("storage", on);
+  }, []);
+  // The account box is dexvra.io's (email + password, in its header): framed, ask the page to open it;
+  // alone in a browser, go to the page that frames us.
+  const setShowLogin = (mode) => {
+    if (!mode) return;
+    if (embedded) tellShell({ type: "login", mode });
+    else window.location.assign(shellPath);
+  };
+  const [, tick] = useState(0);
+
+  const say = useCallback((text, kind = "info") => {
+    setToast({ text, kind });
+    clearTimeout(say.t);
+    say.t = setTimeout(() => setToast(null), 2600);
+  }, []);
+
+  // Telegram Mini App chrome.
+  useEffect(() => {
+    if (!inTelegram) return;
+    try {
+      tg.ready();
+      tg.expand();
+      tg.setHeaderColor?.("#03040a");
+      tg.setBackgroundColor?.("#03040a");
+    } catch {
+      /* older clients */
+    }
+  }, []);
+
+  // Login Widget redirect: ?id=..&hash=.. → exchange for a session.
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    if (!p.get("hash") || !p.get("id")) return;
+    const data = {};
+    for (const k of ["id", "first_name", "last_name", "username", "photo_url", "auth_date", "hash"]) if (p.get(k)) data[k] = p.get(k);
+    const clean = `${window.location.pathname}?view=${p.get("view") || "round"}`;
+    window.history.replaceState(null, "", clean);
+    api
+      .login(data)
+      .then((r) => {
+        const s = { token: r.token, user: r.user };
+        setSession(s);
+        setSess(s);
+        say(`Signed in as ${r.user.username ? "@" + r.user.username : r.user.first_name}`, "ok");
+      })
+      .catch((e) => say(e.message || "Login failed", "err"));
+  }, [say]);
+
+  useEffect(() => {
+    tellShell({ type: "view", view });
+  }, [view]);
+
+  const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
+    try {
+      const [p, data] = await Promise.all([
+        api.period(),
+        api.leaderboard(),
+      ]);
+      // An older request that finished late is dropped: only the newest answer is drawn.
+      if (seq !== loadSeq.current) return;
+      setPeriod(p);
+      setBoard({ view, rows: data.rows || [] });
+      setUpdatedAt(Date.now());
+      setError("");
+    } catch (e) {
+      if (seq === loadSeq.current) setError(e.message || "Network error");
+    } finally {
+      if (seq === loadSeq.current) setLoading(false);
+    }
+  }, [view]);
+
+  useEffect(() => {
+    api.meta().then(setMeta).catch(() => {});
+  }, []);
+  useEffect(() => {
+    setLoading(true);
+    load();
+    const t = setInterval(load, REFRESH_MS);
+    const onShow = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
+  }, [load]);
+  // Live: the server pushes "board" the moment a vote or a reset changes DexRank,
+  // the same change that re-edits the pinned board in the channel.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return undefined;
+    const es = new EventSource(liveUrl());
+    es.addEventListener("board", () => loadRef.current());
+    es.addEventListener("hello", () => setLiveOn(true));
+    es.onerror = () => setLiveOn(false);
+    return () => es.close();
+  }, []);
+  useEffect(() => {
+    const t = setInterval(() => tick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const signedIn = inTelegram || Boolean(session?.token);
+
+  // Restore server-side cooldowns once we know who the voter is.
+  const keysSig = rows.map((r) => r.tokenKey).slice(0, 100).join(",");
+  useEffect(() => {
+    if (!signedIn || !keysSig) return;
+    api
+      .cooldowns(keysSig.split(","))
+      .then((r) => {
+        const now = Date.now();
+        const next = {};
+        for (const [k, s] of Object.entries(r.cooldowns || {})) next[k] = now + s * 1000;
+        setCooldowns((c) => ({ ...c, ...next }));
+      })
+      .catch(() => {});
+  }, [signedIn, keysSig]);
+
+  const cooldownOf = (key) => {
+    const exp = cooldowns[key];
+    return exp ? Math.max(0, Math.ceil((exp - Date.now()) / 1000)) : 0;
+  };
+
+  const onVote = async (row) => {
+    if (!signedIn) {
+      setShowLogin("login");
+      return;
+    }
+    setBusy(row.tokenKey);
+    try {
+      const r = await api.vote(row.tokenKey);
+      tg?.HapticFeedback?.notificationOccurred?.("success");
+      say(`✅ You Dexvoted $${row.symbol}! DexRank #${r.token.rank}`, "ok");
+      setCooldowns((c) => ({ ...c, [row.tokenKey]: Date.now() + (r.cooldownSeconds || 60) * 1000 }));
+      load();
+    } catch (e) {
+      tg?.HapticFeedback?.notificationOccurred?.("error");
+      if (e.code === "COOLDOWN" && e.secondsLeft) {
+        setCooldowns((c) => ({ ...c, [row.tokenKey]: Date.now() + e.secondsLeft * 1000 }));
+        say(`⏱ Slow down! Try again in ${e.secondsLeft}s.`, "err");
+      } else if (e.status === 401 && !inTelegram) {
+        setSession(null);
+        setSess(null);
+        setShowLogin("login");
+        say("Please sign in again", "err");
+      } else {
+        say(e.message || "Vote failed", "err");
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const score = (r) => r.totalVotes;
+  const scoreLabel = "dexvotes";
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter((r) => [r.symbol, r.name, r.address, r.chain].some((v) => String(v || "").toLowerCase().includes(q)));
+  }, [rows, query]);
+  const voteProps = { busy, cooldownOf, onVote };
+  const brand = period?.brand || "DexVote";
+
+  const botUser = meta?.botUsername || "";
+  const channel = meta?.channel && meta.channel.startsWith("@") ? meta.channel : "@dexvravote";
+  const totalVotes = rows.reduce((n, r) => n + (Number(score(r)) || 0), 0);
+  const cooldown = period?.cooldownSeconds || 60;
+  const roundHours = period?.periodDays ? Math.round(period.periodDays * 24) : 48;
+
+  const addUrl = botUser ? `https://t.me/${botUser}?startgroup=dexvote` : "";
+
+  return (
+    <div className="dv-app">
+      <header className="dv-top">
+        <a className="dv-brand" href={siteRoot()}>
+          {!embedded && <Diamond size={32} />}
+          <span>
+            <span className="dv-brand-name">{brand}</span>
+            <span className="dv-brand-sub">Community rankings, live. One vote per token every {cooldown}s.</span>
+          </span>
+        </a>
+        <div className="dv-top-right">
+          {!inTelegram && !embedded && (
+            <a className="dv-ghost" href="https://dexvra.io" target="_top">
+              dexvra.io
+            </a>
+          )}
+          {!inTelegram &&
+            (session?.user ? (
+              <button
+                className="dv-user"
+                title="Log out"
+                onClick={() => {
+                  setSession(null);
+                  setSess(null);
+                }}
+              >
+                <b>{session.user.username ? `@${session.user.username}` : session.user.first_name}</b>
+                <span>Log out</span>
+              </button>
+            ) : (
+              <>
+                <button className="dv-ghost dv-login-btn" onClick={() => setShowLogin("login")}>
+                  Log in
+                </button>
+                <button className="dv-signin" onClick={() => setShowLogin("signup")}>
+                  Sign up
+                </button>
+              </>
+            ))}
+        </div>
+      </header>
+
+      <Summary
+        period={period}
+        live={<LiveBadge on={liveOn && !error} updatedAt={updatedAt} />}
+        onEnd={load}
+        hours={roundHours}
+        stats={[
+          ["Tokens", fmt(rows.length)],
+          ["Votes this round", fmt(totalVotes)],
+          ["Vote cooldown", `${cooldown}s`],
+        ]}
+      />
+
+      <main className="dv-main">
+        {loading && !rows.length ? (
+          <div className="dv-card dv-board">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="dv-skel" />
+            ))}
+          </div>
+        ) : error && !rows.length ? (
+          <div className="dv-empty">
+            {error}
+            <button className="dv-vote" onClick={load}>
+              Retry
+            </button>
+          </div>
+        ) : (
+          <>
+            <div className="dv-section-head">
+              <div>
+                <h2>Leaderboard</h2>
+                <p>Ranked by votes this round. Vote to move a token up.</p>
+              </div>
+              <div className="dv-search-wrap">
+                <SearchIcon />
+                <input className="dv-search" placeholder="Search token or address" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+            </div>
+
+            {!filtered.length ? (
+              <div className="dv-empty">
+                {query ? "No token matches your search." : "No tokens on the board yet."}
+                {!query && botUser && (
+                  <p>
+                    Projects: add{" "}
+                    <a href={addUrl} target="_blank" rel="noopener noreferrer">
+                      @{botUser}
+                    </a>{" "}
+                    to your group and send <code>/dvsetup &lt;CA&gt;</code>.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="dv-board dv-list">
+                {filtered.map((r) => (
+                  <Row key={r.tokenKey} r={r} score={score} {...voteProps} />
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* For projects, under the board: the way in, then how it works in one row. */}
+      <section className="dv-card dv-join">
+        <div className="dv-join-text">
+          <h2>Got a token?</h2>
+          <p>Put it on DexRank and let your community vote it up.</p>
+        </div>
+        <div className="dv-join-actions">
+          {addUrl && (
+            <a className="dv-btn dv-btn-primary" href={addUrl} target="_blank" rel="noopener noreferrer">
+              Add DexVote to your group
+            </a>
+          )}
+          <a className="dv-btn dv-btn-soft" href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+            Join {channel}
+          </a>
+        </div>
+      </section>
+
+      <section className="dv-steps">
+        <div>
+          <b>Activate in your group</b>
+          Add {botUser ? `@${botUser}` : "the bot"} to your Telegram group and send <code>/dvsetup</code> with your contract address.
+        </div>
+        <div>
+          <b>Vote every {cooldown} seconds</b>
+          Tap Dexvote here or in the group. Every vote posts a banner in the group and on {channel}.
+        </div>
+        <div>
+          <b>Earn the Hot badge</b>
+          {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} marks the token Hot
+          {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}.
+        </div>
+        <div>
+          <b>{roundHours}h rounds</b>
+          All votes reset every {roundHours} hours, and every token stays on the board.
+        </div>
+      </section>
+
+      {!embedded && (
+        <footer className="dv-footer">
+          <div className="dv-footer-links">
+            <a href="https://dexvra.io" target="_top">
+              dexvra.io
+            </a>
+            {botUser && (
+              <a href={`https://t.me/${botUser}`} target="_blank" rel="noopener noreferrer">
+                @{botUser}
+              </a>
+            )}
+            <a href={`https://t.me/${channel.slice(1)}`} target="_blank" rel="noopener noreferrer">
+              {channel}
+            </a>
+          </div>
+          <span>DexVote by Dexvra — community voting, no fake votes.</span>
+        </footer>
+      )}
+
+
+      {toast && <div className={`dv-toast ${toast.kind}`}>{toast.text}</div>}
+    </div>
+  );
+}

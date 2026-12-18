@@ -1,0 +1,34 @@
+{
+  "mascot": "Dexbot",
+  "source": "scripts/dexbot2d (the operator's own picture, rigged in 2D)",
+  "sticker": {
+    "format": "webm",
+    "codec": "vp9",
+    "alpha": true,
+    "px": 512,
+    "fps": 30
+  },
+  "stickers": [
+    {
+      "id": "aped",
+      "caption": "APED!",
+      "seconds": 3.0,
+      "file": "animated/dexbot-aped.webm",
+      "preview": "animated/dexbot-aped.png"
+    },
+    {
+      "id": "wenmoon",
+      "caption": "Wen Moon?",
+      "seconds": 3.0,
+      "file": "animated/dexbot-wenmoon.webm",
+      "preview": "animated/dexbot-wenmoon.png"
+    },
+    {
+      "id": "buy",
+      "caption": "BUY!",
+      "seconds": 3.0,
+      "file": "animated/dexbot-buy.webm",
+      "preview": "animated/dexbot-buy.png"
+    }
+  ]
+}

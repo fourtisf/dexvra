@@ -1,38 +1,84 @@
 import type { ReactNode } from "react";
-import { BRAND_NAME } from "@/config/brand";
+import { within } from "@/lib/cache";
+import { getFearGreed, getTokensPayload } from "@/lib/providers";
 import { AppProvider } from "@/components/AppState";
+import { BottomNav } from "@/components/BottomNav";
+import { Rail } from "@/components/Rail";
+import { SiteFooter } from "@/components/SiteFooter";
+import { WalletModal } from "@/components/WalletModal";
 import { ListingModal } from "@/components/ListingModal";
 import { PwaRegister } from "@/components/PwaRegister";
-import { Sidebar } from "@/components/Sidebar";
 import { Ticker } from "@/components/Ticker";
 import { Toast } from "@/components/Toast";
 import { Topbar } from "@/components/Topbar";
 
-// Public site shell. Everything under (site)/ gets the sidebar/topbar chrome;
-// the admin panel (/panel) lives outside this group and never renders it.
-export default function SiteLayout({ children }: { children: ReactNode }) {
+// Public site shell — mockup A, "Tabel Terminal" ("yang ini bagus"): a rail
+// on the left at desktop widths (brand, search, pages, chains, List your
+// token), the header as the market line, and the board as a dense terminal
+// table. Below 1100px the rail is gone and the header carries the navigation
+// again (⋮ holds every page, fed by Sidebar.tsx's NAV_GROUPS); phones add a
+// thumb bar at the bottom. The admin panel (/panel) lives outside this group
+// and never renders any of it.
+/**
+ * ⚠️ RENDERED PER REQUEST, because it now carries data.
+ *
+ * These pages were prerendered at build time, which is only fast in the way a
+ * photograph of a board is fast: the HTML held skeleton rows, and the real
+ * numbers were three serial steps away (bundle → hydrate → fetch). Left static
+ * with a data fetch in it, the board would instead be frozen at whatever the
+ * market looked like when somebody last ran `npm run build`, which is worse
+ * than either.
+ */
+export const dynamic = "force-dynamic";
+
+/**
+ * How long server rendering may wait for the two payloads.
+ *
+ * ⚠️ SHORT, AND FAILURE IS FREE. Both are cache reads that answer in
+ * microseconds once anything is warm (lib/cache serves an expired entry
+ * instantly), so this only ever binds on a cold process — and there the honest
+ * answer is to ship the shell and let the client fetch, which is exactly what
+ * the page did before any of this. Seeding the state can make the first paint
+ * earlier; it must never be able to make the response slower than the static
+ * shell it replaced.
+ */
+const SSR_WAIT_MS = 1_200;
+
+async function seed() {
+  try {
+    const [tokens, fng] = await Promise.all([
+      within(getTokensPayload(), SSR_WAIT_MS),
+      within(getFearGreed(), SSR_WAIT_MS),
+    ]);
+    return {
+      initialData: tokens.ok ? tokens.value : null,
+      initialFng: fng.ok ? fng.value : null,
+    };
+  } catch {
+    // The client fetches both on mount regardless, so a server-side failure
+    // costs the head start and nothing else.
+    return { initialData: null, initialFng: null };
+  }
+}
+
+export default async function SiteLayout({ children }: { children: ReactNode }) {
+  const { initialData, initialFng } = await seed();
   return (
-    <AppProvider>
+    <AppProvider initialData={initialData} initialFng={initialFng}>
       <div className="app">
-        <Sidebar />
+        <Rail />
         <div className="main">
           <Topbar />
           <Ticker />
           <main className="content">
             {children}
-            <footer className="foot">
-              <span>© 2026 {BRAND_NAME} · DYOR — nothing here is financial advice.</span>
-              <span className="links">
-                <a>Docs</a>
-                <a>API</a>
-                <a>X</a>
-                <a>Telegram</a>
-              </span>
-            </footer>
+            <SiteFooter />
           </main>
         </div>
+        <BottomNav />
       </div>
       <ListingModal />
+      <WalletModal />
       <Toast />
       <PwaRegister />
     </AppProvider>

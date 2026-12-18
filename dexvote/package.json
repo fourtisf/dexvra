@@ -1,0 +1,11 @@
+{
+  "name": "dexvote",
+  "private": true,
+  "description": "DexVote — community token voting: website + Telegram bot @dexvrabot",
+  "scripts": {
+    "install:all": "npm --prefix server ci && npm --prefix web ci && npm --prefix video ci && npm --prefix video exec -- playwright install chromium",
+    "build": "npm --prefix web run build",
+    "start": "npm --prefix server start",
+    "test": "npm --prefix server test"
+  }
+}
