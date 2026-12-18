@@ -12,21 +12,10 @@
  */
 const config = require("../src/config");
 const mailer = require("../src/services/mailer");
+const { why } = require("./mailSetupLib");
 
 const has = (k) => Boolean(String(process.env[k] || "").trim());
 const line = (ok, text) => console.log(`${ok ? "✓" : "✗"} ${text}`);
-
-function why(e) {
-  const m = String((e && (e.response || e.message)) || e);
-  if (/535|Username and Password not accepted|BadCredentials|Invalid login/i.test(m)) {
-    return `${m}\n  → the SMTP server refused the user or password. With Gmail, SMTP_PASS must be an APP PASSWORD (Google Account → Security → App passwords, needs 2-Step Verification), not the normal Gmail password.`;
-  }
-  if (/ENOTFOUND|EAI_AGAIN/i.test(m)) return `${m}\n  → SMTP_HOST is not a host this server can find. For Gmail it is smtp.gmail.com.`;
-  if (/ETIMEDOUT|ECONNREFUSED|ESOCKET|Greeting never received/i.test(m)) {
-    return `${m}\n  → could not reach the SMTP server on that port. For Gmail use SMTP_PORT=465; some hosting providers block outgoing mail ports, then ask them to open 465 or 587.`;
-  }
-  return m;
-}
 
 (async () => {
   console.log("DexVote email sign-up check (dexvote/server/.env)\n");

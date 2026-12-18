@@ -344,16 +344,25 @@ For local development, run `npm --prefix server run dev` and `npm --prefix web r
 Create account mails a 6-digit code to confirm the address, so it needs an SMTP sender in `dexvote/server/.env`.
 Without one, the site answers "Accounts are not set up yet."
 
-With Gmail: turn on 2-Step Verification for the sending Google account, make an **App password** (Google Account →
-Security → App passwords), and add `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` (that Gmail address),
-`SMTP_PASS` (the 16-letter app password, not the normal password) and `MAIL_FROM` (the same address). Then:
+**One command sets it up** (`scripts/mail-setup.js`). Put the address that should send the codes after the `--`:
 
 ```bash
-cd /opt/dexvra && npm --prefix dexvote/server run mail:check
+cd /opt/dexvra && npm --prefix dexvote/server run mail:setup -- supported@dexvra.io
 ```
 
-It says which settings are missing and logs in to the SMTP server without sending anything. Add your own email
-address after the command (after `--`) to receive a test code. Then `pm2 restart dexvote`.
+It finds the SMTP server from the domain's MX records (Google Workspace, Zoho, Hostinger, Titan, Microsoft 365,
+Namecheap; otherwise it guesses `mail.<domain>` and asks), asks for that mailbox's password without showing it,
+logs in and sends a test code to the same address, and only THEN writes `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASS` and `MAIL_FROM` into `dexvote/server/.env` (the old file is kept as `.env.bak-<time>`, `SMTP_URL` is
+commented out because it would outrank them) and runs `pm2 restart dexvote`. A refused login writes nothing.
+An address that only FORWARDS mail (Cloudflare Email Routing, ImprovMX) cannot send, and it says so.
+`MAIL_SETUP_HOST` / `MAIL_SETUP_PORT` in the environment override the detected server.
+
+With Gmail or Google Workspace the password is an **App password** (2-Step Verification on, then Google Account →
+Security → App passwords), not the normal one.
+
+`npm --prefix dexvote/server run mail:check` checks the settings afterwards: it says which are missing and logs in
+without sending; your own address after `--` gets a test code.
 
 ## Where DexVote still differs from FourVote
 
