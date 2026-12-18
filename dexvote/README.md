@@ -82,18 +82,21 @@ burst**: while a token's vote banner is still waiting to be sent, newer votes
 update it instead of queueing more. So a busy minute posts fewer, up-to-date
 banners instead of being rejected by Telegram.
 
-### Auto vote (your own vote, every round)
-A logged-in person can turn on **auto vote** for ONE token: `/dvauto` in a private chat with @dexvrabot (or ⚡ Auto vote
-on the `/dexvote` launcher). The website has no auto vote button (removed at the operator's request); it only shows
-the auto count. From then on DexVote casts
-**that person's own vote** for the token once every round, so a community does not lose its votes while people sleep.
+### Auto vote (admins only: their own vote, every round)
+**Admins only** (operator, 2026-12-18). A Dexvra admin (`ADMIN_IDS` / admin usernames of the main bot) turns on
+**auto vote** for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`). The admin bot
+calls DexVote's `POST /internal/autovote` on this box with the relay secret (root only, never behind dexvra.io).
+The public has no auto vote: `/dvauto` and the buttons of old panels only answer "Auto vote is for Dexvra admins
+only", the launcher and the website have no auto vote button, and there is no public API route. Auto votes turned on
+by the public before that are never cast and are turned off at start (`autoVote.retirePublic`). From then on DexVote
+casts **that admin's own vote** for the token once every round.
 - **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
 - It goes through the same rules as a tap: a ban turns it off, a paused or removed token is skipped (and the voter is
   told why), the voter's cooldown is waited out.
 - **Shown, not hidden:** every auto vote is logged with `source: "auto"`; the board rows carry `autoVotes` and the site
   writes "N auto" under the count; `/dvstats` and the reports dashboard count them.
 - No vote banner is posted for an auto vote (a round start would flood every group); the voter gets a DM instead.
-- Turn it off or change the token at any time with `/dvauto`. Hand votes still work as before.
+- The admin turns it off or changes the token at any time in the admin bot. Hand votes still work as before.
 - There is no way to turn it on for somebody else, and no bot that votes on its own: see "No fake votes" in `AGENTS.md`.
 
 ### DexRank and rounds
@@ -255,7 +258,7 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | `/dvsetup [CA] [chain]` | group admin | group (or DM: group picker) |
 | `/delact` | group admin | group |
 | `/dexrank` (Top 50), `/dextrending` (last 24h) | everyone | anywhere |
-| `/dvauto` (auto vote: your own vote for one token, once a round) | everyone | DM (a group gets a link to the DM) |
+| `/dvauto` (answers that auto vote is admins-only, set in @dexvraadminbot) | everyone | anywhere |
 | `/start`, `/help` | everyone | anywhere |
 | `/dvsettings` + shortcuts above, `/dvinvoices` | operator (`ADMIN_IDS`) | DM |
 | `/dvban`, `/dvunban`, `/dvpause`, `/dvresume`, `/dvset`, `/dvprice`, `/dvbanner`, `/dvnewround` | operator | DM (quick commands, same settings as the panel) |
@@ -270,7 +273,6 @@ Shortcuts: `/dvtemplates`, `/dvbanners`, `/dvreminder`, `/dvtokens`, `/dvemoji`,
 | `GET /api/token/:tokenKey` | one token + rank (`tokenKey` = `chain:address`) |
 | `POST /api/auth/telegram` | Login Widget payload → session token |
 | `POST /api/vote {tokenKey}` | auth: `X-Telegram-Init-Data` (Mini App) **or** `Authorization: Bearer <session>` |
-| `GET` / `PUT {tokenKey}` / `DELETE /api/me/autovote` | the caller's own auto vote (same auth as a vote) |
 
 Errors carry a `code`:
 - `COOLDOWN` (429, with `secondsLeft`)

@@ -2,7 +2,8 @@
 /**
  * Auto vote: a real account's OWN standing vote (services/autoVote.js).
  *
- * The person turns it on for one token; once per round DexVote casts THAT
+ * ADMINS ONLY (2026-12-18): a Dexvra admin turns it on from @dexvraadminbot
+ * (byAdmin). The person turns it on for one token; once per round DexVote casts THAT
  * person's vote for them, through the same castVote() as every other vote
  * (ban, rate limit, cooldown). One document per voter, so one account can
  * never have more than one auto vote, and it is never a vote nobody gave.
@@ -17,6 +18,9 @@ const autoVoteSchema = new mongoose.Schema(
     username: { type: String, default: "" },
     firstName: { type: String, default: "" },
     enabled: { type: Boolean, default: true, index: true },
+    // Turned on by a Dexvra admin from @dexvraadminbot (POST /internal/autovote).
+    // Only these are cast: auto vote is admins-only since 2026-12-18.
+    byAdmin: { type: Boolean, default: false },
     // The last round this voter's auto vote was CLAIMED for (the atomic claim:
     // `lastRound != n` → n). 0 = never.
     lastRound: { type: Number, default: 0 },

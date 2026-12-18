@@ -303,6 +303,10 @@ function createJobs(telegram, poster, { log = console } = {}) {
     every(announceRounds, 30000, "rounds", 5000);
     every(runAutoVotes, TICK_MS, "autovote", 20000);
     listenAutoVote();
+    autoVote
+      .retirePublic()
+      .then((n) => n && log.info(`[autovote] turned off ${n} public auto vote(s): auto vote is admins-only`))
+      .catch(() => {});
     // The board is filled with real top boosted tokens (0 votes) at any time,
     // not only at a round boundary.
     every(async () => {

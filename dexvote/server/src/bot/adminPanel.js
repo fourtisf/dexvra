@@ -417,7 +417,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
     ]);
     // Auto vote: who has it on, for which tokens, and how many went in this round.
     const [autoOn, autoByToken, autoRound] = await Promise.all([
-      AutoVote.countDocuments({ enabled: true }),
+      AutoVote.countDocuments({ enabled: true, byAdmin: true }),
       autoVote.countsByToken(),
       Vote.countDocuments({ source: "auto", createdAt: { $gte: new Date(cfg.periodStartedAt) } }),
     ]);

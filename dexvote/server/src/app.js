@@ -64,6 +64,57 @@ function createApp({ relaySecret } = {}) {
       return res.status(500).json({ ok: false, error: e.message });
     }
   });
+
+  // Auto vote is ADMINS ONLY (2026-12-18). @dexvraadminbot is the one place it
+  // is set: it checks the tapping user is a Dexvra admin, then calls this with
+  // the relay secret. Root only, like /internal/telegram: never reachable from
+  // dexvra.io's proxy (that forwards /dexvote/* only).
+  //   {action:"panel", userId}             → the admin's auto vote, top tokens, who has it on
+  //   {action:"set", voter:{id,…}, tokenId} → on (or moved) for that token, the admin's own vote
+  //   {action:"off", userId}               → off
+  app.post("/internal/autovote", express.json({ limit: "8kb" }), async (req, res) => {
+    if (!secretOk(req.get("x-dexvote-relay-secret"), secret())) return res.status(401).json({ ok: false, error: "bad relay secret" });
+    const autoVote = require("./services/autoVote");
+    const { Token, Config } = require("./models");
+    const { rankRows } = require("./services/leaderboard");
+    const { rolloverIfExpired } = require("./services/rounds");
+    const b = req.body || {};
+    const idOf = (v) => (/^\d{1,20}$/.test(String(v || "")) ? String(v) : null);
+    try {
+      if (b.action === "panel") {
+        const userId = idOf(b.userId);
+        if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
+        await rolloverIfExpired();
+        const [cfg, auto, { rows }, on] = await Promise.all([Config.get(), autoVote.get(userId), rankRows({ limit: 10 }), autoVote.listOn()]);
+        return res.json({
+          ok: true,
+          round: cfg.roundNumber,
+          autoVote: auto,
+          tokens: rows.map((r) => ({ id: String(r.id), tokenKey: r.tokenKey, symbol: r.symbol, chain: r.chain, rank: r.rank, votes: r.periodVotes })),
+          on: on.map((d) => ({ userId: d._id, username: d.username, firstName: d.firstName, symbol: d.symbol, lastVotedAt: d.lastVotedAt, lastError: d.lastError })),
+        });
+      }
+      if (b.action === "set") {
+        const v = b.voter || {};
+        const id = idOf(v.id);
+        if (!id) return res.status(400).json({ ok: false, error: "voter.id required" });
+        if (!/^[a-f0-9]{24}$/.test(String(b.tokenId || ""))) return res.status(400).json({ ok: false, error: "tokenId required" });
+        const doc = await Token.findById(b.tokenId).lean();
+        if (!doc || !doc.active) return res.status(404).json({ ok: false, error: "This token is not on DexRank any more" });
+        const voter = { id, username: String(v.username || "").slice(0, 64), first_name: String(v.first_name || "").slice(0, 64) };
+        return res.json({ ok: true, autoVote: await autoVote.set(voter, doc.tokenKey) });
+      }
+      if (b.action === "off") {
+        const userId = idOf(b.userId);
+        if (!userId) return res.status(400).json({ ok: false, error: "userId required" });
+        return res.json({ ok: true, autoVote: await autoVote.clear(userId) });
+      }
+      return res.status(400).json({ ok: false, error: "unknown action" });
+    } catch (e) {
+      if (e instanceof autoVote.AutoVoteError) return res.status(e.code === "NOT_FOUND" ? 404 : 400).json({ ok: false, error: e.message });
+      return res.status(500).json({ ok: false, error: e.message });
+    }
+  });
   app.use(express.json({ limit: "32kb" }));
 
   // Everything public is one router, mounted at the root AND at the base path

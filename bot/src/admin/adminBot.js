@@ -89,6 +89,7 @@ function mainKb() {
     [Markup.button.callback("🔥 Trending board (chain logos · ranks 1–10)", "tb")],
     [Markup.button.callback("🤖 Auto Trending (auto-fill slots)", "at")],
     [Markup.button.callback("🆓 Auto Listing (free, $1M+ projects)", "al")],
+    [Markup.button.callback("⚡ DexVote Auto Vote (admins only)", "dva")],
     [Markup.button.callback("📣 Broadcast", "bc")],
   ]);
 }
@@ -5688,6 +5689,9 @@ function build() {
       await ctx.reply(`⚠️ Couldn't save the banner: ${e.message}`, HTML);
     }
   });
+
+  // ⚡ DexVote Auto Vote: admins set their OWN auto vote here, and only here.
+  require("./dexvoteAuto").register(bot, { guard, edit });
 
   bot.catch((err, ctx) => log.error(`[adminbot] ${ctx && ctx.updateType}: ${err && err.message}`));
   return bot;

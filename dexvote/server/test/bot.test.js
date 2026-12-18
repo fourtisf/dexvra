@@ -1,4 +1,4 @@
-// The auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the /dvauto test; config is frozen at require.
+// The auto vote channel (DEXVOTE_AUTOVOTE_CHANNEL) is on for the auto vote test; config is frozen at require.
 process.env.DEXVOTE_AUTOVOTE_CHANNEL = "-100555";
 const path = require("path");
 const fs = require("fs");
@@ -613,50 +613,43 @@ test("operators get packages free", async () => {
   }
 });
 
-test("/dvauto: a private panel; a token button turns it on; the job casts the voter's own vote and DMs them", async () => {
+test("auto vote is admins-only: /dvauto and old buttons only say so; an admin's auto vote (from the admin bot) is cast and reported", async () => {
   const { AutoVote } = require("../src/models");
+  const autoVote = require("../src/services/autoVote");
   await AutoVote.deleteMany({});
   const t = await activated();
   calls = [];
   await tg.bot.handleUpdate(msg(MEMBER, "/dvauto", dm(MEMBER)));
-  const panel = sent("sendMessage").pop();
-  expect(panel.payload.text).toMatch(/DexVote Auto Vote/);
-  expect(panel.payload.text).toMatch(/Off\./);
-  const pick = panel.payload.reply_markup.inline_keyboard.flat().find((b) => b.callback_data === `dv_autoset_${t._id}`);
-  expect(pick).toBeTruthy();
+  const note = sent("sendMessage").pop();
+  expect(note.payload.text).toMatch(/Auto vote is for Dexvra admins only/);
+  expect(note.payload.reply_markup).toBeUndefined();
+  // a button from an old panel still in a chat turns nothing on
+  await tg.bot.handleUpdate(cb(MEMBER, `dv_autoset_${t._id}`, dm(MEMBER)));
+  expect(toasts().pop()).toBe("Auto vote is for Dexvra admins only.");
+  expect(await AutoVote.countDocuments()).toBe(0);
+  // the launcher has no auto vote button any more
+  calls = [];
+  await tg.bot.handleUpdate(msg(MEMBER, "/dexvote", dm(MEMBER)));
+  const kb = JSON.stringify(sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.reply_markup));
+  expect(kb).not.toMatch(/dv_auto/);
 
-  await tg.bot.handleUpdate(cb(MEMBER, pick.callback_data, dm(MEMBER)));
-  expect(toasts().pop()).toBe("✅ Auto vote on for $ONE");
-  expect(sent("editMessageText").pop().payload.text).toMatch(/On<\/b> for/);
-  expect((await AutoVote.findById("22").lean()).enabled).toBe(true);
-
+  // what @dexvraadminbot does through POST /internal/autovote
   calls = [];
   tg.jobs.listenAutoVote();
+  await autoVote.set({ id: "22", username: "member", first_name: "Member" }, t.tokenKey);
   expect((await tg.jobs.runAutoVotes()).cast).toBe(1);
   expect((await tg.jobs.runAutoVotes()).cast).toBe(0); // once a round
   await flush();
-  // the auto vote channel gets ONE report for the run (none for the empty second run)
   const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
-  expect(reports()).toHaveLength(1);
-  expect(reports()[0].payload.text).toMatch(/Auto vote<\/b> · round \d+ · 1 cast/);
-  expect(reports()[0].payload.text).toMatch(/ONE/);
+  expect(reports()[0].payload.text).toMatch(/Auto vote ON<\/b>.*\$ONE/);
+  expect(reports()[1].payload.text).toMatch(/Auto vote<\/b> · round \d+ · 1 cast/);
+  expect(reports()).toHaveLength(2);
   expect((await Token.findById(t._id)).totalVotes).toBe(1);
   expect((await Vote.findOne().lean()).source).toBe("auto");
-  // no vote banner flood in the group, but the voter is told
   expect(sent("sendPhoto").filter((c) => c.payload.chat_id === String(GROUP.id))).toHaveLength(0);
-  expect(sent("sendMessage").find((c) => c.payload.chat_id === "22").payload.text).toMatch(/Your auto vote for .* is in/);
+  expect(sent("sendMessage").find((c) => c.payload.chat_id === "22").payload.text).toMatch(/Your auto vote for .* is in[\s\S]*admin bot/);
 
-  await tg.bot.handleUpdate(cb(MEMBER, "dv_autooff", dm(MEMBER)));
-  expect((await AutoVote.findById("22").lean()).enabled).toBe(false);
+  await autoVote.clear("22");
   await flush();
   expect(reports().pop().payload.text).toMatch(/Auto vote OFF<\/b>.*was \$ONE/);
-  await tg.bot.handleUpdate(cb(MEMBER, pick.callback_data, dm(MEMBER)));
-  await flush();
-  expect(reports().pop().payload.text).toMatch(/Auto vote ON<\/b>.*\$ONE/);
-  await tg.bot.handleUpdate(cb(MEMBER, "dv_autooff", dm(MEMBER)));
-
-  // in a group it points to the private chat instead
-  calls = [];
-  await tg.bot.handleUpdate(msg(MEMBER, "/dvauto"));
-  expect(sent("sendMessage").pop().payload.reply_markup.inline_keyboard[0][0].url).toBe("https://t.me/dexvrabot?start=dvauto");
 });
