@@ -208,7 +208,7 @@ Read `README.md` first; it documents every behaviour.
 - **No fake votes:** DexVote does not fake votes. Do not add a vote-bot, synthetic votes, or anything that votes
   without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it").
 - **Auto vote is the one exception, and it is narrow** (2026-12-17, `services/autoVote.js`, `models/AutoVote.js`):
-  a logged-in person turns it on for ONE token (`/dvauto` in a private chat, or the loop button on a website row), and
+  a logged-in person turns it on for ONE token (`/dvauto` in a private chat with the bot; the website has no auto vote button: removed at the operator's request, 2026-12-18), and
   DexVote casts THAT person's own vote once per round, through `castVote()` with `source: "auto"` (ban, rate limit,
   cooldown, pause all apply). Keep it that way:
   - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not

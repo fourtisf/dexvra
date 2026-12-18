@@ -84,7 +84,8 @@ banners instead of being rejected by Telegram.
 
 ### Auto vote (your own vote, every round)
 A logged-in person can turn on **auto vote** for ONE token: `/dvauto` in a private chat with @dexvrabot (or ⚡ Auto vote
-on the `/dexvote` launcher), or the loop button on a token's row on dexvra.io/dexvote. From then on DexVote casts
+on the `/dexvote` launcher). The website has no auto vote button (removed at the operator's request); it only shows
+the auto count. From then on DexVote casts
 **that person's own vote** for the token once every round, so a community does not lose its votes while people sleep.
 - **One account, one auto vote, once per round.** Moving it to another token does not give a second vote that round.
 - It goes through the same rules as a tap: a ban turns it off, a paused or removed token is skipped (and the voter is
@@ -92,7 +93,7 @@ on the `/dexvote` launcher), or the loop button on a token's row on dexvra.io/de
 - **Shown, not hidden:** every auto vote is logged with `source: "auto"`; the board rows carry `autoVotes` and the site
   writes "N auto" under the count; `/dvstats` and the reports dashboard count them.
 - No vote banner is posted for an auto vote (a round start would flood every group); the voter gets a DM instead.
-- Turn it off or change the token at any time, in the same places. Hand votes still work as before.
+- Turn it off or change the token at any time with `/dvauto`. Hand votes still work as before.
 - There is no way to turn it on for somebody else, and no bot that votes on its own: see "No fake votes" in `AGENTS.md`.
 
 ### DexRank and rounds
