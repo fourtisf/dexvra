@@ -44,4 +44,6 @@ Dexvra is a multi-chain token listing & discovery platform:
 - **Backups:** `npm run backup` (daily with `npm run backup:install`) puts every database and every file git
   does not hold into one encrypted file and sends it to a private Telegram channel; `npm run backup:restore`
   puts it back on a new server. See "Backups" in `CLAUDE.md`.
-- **Deploy:** `npm run deploy` restarts the pm2 process `dexvote` when `dexvote/` changes (no Next build).
+- **Deploy:** `npm run deploy` rebuilds and restarts the pm2 process `dexvote` when `dexvote/` changes (no Next build),
+  or when DexVote is running an older commit with a file of its own changed since. It verifies DexVote's commit like the
+  bots'; `https://dexvra.io/dexvote/health` shows it (`build`).

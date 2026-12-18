@@ -58,6 +58,12 @@ function world(procs = ["dexvra-bot", "dexvra-adminbot", "dexvra-tradebot"]): Wo
   fs.writeFileSync(path.join(dir, "bot", "ecosystem.config.js"), "module.exports={}\n");
   fs.writeFileSync(path.join(dir, "bot", "package-lock.json"), "{}\n");
   fs.writeFileSync(path.join(dir, "tradebot", "package-lock.json"), "{}\n");
+  // DexVote's three packages, as in the real repo: a DexVote that is BEHIND is
+  // rebuilt on a pull that brought none of them.
+  for (const pkg of ["server", "web", "video"]) {
+    fs.mkdirSync(path.join(dir, "dexvote", pkg), { recursive: true });
+    fs.writeFileSync(path.join(dir, "dexvote", pkg, "package-lock.json"), "{}\n");
+  }
   fs.writeFileSync(path.join(dir, "src.txt"), "web\n");
   // As the real .gitignore does — a stamp file must never make the tree dirty.
   fs.writeFileSync(path.join(dir, ".gitignore"), ".run/\n");
@@ -186,6 +192,15 @@ function verdictLine(out: string, proc: string) {
   return plain.split("\n").find((l) => l.startsWith(`· ${proc} `))?.trim() ?? "";
 }
 
+/** One process's line in the VERIFYING step. `verdictLine` finds the FIRST
+ *  "· <proc> …" line, which for DexVote is the install step's
+ *  "· dexvote (server + website)". */
+function verifyLine(out: string, proc: string) {
+  const plain = out.replace(/\x1b\[[0-9;]*m/g, "");
+  const at = plain.indexOf("▸ Verifying");
+  return at < 0 ? "" : (plain.slice(at).split("\n").find((l) => l.startsWith(`· ${proc} `)) ?? "").trim();
+}
+
 /** The web app's line in the VERIFYING step. `verdictLine` finds the first
  *  "· dexvra …" line, which for a restarted web app is the one the Restarting
  *  step prints ("· dexvra (web app)"). */
@@ -311,6 +326,200 @@ test("a dexvote/ change on a box that does not run DexVote restarts nothing, and
   assert.ok(!/cwd=server|cwd=web/.test(c), "nothing is installed for an app this box does not run");
   assert.match(r.out, /dexvote\s+not running under pm2/);
   assert.match(r.out, /pm2 start ecosystem\.config\.js && pm2 save/);
+});
+
+// ── DexVote is asked what it is RUNNING, and verified, like every other process ──
+//
+// 2026-12-18: the code that announces system points was on main, the operator
+// ran `npm run deploy`, and DexVote stayed on the build of 10:18 UTC. The
+// checkout had already moved, so there was nothing new to pull; step 2c asked
+// the web app and the bots what they were running and never asked DexVote, and
+// step 7 printed "every process is on the commit it should be" without having
+// read it. These drive each of those states.
+const WITH_DEXVOTE = ["dexvra-bot", "dexvra-adminbot", "dexvra-tradebot", "dexvote"];
+
+/** A box whose checkout is ALREADY at a new commit that changed `files`, with
+ *  every process but `stale` booted on it. Returns [old, head]. */
+function movedWithout(w: World, files: string[], stale: string[]) {
+  const old = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  for (const f of files) {
+    const abs = path.join(w.dir, f);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.appendFileSync(abs, "x\n");
+  }
+  sh(w.dir, `git add -A && git commit -qm "moved" && git push -q origin main`);
+  const head = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  fs.writeFileSync(path.join(w.stub, "newsha"), head);
+  for (const proc of WITH_DEXVOTE) {
+    fs.writeFileSync(path.join(w.stub, `log_${proc}`), `[boot] build ${stale.includes(proc) ? old : head}\n`);
+  }
+  return [old, head];
+}
+
+test("⚠️ THE REPORTED STATE: DexVote left on the old code by a checkout that moved — the next deploy rebuilds and restarts it", () => {
+  const w = world(WITH_DEXVOTE);
+  const [old, head] = movedWithout(w, ["dexvote/server/src/bot/poster.js"], ["dexvote"]);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const c = calls(w);
+  assert.match(r.out, /nothing new to pull/, "the state this is about: the pull brought nothing");
+  assert.match(r.out, new RegExp(`dexvote was running ${old}, and files of its own changed since`), r.out);
+  assert.match(c, /npm ci --omit=dev --no-audit --no-fund \(cwd=server\)/, "its whole deploy, not a bare restart:\n" + c);
+  assert.match(c, /npm run build \(cwd=web\)/, "…the website is built too");
+  assert.ok(/pm2 restart dexvote --update-env/.test(c), "DexVote was left on the old code:\n" + c);
+  assert.ok(!/pm2 restart ecosystem/.test(c), "the bots are on HEAD — untouched");
+  assert.ok(!/pm2 restart dexvra --update-env/.test(c), "the web app is on HEAD — untouched");
+  assert.ok(!/npm run build \(cwd=work\)/.test(c), "no Next build for a DexVote that was behind");
+  assert.match(verifyLine(r.out, "dexvote"), new RegExp(`^· dexvote +${head}$`), "…and it is verified on HEAD");
+});
+
+test("…and a DexVote on an older commit with nothing of its OWN changed since is left alone, and is not red", () => {
+  const w = world(WITH_DEXVOTE);
+  const [old] = movedWithout(w, ["bot/x.js"], ["dexvra-bot", "dexvra-adminbot", "dexvote"]);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  const c = calls(w);
+  assert.ok(/pm2 restart ecosystem/.test(c), "the bots ARE behind on a bot file");
+  assert.ok(!/pm2 restart dexvote/.test(c), "a bot file is not DexVote's:\n" + c);
+  assert.ok(!/cwd=server|cwd=web/.test(c), "nothing is installed or built for it");
+  assert.match(verifyLine(r.out, "dexvote"), new RegExp(`${old} \\(older, and nothing of its own changed since`));
+});
+
+test("the stamp writer in shared/ is DexVote's file too — and no other file of shared/ is", () => {
+  // A pull that brings it…
+  let w = world(WITH_DEXVOTE);
+  push(w, ["shared/buildStamp.js"]);
+  let r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(/pm2 restart dexvote --update-env/.test(calls(w)), "DexVote requires shared/buildStamp.js:\n" + calls(w));
+  assert.ok(/pm2 restart ecosystem/.test(calls(w)), "…and it is still everybody else's");
+  // …a checkout that moved over it…
+  w = world(WITH_DEXVOTE);
+  movedWithout(w, ["shared/buildStamp.js"], ["dexvote"]);
+  r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(/pm2 restart dexvote --update-env/.test(calls(w)), "behind on the one shared file it requires:\n" + calls(w));
+  // …and any OTHER shared file, which DexVote does not load.
+  w = world(WITH_DEXVOTE);
+  push(w, ["shared/launchpads/pads.js"]);
+  r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(/pm2 restart ecosystem/.test(calls(w)));
+  assert.ok(!/pm2 restart dexvote/.test(calls(w)), "a launchpad change must not rebuild DexVote:\n" + calls(w));
+  assert.ok(!/cwd=server|cwd=web/.test(calls(w)));
+});
+
+test("⚠️ DexVote is VERIFIED: one this deploy restarted that never says its commit is red", () => {
+  // Before, the deploy ended "every process is on the commit it should be"
+  // without having read DexVote at all.
+  const w = world(WITH_DEXVOTE);
+  const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  push(w, ["dexvote/server/src/app.js"]);
+  fs.writeFileSync(path.join(w.stub, "websha"), before);
+  // The stub's DexVote is restarted and never boots.
+  const pm2 = path.join(w.stub, "pm2");
+  const body = fs.readFileSync(pm2, "utf8");
+  const booting = `elif [ "$2" != "dexvra" ]; then ( sleep "$D"; boot "$2" ) & fi`;
+  assert.ok(body.includes(booting), "the stub changed shape — this test would drive nothing");
+  fs.writeFileSync(pm2, body.replace(booting, `elif [ "$2" != "dexvra" ] && [ "$2" != "dexvote" ]; then ( sleep "$D"; boot "$2" ) & fi`));
+  fs.writeFileSync(path.join(w.stub, "log_dexvote"), "");
+  const r = w.run();
+  assert.equal(r.code, 1, r.out);
+  assert.match(verifyLine(r.out, "dexvote"), /no build stamp — did it start\?/);
+  assert.doesNotMatch(r.out, /every process is on the commit it should be/);
+});
+
+test("…and one that comes back on the WRONG commit is red", () => {
+  const w = world(WITH_DEXVOTE);
+  const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  push(w, ["dexvote/server/src/app.js"]);
+  fs.writeFileSync(path.join(w.stub, "websha"), before);
+  // Every process the stub boots prints newsha: make DexVote's the old commit.
+  const pm2 = path.join(w.stub, "pm2");
+  const body = fs.readFileSync(pm2, "utf8");
+  const line = `echo "[boot] build $(cat "$S/newsha")" >> "$S/log_$1"`;
+  assert.ok(body.includes(line), "the stub changed shape — this test would drive nothing");
+  fs.writeFileSync(pm2, body.replace(line, `echo "[boot] build ${before}" >> "$S/log_$1"`));
+  const r = w.run();
+  assert.equal(r.code, 1, r.out);
+  assert.match(verifyLine(r.out, "dexvote"), new RegExp(`${before} — the restart did not take`));
+});
+
+test("⚠️ …and a STALE DexVote boot line is never read as this boot", () => {
+  // The log still holds the boot from BEFORE the restart, on this very commit
+  // (a restart typed by hand after a pull). A DexVote that then fails to come
+  // back must not pass on that old line.
+  const w = world(WITH_DEXVOTE);
+  const head = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  fs.writeFileSync(path.join(w.stub, "newsha"), head);
+  for (const proc of WITH_DEXVOTE) fs.writeFileSync(path.join(w.stub, `log_${proc}`), `[boot] build ${head}\n`);
+  const pm2 = path.join(w.stub, "pm2");
+  const body = fs.readFileSync(pm2, "utf8");
+  const booting = `elif [ "$2" != "dexvra" ]; then ( sleep "$D"; boot "$2" ) & fi`;
+  assert.ok(body.includes(booting), "the stub changed shape — this test would drive nothing");
+  fs.writeFileSync(pm2, body.replace(booting, `elif [ "$2" != "dexvra" ] && [ "$2" != "dexvote" ]; then ( sleep "$D"; boot "$2" ) & fi`));
+  const r = w.run("--all");
+  assert.equal(r.code, 1, r.out);
+  assert.ok(/pm2 restart dexvote --update-env/.test(calls(w)), "--all restarts DexVote");
+  assert.match(verifyLine(r.out, "dexvote"), /no build stamp — did it start\?/);
+});
+
+test("a restarted DexVote is read from its stamp FILE, and the green claim then covers it", () => {
+  const w = world(WITH_DEXVOTE);
+  const before = sh(w.dir, `git rev-parse --short HEAD`).trim();
+  const head = push(w, ["dexvote/server/src/app.js"]);
+  fs.writeFileSync(path.join(w.stub, "websha"), before);
+  fs.writeFileSync(path.join(w.stub, "stampfiles"), "");
+  fs.writeFileSync(path.join(w.stub, "bootdelay"), "2");
+  // No boot LINE at all: only .run/build/<new pid>.json can answer.
+  const pm2 = path.join(w.stub, "pm2");
+  fs.writeFileSync(pm2, fs.readFileSync(pm2, "utf8").replace('echo "[boot] build $(cat "$S/newsha")" >> "$S/log_$1"', "true"));
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.match(verifyLine(r.out, "dexvote"), new RegExp(`^· dexvote +${head}$`));
+  assert.match(r.out, /every process is on the commit it should be/);
+});
+
+test("an UNTOUCHED DexVote that has never said its commit is said, not failed", () => {
+  // A DexVote still on code older than its boot stamp, on a deploy that does
+  // not touch it: "we could not read it" is not "it is stale".
+  const w = world(WITH_DEXVOTE);
+  push(w, ["bot/x.js"]);
+  fs.writeFileSync(path.join(w.stub, "log_dexvote"), "[dexvote] API + website on :8080\n");
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.ok(!/pm2 restart dexvote/.test(calls(w)));
+  assert.match(verifyLine(r.out, "dexvote"), /stamp not readable — not restarted/);
+});
+
+test("a box that does not run DexVote is neither asked nor verified about it", () => {
+  const w = world();
+  push(w, ["bot/x.js"]);
+  const r = w.run();
+  assert.equal(r.code, 0, r.out);
+  assert.equal(verifyLine(r.out, "dexvote"), "");
+  assert.ok(!/pm2 (logs|pid|restart) dexvote/.test(calls(w)), calls(w));
+});
+
+test("DexVote publishes its boot stamp, and requires nothing of shared/ but the stamp writer", () => {
+  // The two facts DEXVOTE_PATHS and step 2c rest on, read off the real app.
+  const server = path.join(REPO, "dexvote", "server", "src");
+  assert.match(fs.readFileSync(path.join(server, "index.js"), "utf8"),
+    /\[boot\] build \$\{require\("\.\/lib\/build"\)\.publish\(\)\}/, "DexVote's boot does not print and write its stamp");
+  const required: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.js$/.test(e.name)) {
+        for (const m of fs.readFileSync(f, "utf8").matchAll(/require\(\s*["'`]([^"'`]*\/shared\/[^"'`]+)["'`]\s*\)/g)) required.push(m[1]);
+      }
+    }
+  };
+  walk(server);
+  assert.ok(required.length > 0, "the scan found no require of shared/ at all — it would pass on anything");
+  for (const r of required) assert.match(r, /\/shared\/buildStamp$/, `DexVote requires ${r}: add it to DEXVOTE_PATHS in scripts/deploy.sh`);
+  assert.match(SCRIPT, /^DEXVOTE_PATHS='\^dexvote\/\|\^shared\/buildStamp\\\.js\$'$/m);
 });
 
 test("a web-only change does not restart the bots", () => {

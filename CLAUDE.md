@@ -105,7 +105,7 @@ to rebuild and restart**:
 | `bot/**` | `pm2 restart ecosystem.config.js` — **both** bots |
 | `tradebot/**` | `pm2 restart dexvra-tradebot` |
 | `dexvote/**` | `npm ci` + website build in `dexvote/`, `pm2 restart dexvote` — only on a box that runs it; no Next build |
-| `shared/**` | all three — `shared/launchpads/` is required by every package |
+| `shared/**` | all three — `shared/launchpads/` is required by every package (`shared/buildStamp.js` is DexVote's too, and the only one) |
 | a root-level `*.md` (CLAUDE.md, README) | nothing — Next reads no root markdown |
 | anything else | `npm run build` + `pm2 restart dexvra` |
 | **any process RUNNING a commit with its own files changed since** | **that process — however HEAD got there** |
@@ -127,6 +127,62 @@ thing an operator had to remember, again. Step 2c now asks each process what it
 is RUNNING, read the same way the verify reads it, and restarts any process with
 a file of its own changed since. A commit it cannot read decides nothing there;
 the verify names it.
+
+⚠️ **AND DEXVOTE WAS THE ONE PROCESS NOBODY ASKED** (2026-12-18: "mengapa bot
+tidak mengumumkan di channel dan di group padahal sudah otomatis vote on"). The
+code that announces system points was on `main`, the operator ran
+`npm run deploy`, and nothing was announced. Measured from outside the box:
+DexVote's website files were last built at 10:18 UTC and its process had not
+restarted, while that code was merged at 10:56. Which road had moved the
+checkout was never seen (nobody here could read the box's terminal). What is
+certain is in the script: step 2c asked the web app and the bots what they were
+RUNNING and never DexVote, and step 7 printed "every process is on the commit
+it should be" without having read it. DexVote printed no commit, so there was
+nothing to ask.
+
+- **DexVote stamps its boot** (`dexvote/server/src/lib/build.js`): the
+  `[boot] build <sha>` line before anything else, and `.run/build/<pid>.json`
+  through `shared/buildStamp.js`, the one writer. Same spelling as the bots.
+- **Step 2c asks it, and "behind" means its WHOLE deploy**: install, website
+  build, restart. A bare restart would put the server on the new code and
+  leave the website on the old build.
+- **Step 7 verifies it with the bots** (`STAMPED_PROCS`), by the same rule. One
+  this deploy restarted must say HEAD on a NEW stamp. An untouched one is
+  judged by its own files (`DEXVOTE_PATHS`). One that has never said its commit
+  is said, not failed. A box that does not run DexVote is not asked.
+- **`shared/buildStamp.js` is the ONE file of `shared/` DexVote requires**, so
+  it alone counts among DexVote's files. Any other `shared/` change leaves
+  DexVote alone: a launchpad change must not cost a DexVote rebuild. A test
+  fails if DexVote ever requires another.
+- **`/dexvote/health` serves the same stamp** (`build`, `bootedAt`), TAKEN AT
+  BOOT and never read on request: after a pull an old process must not answer
+  with the new commit. This incident had to be diagnosed from the
+  `Last-Modified` of the website files; the commit is one request now.
+- ⚠️ **What it does NOT cover, recorded so it is not rediscovered as an
+  oversight:**
+  - an `.env` edit is not a commit. A changed setting needs
+    `pm2 restart dexvote --update-env`, and no stamp can see it;
+  - a DexVote restarted BY HAND after a pull typed by hand boots on the new
+    commit beside the OLD website build. Its stamp is then current and the
+    site is not. `npm run deploy:all` rebuilds it.
+
+Fourteen guarantees are MUTATION-TESTED rather than argued. Each mutant fails
+between one and six tests:
+
+- **the script:** step 2c never asking DexVote, asking it about the bots'
+  files, or asking a box that does not run it; "behind" answered with a bare
+  restart; step 7 not verifying it, or verifying it on every box; a restarted
+  DexVote not being the strict case; its boot lines not counted before the
+  restart (a stale line then passes for this boot); the verdict judging it by
+  the bots' files; the pull's scope forgetting the stamp writer;
+- **DexVote:** `/health` reading git on request, `publish()` writing no stamp
+  file or not remembering the boot stamp, and the stamp printed after MongoDB.
+
+```bash
+node --test --experimental-strip-types src/lib/deployScript.test.ts   # 49 tests, driven, no network
+npm --prefix dexvote/server test -- test/build.test.js                # 6 tests
+curl -s https://dexvra.io/dexvote/health                              # the commit DexVote booted on
+```
 
 ⚠️ **And a CLAUDE.md commit rebuilt the web app.** A root-level `*.md` was
 "anything else", so a doc commit cost a Next build. Worse, the verify then

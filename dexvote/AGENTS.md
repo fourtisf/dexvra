@@ -278,4 +278,14 @@ Read `README.md` first; it documents every behaviour.
   only turns off what was still on (`retireAll`, at start) and keeps the auto votes already inside the current round's
   totals labelled until it resets (`castThisRound` → `autoVotes` → "N auto" on the site). Nothing casts a vote for
   anybody. Do not bring a vote-casting job back (`test/autoVote.test.js`).
+- **Build stamp** (2026-12-18, `src/lib/build.js`): DexVote says which commit it runs, ONCE, at boot: the
+  `[boot] build <sha>` line (before MongoDB), `.run/build/<pid>.json` through the repo's `shared/buildStamp.js`, and
+  `GET /health` → `build`, `bootedAt`. `npm run deploy` reads it to rebuild and restart a DexVote that is behind and to
+  verify the restart. Before, a deploy with nothing new to pull left DexVote on old code and still ended green (the
+  system point announcements "did not work": they were never running).
+  - Never compute the stamp on request: after a pull an old process would answer with the new commit.
+  - `shared/buildStamp.js` is the ONLY file of the repo's `shared/` this app may require: `scripts/deploy.sh` counts
+    it among DexVote's files (`DEXVOTE_PATHS`) and `src/lib/deployScript.test.ts` fails on any other.
+  - A changed `.env` still needs `pm2 restart dexvote --update-env`: a setting is not a commit.
+  - Tests: `test/build.test.js`; the deploy's side is driven in `src/lib/deployScript.test.ts` (repo root).
 - **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).
