@@ -294,37 +294,8 @@ router.post(
   })
 );
 
-// Auto vote (services/autoVote.js): the logged-in voter's OWN vote, cast for them once per round.
-//   GET    /me/autovote              → { autoVote: null | {tokenKey, symbol, enabled, votedThisRound, …} }
-//   PUT    /me/autovote {tokenKey}   → on, for that token
-//   DELETE /me/autovote              → off
-const autoLimiter = rateLimit({ windowMs: 60000, limit: 20, standardHeaders: true, legacyHeaders: false });
-router.get(
-  "/me/autovote",
-  wrap(async (req, res) => {
-    const who = resolveVoter(req);
-    if (!who) return res.json({ ok: true, user: null, autoVote: null });
-    res.json({ ok: true, user: who.user, autoVote: await autoVote.get(who.user.id) });
-  })
-);
-router.put(
-  "/me/autovote",
-  autoLimiter,
-  wrap(async (req, res) => {
-    const who = resolveVoter(req);
-    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Log in to use auto vote" });
-    res.json({ ok: true, autoVote: await autoVote.set(who.user, req.body && req.body.tokenKey) });
-  })
-);
-router.delete(
-  "/me/autovote",
-  autoLimiter,
-  wrap(async (req, res) => {
-    const who = resolveVoter(req);
-    if (!who) return res.status(401).json({ ok: false, code: "NO_AUTH", error: "Log in to use auto vote" });
-    res.json({ ok: true, autoVote: await autoVote.clear(who.user.id) });
-  })
-);
+// Auto vote has no public route: it is admins-only, set from @dexvraadminbot
+// through POST /internal/autovote (app.js, relay secret).
 
 // Error mapping: VoteError / AuthError → their status; anything else 500.
 // eslint-disable-next-line no-unused-vars

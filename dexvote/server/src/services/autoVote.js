@@ -2,7 +2,9 @@
 /**
  * Auto vote — a person's OWN vote, cast for them once per round.
  *
- *   on      the voter (logged in: Telegram or an email account) picks a token
+ *   who     Dexvra ADMINS only (operator, 2026-12-18): turned on from
+ *           @dexvraadminbot through POST /internal/autovote, never by the public
+ *   on      the admin picks a token; it is THAT admin's own vote
  *   round   at most ONE auto vote per voter per round, claimed atomically
  *           (`lastRound != n` → n), then cast through castVote() with
  *           source "auto": ban, rate limit, cooldown and pause all apply
@@ -72,6 +74,7 @@ async function set(voter, tokenKey) {
         username: voter.username || "",
         firstName: voter.first_name || "",
         enabled: true,
+        byAdmin: true,
         lastError: "",
       },
       $setOnInsert: { lastRound: 0, lastVotedAt: null },
@@ -109,10 +112,10 @@ async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
   const cfg = await Config.get();
   const round = cfg.roundNumber;
   const out = { cast: 0, retry: 0, skipped: 0 };
-  const due = await AutoVote.find({ enabled: true, lastRound: { $ne: round } }).sort({ updatedAt: 1 }).limit(limit).lean();
+  const due = await AutoVote.find({ enabled: true, byAdmin: true, lastRound: { $ne: round } }).sort({ updatedAt: 1 }).limit(limit).lean();
   for (const d of due) {
     const claimed = await AutoVote.findOneAndUpdate(
-      { _id: d._id, enabled: true, lastRound: d.lastRound },
+      { _id: d._id, enabled: true, byAdmin: true, lastRound: d.lastRound },
       { $set: { lastRound: round } },
       { new: true }
     ).lean();
@@ -154,8 +157,26 @@ async function runDue({ limit = PER_RUN, onVote, onSkip, log = console } = {}) {
 
 /** tokenKey → how many voters have auto vote on for it (the admin panel, the board). */
 async function countsByToken() {
-  const rows = await AutoVote.aggregate([{ $match: { enabled: true } }, { $group: { _id: "$tokenKey", n: { $sum: 1 } } }]);
+  const rows = await AutoVote.aggregate([{ $match: { enabled: true, byAdmin: true } }, { $group: { _id: "$tokenKey", n: { $sum: 1 } } }]);
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
+}
+
+/**
+ * Turn off every auto vote a member of the public turned on before it became
+ * admins-only. They were never cast after that (runDue reads byAdmin only);
+ * this makes the stored state say so too. Returns how many were turned off.
+ */
+async function retirePublic() {
+  const r = await AutoVote.updateMany(
+    { enabled: true, byAdmin: { $ne: true } },
+    { $set: { enabled: false, lastError: "Auto vote is for Dexvra admins only" } }
+  );
+  return r.modifiedCount || 0;
+}
+
+/** The admins' auto votes that are on, for the admin bot's panel. */
+async function listOn() {
+  return AutoVote.find({ enabled: true, byAdmin: true }).sort({ updatedAt: -1 }).limit(50).lean();
 }
 
 /** Auto votes counted this round, per tokenKey (from the vote log). */
@@ -167,4 +188,4 @@ async function castThisRound(since) {
   return Object.fromEntries(rows.map((r) => [r._id, r.n]));
 }
 
-module.exports = { events, get, set, clear, runDue, countsByToken, castThisRound, AutoVoteError, PER_RUN };
+module.exports = { events, get, set, clear, runDue, countsByToken, castThisRound, retirePublic, listOn, AutoVoteError, PER_RUN };

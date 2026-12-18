@@ -228,20 +228,25 @@ Read `README.md` first; it documents every behaviour.
 - **No fake votes:** DexVote does not fake votes. Do not add a vote-bot, synthetic votes, or anything that votes
   without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it").
 - **Auto vote is the one exception, and it is narrow** (2026-12-17, `services/autoVote.js`, `models/AutoVote.js`):
-  a logged-in person turns it on for ONE token (`/dvauto` in a private chat with the bot; the website has no auto vote button: removed at the operator's request, 2026-12-18), and
-  DexVote casts THAT person's own vote once per round, through `castVote()` with `source: "auto"` (ban, rate limit,
-  cooldown, pause all apply). Keep it that way:
+  **ADMINS ONLY** (operator, 2026-12-18: "auto vote itu khusus admin di adminbot bukan untuk publik"). A Dexvra admin
+  turns it on for ONE token in **@dexvraadminbot → ⚡ DexVote Auto Vote** (`bot/src/admin/dexvoteAuto.js`, guarded by
+  `isAdminUser`), which calls `POST /internal/autovote` (`app.js`, relay secret, root only) and marks the document
+  `byAdmin`. `runDue` casts `byAdmin` documents only; public ones from before are turned off at start
+  (`retirePublic`). The public has NO way in: `/dvauto` and old `dv_auto*` buttons only say "admins only", no launcher
+  or website button, no `/api/me/autovote`. DexVote casts THAT admin's own vote once per round, through `castVote()`
+  with `source: "auto"` (ban, rate limit, cooldown, pause all apply). Do not add a public route back. Keep it that way:
   - one `AutoVote` document per voter id, so an account holds one auto vote; moving it to another token does not
     give a second vote that round (`lastRound` is kept);
   - at most ONE auto vote per account per round, by an atomic claim (`lastRound != n` → n); no setting raises that;
-  - nobody can turn it on for anyone else: the API takes the caller's own session, the bot the tapping user;
+  - nobody can turn it on for anyone else: the admin bot sends the tapping admin's own Telegram id;
   - it is shown, not hidden: `/api/leaderboard` rows carry `autoVotes` (this round), the site writes "N auto" under the
     count, `/dvstats` and the reports dashboard count source `auto`;
-  - no vote banner per auto vote (a round start would flood every group); the voter gets a DM (Telegram accounts);
+  - no vote banner per auto vote (a round start would flood every group); the admin gets a DM from @dexvrabot;
   - **the auto vote channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`, the operator's channel, 2026-12-18;
     empty turns it off) gets ONE report per run that cast or skipped auto votes (token, voter, total, DexRank, or why it
     could not count), and a line whenever someone turns auto vote ON or OFF (`autoVote.events` → `jobs.listenAutoVote`).
     @dexvrabot must be an admin there;
   - `jobs.runAutoVotes` runs every minute and rolls an expired round FIRST, so a vote is never cast into a round that
-    is about to be wiped. Tests: `test/autoVote.test.js`, the `/dvauto` test in `test/bot.test.js`.
+    is about to be wiped. Tests: `test/autoVote.test.js`, the auto vote test in `test/bot.test.js`,
+    `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
 - **Secrets:** never commit them (`BOT_TOKEN`, `WALLET_ENC_KEY`, `.env`).

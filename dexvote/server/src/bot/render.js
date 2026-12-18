@@ -569,25 +569,9 @@ function reportsSummaryText({ windows, sources, generatedAt }) {
 }
 
 // ── Auto vote (services/autoVote.js) ─────────────────────────────────────
-/** /dvauto in a private chat: the voter's auto vote and how it works. */
-function autoVoteText({ cfg, auto, token }) {
-  const lines = [`${emoji(cfg, "vote")} <b>DexVote Auto Vote</b>`, ""];
-  if (auto && auto.enabled) {
-    lines.push(`${emoji(cfg, "success")} <b>On</b> for ${token ? symbolLink(token) : `$${esc(auto.symbol)}`}`);
-    lines.push(
-      auto.votedThisRound
-        ? `${emoji(cfg, "round")} Your auto vote is in for this round.`
-        : `${emoji(cfg, "timer")} Your auto vote goes in for this round within a minute.`
-    );
-    if (auto.lastError) lines.push(`${emoji(cfg, "warning")} ${esc(auto.lastError)}`);
-  } else {
-    lines.push(`${emoji(cfg, "info")} <b>Off.</b> Pick a token below and DexVote casts YOUR vote for it once every round, so you never miss one.`);
-  }
-  lines.push(
-    "",
-    `<i>One auto vote per account per round, from your own account only. It is shown as an auto vote on DexRank. You can still vote by hand, and turn it off or change the token at any time.</i>`
-  );
-  return lines.join("\n");
+/** What a member of the public sees for /dvauto and the old auto vote buttons. */
+function autoVoteAdminOnlyText({ cfg }) {
+  return `${emoji(cfg, "info")} <b>Auto vote is for Dexvra admins only.</b>\n\nVote by hand with the ⚡ Dexvote button: one vote per round counts the same.`;
 }
 
 /** DM after an auto vote counted. */
@@ -598,14 +582,14 @@ function autoVoteCastText({ cfg, token, standing, round }) {
     `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${countEmoji(cfg, standing.totalVotes)} ${emoji(cfg, "gem")}`,
     `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${rankLabel(cfg, standing.rank)}`,
     "",
-    `<i>The next one goes in when the next round starts. /dvauto to change or turn it off.</i>`,
+    `<i>The next one goes in when the next round starts. Change it or turn it off in the admin bot (⚡ DexVote Auto Vote).</i>`,
   ].join("\n");
 }
 
 /** DM when an auto vote could not count this round. */
 function autoVoteSkipText({ cfg, symbol, why }) {
   const s = esc(String(symbol || "").replace(/^\$+/, ""));
-  return `${emoji(cfg, "warning")} <b>Your auto vote for $${s} did not count this round.</b>\n\n${esc(why)}.\n\n<i>/dvauto to pick another token.</i>`;
+  return `${emoji(cfg, "warning")} <b>Your auto vote for $${s} did not count this round.</b>\n\n${esc(why)}.\n\n<i>Pick another token in the admin bot (⚡ DexVote Auto Vote).</i>`;
 }
 
 /** Who, for an auto vote report: @username, a first name, or the masked id. */
@@ -691,7 +675,7 @@ module.exports = {
   reportActivationText,
   reportsSummaryText,
   buyerHandle,
-  autoVoteText,
+  autoVoteAdminOnlyText,
   autoVoteCastText,
   autoVoteSkipText,
 };

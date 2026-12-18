@@ -2,7 +2,8 @@
  * Auto vote (services/autoVote.js): a voter's OWN vote, cast for them once a round.
  * The rules that keep it honest are the ones pinned here: one per account per
  * round, only that account's vote, through castVote() (ban, cooldown, pause),
- * and every auto vote visible as source "auto".
+ * and every auto vote visible as source "auto". Since 2026-12-18 it is ADMINS
+ * ONLY: set from @dexvraadminbot via POST /internal/autovote (relay secret).
  */
 const request = require("supertest");
 const { connectTestDb, closeTestDb, makeInitData, fakeLookup } = require("./helpers");
@@ -27,10 +28,11 @@ const quiet = { warn() {}, log() {} };
 let one;
 let two;
 let app;
+const SECRET = "r".repeat(32);
 
 beforeAll(async () => {
   await connectTestDb("autovote");
-  app = createApp();
+  app = createApp({ relaySecret: SECRET });
 });
 afterAll(closeTestDb);
 beforeEach(async () => {
@@ -129,21 +131,47 @@ test("a token that is not on the board cannot be picked", async () => {
   await expect(autoVote.set(null, one.tokenKey)).rejects.toMatchObject({ code: "NO_AUTH" });
 });
 
-test("API: needs a login, sets / reads / clears the caller's OWN auto vote, and the board shows auto votes", async () => {
-  await request(app).put("/api/me/autovote").send({ tokenKey: one.tokenKey }).expect(401);
+test("no public route: the website API cannot turn auto vote on or off", async () => {
   const asAlice = makeInitData({ id: 1, first_name: "Alice" }, process.env.BOT_TOKEN);
-  const none = await request(app).get("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).expect(200);
-  expect(none.body.autoVote).toBeNull();
+  await request(app).put("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).send({ tokenKey: one.tokenKey }).expect(404);
+  await request(app).delete("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).expect(404);
+  expect(await AutoVote.countDocuments()).toBe(0);
+});
 
-  const on = await request(app).put("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).send({ tokenKey: one.tokenKey }).expect(200);
+test("a public auto vote from before is never cast, and retirePublic turns it off", async () => {
+  await AutoVote.create({ _id: "9", tokenKey: one.tokenKey, symbol: "ONE", enabled: true, lastRound: 0 });
+  expect(await autoVote.runDue({ log: quiet })).toEqual({ cast: 0, retry: 0, skipped: 0 });
+  expect(await votesOf(one)).toBe(0);
+  expect(await autoVote.countsByToken()).toEqual({});
+  expect(await autoVote.retirePublic()).toBe(1);
+  expect(await AutoVote.findById("9").lean()).toMatchObject({ enabled: false, lastError: "Auto vote is for Dexvra admins only" });
+});
+
+test("internal route: relay secret only; the admin bot sets, reads and clears the admin's OWN auto vote", async () => {
+  const call = (body, secret = SECRET) => request(app).post("/internal/autovote").set("x-dexvote-relay-secret", secret).send(body);
+  await call({ action: "panel", userId: "1" }, "w".repeat(32)).expect(401);
+  await request(app).post("/dexvote/internal/autovote").set("x-dexvote-relay-secret", SECRET).send({ action: "panel", userId: "1" }).expect(404);
+
+  const none = await call({ action: "panel", userId: "1" }).expect(200);
+  expect(none.body.autoVote).toBeNull();
+  expect(none.body.tokens.map((t) => t.symbol).sort()).toEqual(["ONE", "TWO"]);
+  const pick = none.body.tokens.find((t) => t.symbol === "ONE");
+
+  await call({ action: "set", voter: { id: "1" }, tokenId: "f".repeat(24) }).expect(404);
+  await call({ action: "set", voter: { id: "x" }, tokenId: pick.id }).expect(400);
+  const on = await call({ action: "set", voter: { id: "1", username: "alice", first_name: "Alice" }, tokenId: pick.id }).expect(200);
   expect(on.body.autoVote).toMatchObject({ tokenKey: one.tokenKey, symbol: "ONE", enabled: true, votedThisRound: false });
-  await request(app).put("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).send({ tokenKey: "bsc:0xnope" }).expect(404);
+  expect((await AutoVote.findById("1").lean()).byAdmin).toBe(true);
 
   await autoVote.runDue({ log: quiet });
   const lb = await request(app).get("/api/leaderboard").expect(200);
   expect(lb.body.rows.find((r) => r.tokenKey === one.tokenKey)).toMatchObject({ totalVotes: 1, autoVotes: 1 });
   expect(lb.body.rows.find((r) => r.tokenKey === two.tokenKey)).toMatchObject({ autoVotes: 0 });
+  const panel = await call({ action: "panel", userId: "1" }).expect(200);
+  expect(panel.body.autoVote).toMatchObject({ enabled: true, votedThisRound: true });
+  expect(panel.body.on).toEqual([expect.objectContaining({ userId: "1", username: "alice", symbol: "ONE" })]);
 
-  const off = await request(app).delete("/api/me/autovote").set("X-Telegram-Init-Data", asAlice).expect(200);
+  const off = await call({ action: "off", userId: "1" }).expect(200);
   expect(off.body.autoVote).toMatchObject({ enabled: false });
+  await call({ action: "nope" }).expect(400);
 });
