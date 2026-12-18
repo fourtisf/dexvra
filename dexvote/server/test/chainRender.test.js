@@ -26,9 +26,9 @@ test("captions follow FourVote's format and escape attacker-controlled fields", 
   const vote = render.voteCaption({ token, standing: st, cfg, top });
   expect(vote).not.toMatch(/<script>|<b>X|javascript:/);
   expect(vote).toContain("$&lt;b&gt;X has received a new Dexvote!");
-  expect(vote).toContain("🚀 <u><b>Total Dexvotes:</b></u> 1,234 💎");
+  expect(vote).toContain("🚀 <u><b>Score:</b></u> 1,234 💎");
   expect(vote).toContain("📊 <u><b>DexRank:</b></u> #7");
-  expect(vote).toContain("<i>(56 more votes to break into DexRank!)</i>");
+  expect(vote).toContain("<i>(56 more score to break into DexRank!)</i>");
   expect(vote).toContain("⏱ <i>Each user gets to dexvote every 60 seconds</i>");
   expect(vote).toContain("<blockquote>📊 <b>Top 3 on DexRank</b>");
   expect(vote).toContain('🥇 <a href="https://dexscreener.com/solana/a">$AAA</a> <code>[solana]</code> — 5,210');
@@ -38,7 +38,7 @@ test("captions follow FourVote's format and escape attacker-controlled fields", 
   expect(render.reminderCaption({ token, standing: st, cfg, top })).toContain("is waiting for your dexvote!");
   const kb = render.voteKeyboard(token).inline_keyboard;
   expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${"a".repeat(24)}` });
-  expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${"a".repeat(24)}` });
+  expect(kb[1][0]).toEqual({ text: "⚡ Buy Score", callback_data: `dv_buy_${"a".repeat(24)}` });
   expect(kb[2].map((b) => b.text)).toEqual(["📊 DexRank", "⚡ DexVote"]);
   const dm = render.voteSuccessKeyboard(token, "https://t.me/grp").inline_keyboard;
   expect(dm.map((r) => r[0].text)).toEqual(["↗ Return to Group", "⚡ Dexvote Again", "📊 DexRank"]);
@@ -88,14 +88,14 @@ test("counts and ranks are premium badges: 1–20 one badge, above digit by digi
   expect(render.countEmoji(cfg, 30)).toBe("30"); // no 0 in the pack
   expect(id(render.rankLabel(cfg, 2))).toEqual(["902"]);
   expect(render.rankLabel(cfg, 0)).toBe("#—");
-  // The vote caption: "Total Dexvotes: 7" and "DexRank: #1" carry no plain number any more.
+  // The vote caption: "Score: 7" and "DexRank: #1" carry no plain number any more.
   const caption = render.voteCaption({
     token: { symbol: "HODL", chain: "solana", tokenAddress: "So11111111111111111111111111111111111111112" },
     standing: { totalVotes: 7, rank: 1, toTop: 0 },
     cfg: { ...cfg, cooldownSeconds: 60 },
     top: [],
   });
-  expect(caption).toMatch(/Total Dexvotes:<\/b><\/u> <tg-emoji emoji-id="907">/);
+  expect(caption).toMatch(/Score:<\/b><\/u> <tg-emoji emoji-id="907">/);
   expect(caption).toMatch(/DexRank:<\/b><\/u> <tg-emoji emoji-id="901">/);
 });
 

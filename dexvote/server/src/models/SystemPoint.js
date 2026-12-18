@@ -1,13 +1,11 @@
 "use strict";
 /**
- * System points: what system auto (services/systemAuto.js) has added to one
- * token in one round. `_id` is `<round>|<tokenKey>`.
- *
- * ITS OWN COLLECTION, ON PURPOSE. A system point is not a vote, and the way that
- * stays true is that it is never written where votes are: not on a Token
- * (totalVotes / periodVotes), not in the Vote log. So DexRank's order, the
- * trending threshold, a token's standing and the archived round results cannot
- * count one even by accident: none of them reads this collection.
+ * What system auto (services/systemAuto.js) added to one token in one round:
+ * `_id` is `<round>|<tokenKey>`. The boost itself is written into the token's
+ * score (Token.totalVotes / periodVotes); this is the operators' record of how
+ * much of a score came from the boost (the admin panel, the hourly summary).
+ * `merged` is how much of `count` is already inside the score: points kept
+ * apart before 2026-12-18 are added in once by systemAuto.mergeLegacy.
  *
  * Keyed by round, so a new round starts at zero without a reset to forget.
  */
@@ -20,6 +18,8 @@ const systemPointSchema = new mongoose.Schema(
     tokenKey: { type: String, required: true },
     symbol: { type: String, default: "" },
     count: { type: Number, default: 0 },
+    // How much of `count` is already inside the token's score (services/systemAuto.mergeLegacy).
+    merged: { type: Number, default: 0 },
   },
   { timestamps: true }
 );

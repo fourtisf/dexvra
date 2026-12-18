@@ -218,55 +218,30 @@ function trendingUrl(cfg) {
   return leaderboardUrl("trending");
 }
 
-// ── System points (services/systemAuto.js) ───────────────────────────────
-// A number the SYSTEM added on its own. It sits BESIDE a vote count and is
-// never part of it: the word "system" and plain digits, so it cannot be read
-// as the premium vote badge next to it, and a legend under any list that
-// carries one. Do not drop the word or fold the number into the votes.
-// Plain text on purpose (no <i>): Telegram keeps about 100 entities a message,
-// and a 50-row board already spends them on its emoji and links.
-const SYSTEM_LEGEND =
-  "system +N: points the DexVote system adds by itself. They are not votes and do not count for DexRank, trending or the round results.";
+// ── Boost (services/systemAuto.js) ───────────────────────────────────────
+// Operator, 2026-12-18: one public number per token, the SCORE, and the system's
+// boost is part of it. A boost post has the vote post's layout and names no
+// person: the headline says the score went up, never that someone voted.
 
-/** " · system +37" for a row with system points, else "". */
-function systemTag(n) {
-  const v = Math.max(0, Math.floor(Number(n) || 0));
-  return v > 0 ? ` · system +${fmt(v)}` : "";
-}
-
-/**
- * ONE system point, announced in DexVote's channel and in the groups that run the
- * token (poster.announceSystemPoint). Operator (2026-12-18, with a screenshot of
- * a vote post): "seperti ini". So it has the vote post's LAYOUT, line for line:
- * headline, Total Dexvotes, DexRank, the cooldown line, the Top 3 block. What
- * stays different is what makes it true: the headline says "System point" (never
- * "has received a new Dexvote"), the system number is on a line of its own
- * marked "(not votes)", Total Dexvotes is the votes alone, and the legend closes
- * the post. No operator template on purpose: a saved "vote" template would lose
- * the label. The Top 3 block is votes only, as everywhere.
- */
+/** ONE boost, announced in DexVote's channel and in the token's groups (poster.announceSystemPoint). */
 function systemPointCaption({ token, standing, cfg, count, top }) {
   const repl = tokenRepl({ token, standing: standing || {}, cfg, top });
   const parts = [
-    `${emoji(cfg, "sparkle")} <b>System point for ${repl.symbolLink}</b>`,
+    `${emoji(cfg, "trending")} <b>${repl.symbolLink} score +${fmt(count)}!</b>`,
     "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "total")} <u><b>Score:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
     `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rankEmoji}`,
-    `${emoji(cfg, "stats")} <u><b>System:</b></u> +${fmt(count)} this round (not votes)`,
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
     "",
     repl.top3,
-    "",
-    `${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>`,
   ];
   return parts.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 function rankRowHtml(cfg, r, i, field = "totalVotes") {
   const chain = chainLabel(cfg, r.chain);
-  // `systemCount` is on a row only where the caller attached it (systemAuto.withSystem).
-  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])}${systemTag(r.systemCount)}`;
+  return `${medal(i + 1, cfg)} ${symbolLink(r)}${chain ? ` ${chain}` : ""} — ${countEmoji(cfg, r[field])}`;
 }
 
 function top3Block(cfg, rows) {
@@ -300,9 +275,9 @@ function captionFor(key, head, ctx, footer) {
   const parts = [
     head(repl),
     "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "total")} <u><b>Score:</b></u> ${repl.totalVotesEmoji} ${emoji(cfg, "gem")}`,
     `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${repl.rankEmoji}`,
-    repl.breakIn ? `<i>(${repl.breakIn} more votes to break into DexRank!)</i>` : "",
+    repl.breakIn ? `<i>(${repl.breakIn} more score to break into DexRank!)</i>` : "",
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${repl.cooldownSec} seconds</i>`,
     "",
@@ -332,7 +307,7 @@ function voteSuccessCaption({ token, standing, cfg }) {
   return [
     `${emoji(cfg, "gem")} <b>You Have Successfully Dexvoted ${r.symbolLink}</b>`,
     "",
-    `${emoji(cfg, "total")} <u><b>Total Dexvotes:</b></u> ${r.totalVotesEmoji} ${emoji(cfg, "gem")}`,
+    `${emoji(cfg, "total")} <u><b>Score:</b></u> ${r.totalVotesEmoji} ${emoji(cfg, "gem")}`,
     `${emoji(cfg, "rank")} <u><b>DexRank:</b></u> ${r.rankEmoji}`,
     "",
     `${emoji(cfg, "cooldown")} <i>Each user gets to dexvote every ${r.cooldownSec} seconds</i>`,
@@ -348,14 +323,14 @@ function cooldownToast(cfg, token, secondsLeft) {
 
 /**
  *   [⚡ Dexvote It!]
- *   [⚡ Buy Votes]
+ *   [⚡ Buy Score]
  *   [📊 DexRank → website] [⚡ DexVote → @dexvravote]
  */
 function voteKeyboard(token, cfg) {
   return {
     inline_keyboard: [
       [{ text: "⚡ Dexvote It!", callback_data: `dv_vote_${token._id}` }],
-      [{ text: "⚡ Buy Votes", callback_data: `dv_buy_${token._id}` }],
+      [{ text: "⚡ Buy Score", callback_data: `dv_buy_${token._id}` }],
       [
         { text: "📊 DexRank", url: rankUrl() },
         { text: "⚡ DexVote", url: channelUrl(cfg) },
@@ -387,10 +362,7 @@ function leaderboardText({ rows, cfg, endsAt, limit = 50 }) {
   const n = Math.min((rows || []).length, limit);
   const title = n ? `${emoji(cfg, "rank")} <b>DexRank — Top</b> ${countEmoji(cfg, n)}` : `${emoji(cfg, "rank")} <b>DexRank</b>`;
   const text = listCaption(cfg, "leaderboard", title, rows, "totalVotes", "No tokens have been Dexvoted yet. Activate one to start the race!");
-  // A board that shows a system number says what it is, below the rows and outside the
-  // operator's template, so a custom template cannot lose it.
-  const legend = (rows || []).some((r) => r.systemCount > 0) ? `\n\n${emoji(cfg, "info")} <i>${SYSTEM_LEGEND}</i>` : "";
-  return endsAt ? `${text}${legend}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : `${text}${legend}`;
+  return endsAt ? `${text}\n\n${emoji(cfg, "timer")} Resets in ${duration((new Date(endsAt) - Date.now()) / 1000)}` : text;
 }
 
 function trendingText({ rows, cfg }) {
@@ -446,7 +418,7 @@ function setupActiveListText(cfg, actives) {
   const tokens = actives
     .map(
       (t) =>
-        `• <b>${sym(t)}</b> on <code>${esc(t.chain)}</code> — <b>${fmt(t.totalVotes)}</b> votes\n  CA: <code>${esc(t.tokenAddress)}</code>`
+        `• <b>${sym(t)}</b> on <code>${esc(t.chain)}</code> — score <b>${fmt(t.totalVotes)}</b>\n  CA: <code>${esc(t.tokenAddress)}</code>`
     )
     .join("\n\n");
   const plural = actives.length === 1 ? "" : "s";
@@ -481,7 +453,7 @@ function trendingChannelCaption({ token, cfg, by }) {
   const parts = [
     `${emoji(cfg, "trending")} <b>${repl.symbolLink} is now TRENDING for ${hours}h!</b>`,
     "",
-    `Pushed past <b>${repl.totalVotes}</b> votes by ${repl.buyerHandle} on DexVote.`,
+    `Pushed past a score of <b>${repl.totalVotes}</b> by ${repl.buyerHandle} on DexVote.`,
     `Chain: ${chainLabel(cfg, token.chain)}`,
     "",
     `📜 <b>CA:</b> ${repl.ca}`,
@@ -506,7 +478,7 @@ function trendingGroupCaption({ token, cfg, by }) {
     [
       `${emoji(cfg, "trending")} <b>${repl.symbolLink} is TRENDING!</b>`,
       "",
-      `Boosted past <b>${repl.totalVotes}</b> votes by ${repl.buyerHandle} on DexVote — you're now featured on ${channelHandle} for the next <b>${hours}h</b>.`,
+      `Boosted past a score of <b>${repl.totalVotes}</b> by ${repl.buyerHandle} on DexVote — you're now featured on ${channelHandle} for the next <b>${hours}h</b>.`,
     ].join("\n")
   );
 }
@@ -523,12 +495,12 @@ function buyInvoiceHeader({ token, cfg, label }) {
   return (
     tpl.apply(cfg, "buyVotesInvoice", repl) ||
     [
-      `${emoji(cfg, "vote")} <b>Buy Votes for ${sym(token)}</b>`,
+      `${emoji(cfg, "vote")} <b>Buy Score for ${sym(token)}</b>`,
       "",
       `Chain: <code>${repl.chain}</code>`,
       `Pay with: <b>${repl.nativeLabel}</b>`,
       "",
-      `<i>Pick a package — votes are credited immediately after on-chain confirmation. Crossing ${repl.threshold} votes auto-promotes the token to DexTrending for ${repl.durationHours}h.</i>`,
+      `<i>Pick a package — score is credited immediately after on-chain confirmation. Reaching a score of ${repl.threshold} auto-promotes the token to DexTrending for ${repl.durationHours}h.</i>`,
     ].join("\n")
   );
 }
@@ -537,7 +509,7 @@ function publicCalloutText({ cfg, buyer, token }) {
   const repl = { buyerHandle: buyer, botHandle: `@${esc(config.botUsername)}`, symbol: esc(token.symbol) };
   return (
     tpl.apply(cfg, "publicCallout", repl) ||
-    `${emoji(cfg, "vote")} ${buyer}, please open your private chat with ${repl.botHandle} to choose your vote package.`
+    `${emoji(cfg, "vote")} ${buyer}, please open your private chat with ${repl.botHandle} to choose your score package.`
   );
 }
 
@@ -545,7 +517,7 @@ function ownerBypassText({ cfg, token, packageSize }) {
   const repl = { symbol: esc(token.symbol), packageSize: fmt(packageSize), totalVotes: fmt(token.totalVotes) };
   return (
     tpl.apply(cfg, "ownerBypass", repl) ||
-    `🛡 <b>Owner bypass</b>: +${repl.packageSize} votes credited to <b>$${repl.symbol}</b> for free.\n\n${emoji(cfg, "total")} Total Dexvotes: ${repl.totalVotes}`
+    `🛡 <b>Owner bypass</b>: +${repl.packageSize} score credited to <b>$${repl.symbol}</b> for free.\n\n${emoji(cfg, "total")} Score: ${repl.totalVotes}`
   );
 }
 
@@ -560,9 +532,9 @@ function votesLandedText({ token, packageSize, cfg = {}, by }) {
   return (
     tpl.apply(cfg, "votesLanded", repl) ||
     [
-      `✨ <b>+${repl.packageSize} votes</b> just landed for <b>${sym(token)}</b>!`,
+      `✨ <b>+${repl.packageSize} score</b> just landed for <b>${sym(token)}</b>!`,
       "",
-      `<b>Total Dexvotes:</b> ${repl.totalVotes}`,
+      `<b>Score:</b> ${repl.totalVotes}`,
       "<i>An admin boosted the count — keep voting to ride the wave 🏄</i>",
     ].join("\n")
   );
@@ -570,11 +542,11 @@ function votesLandedText({ token, packageSize, cfg = {}, by }) {
 
 function roundResultText({ round, cfg }) {
   const brand = esc(cfg.brandName || "DexVote");
-  if (!round.top.length) return `🏁 <b>${brand} Round ${round.number} has ended.</b>\n\nNo votes this round. Round ${round.number + 1} has started!`;
+  if (!round.top.length) return `🏁 <b>${brand} Round ${round.number} has ended.</b>\n\nNo score this round. Round ${round.number + 1} has started!`;
   const lines = round.top.map(
     (t, i) => `${medal(i + 1, cfg)} $${esc(t.symbol)} ${chainLabel(cfg, t.chain)} — ${countEmoji(cfg, t.votes)}`
   );
-  return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Votes are back to zero — keep dexvoting, round ${round.number + 1} is live!`;
+  return `🏁 <b>${brand} Round ${round.number} — final DexRank</b>\n\n${lines.join("\n")}\n\n🗳 Scores are back to zero — keep dexvoting, round ${round.number + 1} is live!`;
 }
 
 /** Reports channel: one block per vote. */
@@ -624,24 +596,22 @@ function systemSwitchText({ cfg, on, by }) {
   if (!on) return `${emoji(cfg, "warning")} <b>System auto OFF</b>${who}`;
   return [
     `${emoji(cfg, "success")} <b>System auto ON</b>${who}`,
-    `<i>One system point a minute for a DexRank top 10 token, a random 1–5 minutes on each. Each one is announced as a system point in the channel and in the token's groups. Shown as "system +N" beside the votes, never counted as votes.</i>`,
+    `<i>A boost of +1 to +5 to one token's score every 100–300 seconds, weighted like Fourtis. Each boost is announced in the channel and in the token's groups.</i>`,
   ].join("\n");
 }
 
-/** The auto channel's summary, once an hour while the switch is on. */
-function systemReportText({ cfg, round, total, tokens = [], state }) {
-  const out = [`${emoji(cfg, "vote")} <b>System auto</b> · round ${esc(round)} · system +${fmt(total)} this round`, ""];
-  for (const t of tokens) out.push(`#${esc(t.rank)} ${symbolLink(t)} — ${fmt(t.votes)} ${t.votes === 1 ? "vote" : "votes"}${systemTag(t.system)}`);
+/** The auto channel's summary, once an hour while the switch is on (operators only: it shows the boost apart). */
+function systemReportText({ cfg, round, total, tokens = [] }) {
+  const out = [`${emoji(cfg, "vote")} <b>System auto</b> · round ${esc(round)} · boost +${fmt(total)} this round`, ""];
+  for (const t of tokens) {
+    const boost = t.system > 0 ? ` (boost +${fmt(t.system)})` : "";
+    out.push(`#${esc(t.rank)} ${symbolLink(t)} — score ${fmt(t.score)}${boost}`);
+  }
   if (!tokens.length) out.push("<i>No token is on DexRank yet.</i>");
-  const f = state && state.focus;
-  if (f) out.push("", `${emoji(cfg, "point")} Now on $${esc(f.symbol)} for ${esc(f.minutesLeft)} more min`);
-  out.push("", `<i>${SYSTEM_LEGEND}</i>`);
   return out.join("\n");
 }
 
 module.exports = {
-  SYSTEM_LEGEND,
-  systemTag,
   systemPointCaption,
   systemSwitchText,
   systemReportText,

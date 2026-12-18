@@ -33,7 +33,7 @@ function basePathOf(url) {
   return /^(\/[A-Za-z0-9._~-]+)*$/.test(p) ? p : "";
 }
 /**
- * DEXVOTE_SYSTEM_POSTS: where each system point is announced. Blank (the
+ * DEXVOTE_SYSTEM_POSTS: where each boost is announced. Blank (the
  * default) and anything unknown mean BOTH; "channel" or "groups" keeps one;
  * 0 / off / false / no / none turns both off.
  */
@@ -94,8 +94,8 @@ const config = Object.freeze({
   // operator's channel; the variable kept its name). Set
   // DEXVOTE_AUTOVOTE_CHANNEL= (empty) to turn it off.
   autoVoteChannel: chatRef(process.env.DEXVOTE_AUTOVOTE_CHANNEL ?? (process.env.NODE_ENV === "test" ? "" : "-1005712977711")),
-  // Every system point is ANNOUNCED, as a system point and never as a vote
-  // (poster.announceSystemPoint, operator 2026-12-18): in DexVote's channel
+  // Every boost is ANNOUNCED (poster.announceSystemPoint, operator 2026-12-18),
+  // as "$SYM score +N" and never as somebody's vote: in DexVote's channel
   // (DEXVOTE_CHANNEL) and in every group that runs the token.
   // DEXVOTE_SYSTEM_POSTS=channel keeps the groups quiet, =groups the channel,
   // =0 turns both off. Blank = both.

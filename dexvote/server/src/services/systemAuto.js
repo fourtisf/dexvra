@@ -1,51 +1,47 @@
 "use strict";
 /**
- * System auto — numbers the DexVote SYSTEM adds on its own, kept apart from votes.
+ * System auto — DexVote's BOOST, with the mechanics of Fourtis' FourVote auto
+ * voter (adminbot/fourvote/autoVoter.js in -fourtistech-telegram-bot).
  *
- *   switch  ONE switch for the whole product, flipped by a Dexvra admin in
- *           @dexvraadminbot (POST /internal/autovote). It is a system, not
- *           anybody's account (operator, 2026-12-18): once ON it runs by itself
- *           until somebody turns it OFF
- *   minute  while it is ON, every minute ONE system point goes to ONE token of
- *           the DexRank top 10
- *   focus   the token is drawn at random and the system STAYS on it for a
- *           random 1–5 minutes, then moves to another one. So every token ends
- *           a round with a different number (about 2,880 points a round in all)
- *   round   the points belong to the round: a new round starts at zero
+ * Operator, 2026-12-18: the public number is the SCORE (one number per token),
+ * and the system's boost is part of it ("bost d hitung = score", "yang system
+ * ini anda convert langsung"). So a boost is written INTO the token's count
+ * (Token.totalVotes / periodVotes, which every surface shows as the Score), and
+ * DexRank, the pinned board, trending and the round results all read it.
  *
- * WHAT A SYSTEM POINT IS NOT: A VOTE. Nobody cast it, so it is never counted as
- * one. tick() writes to SystemPoint and to nothing else:
- *   - no Token.totalVotes / periodVotes   → DexRank's order does not move
- *   - no Vote document                    → not in the vote log, the stats, trending 24h
- *   - no claimTrending()                  → it can never trend a token
- *   - nothing in Round.top                → the round results are votes only
- * Votes are sold (Buy Votes) and read by the public as what the community did,
- * so a number the system made up may sit BESIDE a vote count, labelled
- * "system", and never inside it. Every surface that shows one says so
- * (render.systemTag / SYSTEM_LEGEND: the pinned board, /dexrank, the hourly
- * summary, the admin panel, and the post that announces each point in the
- * channel and in the token's groups: poster.announceSystemPoint, the DexVote
- * clip and its own caption, never the token's vote video). The WEBSITE shows
- * votes only and no system number at all (operator, 2026-12-18). Do not sum the two, rank by the sum, or drop
- * the label: test/systemAuto.test.js pins each.
+ *   switch    ONE switch for the whole product, flipped by a Dexvra admin in
+ *             @dexvraadminbot (POST /internal/autovote). Once ON it runs by
+ *             itself until somebody turns it OFF
+ *   cadence   a random 100–300 s between two boosts (never a clock tick)
+ *   pick      every active, unpaused token, grouped by tokenKey, each on its
+ *             own rung of a staircase (rung = a stable hash of the key); the
+ *             rung's weight decays so the bottom rung keeps ~15% of the top's
+ *   amount    +1..5, scaled by the rung: the top rung adds up to 5, the bottom 1
+ *   record    SystemPoint keeps what the system added per token and round, for
+ *             the operators' own reports. The public never sees the split
+ *
+ * What a boost never does: write a Vote document (the vote log is people), DM
+ * anybody, or name a person. Its post (poster.announceSystemPoint) says the
+ * token's score went up, never that someone voted.
  */
 const { EventEmitter } = require("events");
-const { SystemAuto, SystemPoint, Config } = require("../models");
+const { SystemAuto, SystemPoint, Token, Config } = require("../models");
 const { rankRows } = require("./leaderboard");
 const { rolloverIfExpired, roundEndsAt } = require("./rounds");
+const { claimTrending } = require("./trending");
 const live = require("./live");
 
 const ID = "system";
-const TOP_N = 10;
-const TICK_MS = 60000;
-// A timer that fires a little early must still count once, and two runs inside
-// the same minute must count once between them: the claim asks for most of a minute.
-const MIN_GAP_MS = 50000;
-const STINT_MIN = 1;
-const STINT_MAX = 5;
+const TOP_N = 10; // rows shown in the admin panel and the hourly summary
+// The job asks this often; tick() boosts only when the random gap has passed.
+const TICK_MS = 20000;
+const MIN_INTERVAL_MS = 100 * 1000;
+const MAX_INTERVAL_MS = 300 * 1000;
+const MIN_POINTS = 1;
+const MAX_POINTS = 5;
+const BOTTOM_RATIO = 0.15;
 const REPORT_MS = 60 * 60000;
 
-// "on" / "off" after the switch really changed (jobs.js reports them).
 const events = new EventEmitter();
 const emit = (name, data) => {
   try {
@@ -68,113 +64,175 @@ function view(doc) {
   const on = Boolean(d.enabled);
   return {
     enabled: on,
-    focus: on && d.focusKey && d.focusLeft > 0 ? { tokenKey: d.focusKey, symbol: d.focusSymbol, minutesLeft: d.focusLeft } : null,
+    nextAt: on ? d.nextAt || null : null,
+    last: on && d.focusKey ? { tokenKey: d.focusKey, symbol: d.focusSymbol } : null,
     lastTickAt: d.lastTickAt || null,
     switchedBy: d.switchedBy || "",
     switchedAt: d.switchedAt || null,
   };
 }
 
-/** The switch and what the system is on now. */
+/** The switch and the last boost. */
 async function state() {
   return view(await SystemAuto.findById(ID).lean());
 }
 
 /**
  * Flip the switch. Atomic: two admins tapping ON at once make one change and
- * one report. Flipping it either way ends the current stint; `lastTickAt` is
- * kept, so OFF then ON inside a minute cannot add a second point for it.
+ * one report. Turning it ON schedules the first boost within the next tick.
  */
 async function setEnabled(on, by) {
   const want = Boolean(on);
   await SystemAuto.updateOne({ _id: ID }, { $setOnInsert: { enabled: false } }, { upsert: true });
   const now = new Date();
-  const $set = { enabled: want, focusKey: "", focusSymbol: "", focusLeft: 0, switchedBy: byLabel(by), switchedAt: now };
-  // The first hourly summary comes an hour after the switch, not with the first point.
-  if (want) $set.lastReportAt = now;
+  const $set = { enabled: want, switchedBy: byLabel(by), switchedAt: now, nextAt: want ? now : null };
+  if (want) $set.lastReportAt = now; // the first hourly summary comes an hour after the switch
   const flipped = await SystemAuto.findOneAndUpdate({ _id: ID, enabled: { $ne: want } }, { $set }, { new: true }).lean();
   if (flipped) emit(want ? "on" : "off", { by: flipped.switchedBy });
   return state();
 }
 
-/** System points of `round`, per tokenKey. */
+/** What the system added in `round`, per tokenKey (operators' reports only). */
 async function countsOf(round) {
   const docs = await SystemPoint.find({ round }).select("tokenKey count").lean();
   return Object.fromEntries(docs.map((d) => [d.tokenKey, d.count || 0]));
 }
 
-/**
- * Board rows with each token's system points of this round beside its votes
- * (`systemCount`). The votes and the order are left exactly as they came.
- */
-async function withSystem(rows, round) {
-  const n = round == null ? (await Config.get()).roundNumber : round;
-  const counts = await countsOf(n);
-  return (rows || []).map((r) => ({ ...r, systemCount: counts[r.tokenKey] || 0 }));
+const randInt = (rng, min, max) => min + Math.min(max - min, Math.floor(rng() * (max - min + 1)));
+
+/** Stable FNV-1a hash: the rung a token sits on is the same every time. */
+function hashStr(s) {
+  let h = 2166136261;
+  const str = String(s || "");
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
 }
 
-/** Pick an index from a random number in [0, 1). */
-const pickIndex = (rng, n) => Math.min(n - 1, Math.max(0, Math.floor(rng() * n)));
+/** decay^(N-1) === BOTTOM_RATIO */
+const tierDecay = (n) => (n > 1 ? Math.pow(BOTTOM_RATIO, 1 / (n - 1)) : 1);
 
 /**
- * One minute of system auto: at most ONE system point, for the token the system
- * is on. Does nothing while the switch is off. `now` and `rng` are for tests.
+ * Fourtis' staircase draw over every active, unpaused token. A token in
+ * several groups is ONE entry (its documents are summed by tokenKey, like
+ * DexRank). Returns the drawn document and its strength (1 top rung … 0 bottom).
+ */
+function drawToken(docs, rng = Math.random) {
+  const byKey = new Map();
+  for (const d of docs || []) {
+    let e = byKey.get(d.tokenKey);
+    if (!e) byKey.set(d.tokenKey, (e = { key: d.tokenKey, docs: [] }));
+    e.docs.push(d);
+  }
+  const entries = [...byKey.values()].sort((a, b) => hashStr(b.key) - hashStr(a.key) || (a.key < b.key ? -1 : 1));
+  const n = entries.length;
+  if (!n) return null;
+  const decay = tierDecay(n);
+  const weights = entries.map((_, slot) => Math.pow(decay, slot));
+  let r = rng() * weights.reduce((a, b) => a + b, 0);
+  let slot = n - 1;
+  for (let i = 0; i < n; i++) {
+    r -= weights[i];
+    if (r <= 0) {
+      slot = i;
+      break;
+    }
+  }
+  const e = entries[slot];
+  const doc = e.docs[Math.min(e.docs.length - 1, Math.floor(rng() * e.docs.length))];
+  return { doc, slot, strength: n > 1 ? 1 - slot / (n - 1) : 1 };
+}
+
+/** +1..5, the top rung up to 5, the bottom rung 1 (Fourtis' rule). */
+function pointsFor(strength, rng = Math.random) {
+  const upper = Math.max(MIN_POINTS, Math.round(MIN_POINTS + strength * (MAX_POINTS - MIN_POINTS)));
+  return randInt(rng, MIN_POINTS, upper);
+}
+
+/**
+ * One boost, if the switch is ON and the random gap has passed. `now` and
+ * `rng` are for tests.
  *
  * @returns {Promise<{ran:boolean, added:number, why?:string, round?:number,
- *   token?:{tokenKey:string,symbol:string,rank:number}, count?:number,
- *   stint?:number|null, minutesLeft?:number}>}
- *   `stint` is the length of a stint that started on this tick, else null.
+ *   token?:object, count?:number, trending?:object|null}>}
+ *   `token` is the boosted Token document after the write; `count` what was added.
  */
 async function tick({ now = new Date(), rng = Math.random, seedDeps } = {}) {
   const st = await SystemAuto.findById(ID).lean();
   if (!st || !st.enabled) return { ran: false, added: 0, why: "off" };
-  // A round that has run out is rolled first: a point belongs to the round it is shown in.
+  if (st.nextAt && new Date(st.nextAt) > now) return { ran: false, added: 0, why: "not due yet" };
+  // A round that has run out is rolled first: a boost belongs to the round it is shown in.
   await rolloverIfExpired({ seedDeps });
-  const round = (await Config.get()).roundNumber;
+  const cfg = await Config.get();
+  const round = cfg.roundNumber;
 
+  // The claim: whoever moves nextAt forward does this boost. Two timers or two processes boost once.
+  const next = new Date(now.getTime() + randInt(rng, MIN_INTERVAL_MS, MAX_INTERVAL_MS));
   const claimed = await SystemAuto.findOneAndUpdate(
-    { _id: ID, enabled: true, $or: [{ lastTickAt: null }, { lastTickAt: { $lte: new Date(now.getTime() - MIN_GAP_MS) } }] },
-    { $set: { lastTickAt: now } },
+    { _id: ID, enabled: true, $or: [{ nextAt: null }, { nextAt: { $lte: now } }] },
+    { $set: { nextAt: next, lastTickAt: now } },
     { new: false }
   ).lean();
-  if (!claimed) return { ran: false, added: 0, why: "this minute is already counted" };
+  if (!claimed) return { ran: false, added: 0, why: "this boost is already taken" };
 
-  const sameRound = claimed.round === round;
-  if (!sameRound) await SystemPoint.deleteMany({ round: { $lt: round - 1 } }); // the last round is kept, older ones go
+  if (claimed.round !== round) await SystemPoint.deleteMany({ round: { $lt: round - 1 } }); // keep the last round, drop older
 
-  const { rows } = await rankRows({ limit: TOP_N });
-  const board = rows.filter((r) => !r.paused);
-  if (!board.length) return { ran: true, added: 0, round, why: "no token is on DexRank" };
+  const docs = await Token.find({ active: true, paused: { $ne: true } }).lean();
+  const picked = drawToken(docs, rng);
+  if (!picked) return { ran: true, added: 0, round, why: "no active token" };
 
-  // Stay on the current token while its stint lasts and it is still in the top 10.
-  let left = sameRound ? claimed.focusLeft || 0 : 0;
-  let cur = left > 0 ? board.find((r) => r.tokenKey === claimed.focusKey) : null;
-  let stint = null;
-  if (!cur) {
-    // A new stint: another token than the one just left, for a random 1–5 minutes.
-    const others = board.filter((r) => r.tokenKey !== claimed.focusKey);
-    const pool = others.length ? others : board;
-    cur = pool[pickIndex(rng, pool.length)];
-    stint = STINT_MIN + pickIndex(rng, STINT_MAX - STINT_MIN + 1);
-    left = stint;
-  }
-
-  const symbol = cleanSymbol(cur.symbol);
-  const point = await SystemPoint.findOneAndUpdate(
-    { _id: `${round}|${cur.tokenKey}` },
-    { $inc: { count: 1 }, $set: { round, tokenKey: cur.tokenKey, symbol } },
-    { upsert: true, new: true }
+  const add = pointsFor(picked.strength, rng);
+  const updated = await Token.findOneAndUpdate(
+    { _id: picked.doc._id, active: true, paused: { $ne: true } },
+    { $inc: { totalVotes: add, periodVotes: add }, $set: { lastVoteAt: now } },
+    { new: true }
   ).lean();
-  await SystemAuto.updateOne({ _id: ID }, { $set: { focusKey: cur.tokenKey, focusSymbol: symbol, focusLeft: left - 1, round } });
-  // The pinned board shows the number, so it is re-edited: the same signal that follows a vote.
+  if (!updated) return { ran: true, added: 0, round, why: "the token stopped between the draw and the write" };
+
+  const symbol = cleanSymbol(updated.symbol);
+  await SystemPoint.updateOne(
+    { _id: `${round}|${updated.tokenKey}` },
+    { $inc: { count: add, merged: add }, $set: { round, tokenKey: updated.tokenKey, symbol } },
+    { upsert: true }
+  );
+  await SystemAuto.updateOne({ _id: ID }, { $set: { focusKey: updated.tokenKey, focusSymbol: symbol, round } });
+  const trending = await claimTrending(updated._id, cfg);
   live.bump();
-  return { ran: true, added: 1, round, token: { tokenKey: cur.tokenKey, symbol, rank: cur.rank }, count: point.count, stint, minutesLeft: left - 1 };
+  return { ran: true, added: add, round, token: trending ? trending.token : updated, count: add, trending, next };
 }
 
 /**
- * The switch, the round and the top 10 with votes and system points side by
- * side: for the admin bot's panel and the hourly summary. `total` is every
- * system point of the round, including a token that has left the top 10 since.
+ * System points of the current round from before the boost was part of the
+ * score (2026-12-18) were kept APART. Each is added into its token once
+ * (`merged` records how much already is), on the token's busiest document.
+ * Safe to run at every start: it adds only what is not merged yet.
+ * @returns {Promise<number>} points merged now
+ */
+async function mergeLegacy() {
+  const cfg = await Config.get();
+  const rows = await SystemPoint.find({ round: cfg.roundNumber }).lean();
+  let total = 0;
+  for (const p of rows) {
+    const left = (p.count || 0) - (p.merged || 0);
+    if (left <= 0) continue;
+    const claimed = await SystemPoint.findOneAndUpdate({ _id: p._id, merged: p.merged || 0 }, { $inc: { merged: left } }).lean();
+    if (!claimed) continue; // another process merged it
+    const doc = await Token.findOne({ tokenKey: p.tokenKey, active: true }).sort({ totalVotes: -1 }).select("_id").lean();
+    if (!doc) continue;
+    await Token.updateOne({ _id: doc._id }, { $inc: { totalVotes: left, periodVotes: left } });
+    await claimTrending(doc._id, cfg);
+    total += left;
+  }
+  if (total) live.bump();
+  return total;
+}
+
+/**
+ * The switch, the round and the top 10 with each token's score and how much of
+ * it the system added: for the admin bot's panel and the hourly summary (both
+ * operator-only).
  */
 async function summary() {
   const cfg = await Config.get();
@@ -192,7 +250,7 @@ async function summary() {
       address: r.address,
       pairUrl: r.pairUrl,
       paused: r.paused,
-      votes: r.totalVotes,
+      score: r.totalVotes,
       system: counts[r.tokenKey] || 0,
     })),
   };
@@ -208,4 +266,24 @@ async function claimReport(now = new Date()) {
   return Boolean(r);
 }
 
-module.exports = { events, state, setEnabled, tick, countsOf, withSystem, summary, claimReport, byLabel, TOP_N, TICK_MS, MIN_GAP_MS, STINT_MIN, STINT_MAX, REPORT_MS };
+module.exports = {
+  events,
+  state,
+  setEnabled,
+  tick,
+  mergeLegacy,
+  drawToken,
+  pointsFor,
+  hashStr,
+  countsOf,
+  summary,
+  claimReport,
+  byLabel,
+  TOP_N,
+  TICK_MS,
+  MIN_INTERVAL_MS,
+  MAX_INTERVAL_MS,
+  MIN_POINTS,
+  MAX_POINTS,
+  REPORT_MS,
+};

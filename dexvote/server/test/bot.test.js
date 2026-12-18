@@ -172,7 +172,7 @@ test("/dvsetup <CA> asks, then posts the activation banner with FourVote's butto
   expect(banner.payload.photo.source).toBeInstanceOf(Buffer);
   const kb = banner.payload.reply_markup.inline_keyboard;
   expect(kb[0][0]).toEqual({ text: "⚡ Dexvote It!", callback_data: `dv_vote_${t._id}` });
-  expect(kb[1][0]).toEqual({ text: "⚡ Buy Votes", callback_data: `dv_buy_${t._id}` });
+  expect(kb[1][0]).toEqual({ text: "⚡ Buy Score", callback_data: `dv_buy_${t._id}` });
   expect(sent("pinChatMessage")[0].payload).toMatchObject({ chat_id: String(GROUP.id), disable_notification: true });
   expect(t.cardMessageId).toBeGreaterThan(0);
   // The prompt became the ack, edited step by step.
@@ -388,7 +388,7 @@ test("⚡ Dexvote It!: toast, a NEW vote banner in the group, a DM to the voter,
   const banners = sent("sendPhoto").filter((c) => c.payload.chat_id === String(GROUP.id));
   expect(banners).toHaveLength(1);
   expect(banners[0].payload.caption).toMatch(/has received a new Dexvote!/);
-  expect(banners[0].payload.caption).toContain("Total Dexvotes:</b></u> 1 💎");
+  expect(banners[0].payload.caption).toContain("Score:</b></u> 1 💎");
   expect(banners[0].payload.reply_markup.inline_keyboard[0][0].callback_data).toBe(`dv_vote_${t._id}`);
 
   const toVoter = sent("sendMessage").find((c) => c.payload.chat_id === "22");
@@ -399,7 +399,7 @@ test("⚡ Dexvote It!: toast, a NEW vote banner in the group, a DM to the voter,
   await tg.poster.refreshActivation(t._id);
   const edit = sent("editMessageCaption").pop();
   expect(edit.payload).toMatchObject({ chat_id: String(GROUP.id), message_id: t.cardMessageId });
-  expect(edit.payload.caption).toContain("Total Dexvotes:</b></u> 1 💎");
+  expect(edit.payload.caption).toContain("Score:</b></u> 1 💎");
 });
 
 test("with the ACTIVATED video on, the vote post uses it, not the drawn banner; DexRank → website, DexVote → channel", async () => {
@@ -504,7 +504,7 @@ test("trending: crossing the threshold posts and pins the group alert", async ()
   await flush();
   const alert = sent("sendPhoto").find((c) => /is TRENDING!/.test(c.payload.caption || ""));
   expect(alert).toBeTruthy();
-  expect(alert.payload.caption).toContain("Boosted past <b>2</b> votes by the community");
+  expect(alert.payload.caption).toContain("Boosted past a score of <b>2</b> by the community");
   expect(sent("pinChatMessage").length).toBeGreaterThan(0);
 });
 
@@ -578,9 +578,9 @@ test("Buy Votes: admins only, picker in DM, invoice, payment → +N votes landed
 
   await tg.bot.handleUpdate(cb(ADMIN, `dv_buy_${t._id}`));
   const picker = sent("sendMessage").find((c) => c.payload.chat_id === 11);
-  expect(picker.payload.text).toMatch(/Buy Votes for \$ONE/);
+  expect(picker.payload.text).toMatch(/Buy Score for \$ONE/);
   const pkgs = picker.payload.reply_markup.inline_keyboard.map((r) => r[0].text);
-  expect(pkgs).toEqual(["⚡ 100 votes — 0.075 BNB", "⚡ 300 votes — 0.225 BNB", "⚡ 500 votes — 0.375 BNB", "⚡ 1000 votes — 0.75 BNB", "✖ Cancel"]);
+  expect(pkgs).toEqual(["⚡ +100 score — 0.075 BNB", "⚡ +300 score — 0.225 BNB", "⚡ +500 score — 0.375 BNB", "⚡ +1000 score — 0.75 BNB", "✖ Cancel"]);
   expect(sent("sendMessage").some((c) => /please open your private chat/.test(c.payload.text))).toBe(true);
 
   calls = [];
@@ -595,7 +595,7 @@ test("Buy Votes: admins only, picker in DM, invoice, payment → +N votes landed
   for (let i = 0; i < 50 && !(await Invoice.findOne({ status: "credited", sweptAt: { $ne: null } })); i++) await flush();
   await flush();
   expect((await Token.findById(t._id)).totalVotes).toBe(100);
-  expect(sent("sendMessage").some((c) => c.payload.chat_id === String(GROUP.id) && /\+100 votes<\/b> just landed/.test(c.payload.text))).toBe(true);
+  expect(sent("sendMessage").some((c) => c.payload.chat_id === String(GROUP.id) && /\+100 score<\/b> just landed/.test(c.payload.text))).toBe(true);
   expect(sent("sendMessage").some((c) => c.payload.chat_id === "11" && /Payment received!/.test(c.payload.text))).toBe(true);
   expect(await Invoice.findById(inv._id).lean()).toMatchObject({ status: "credited", sweepTx: "0xsweep" });
 });
@@ -613,7 +613,7 @@ test("operators get packages free", async () => {
   }
 });
 
-test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the system switch (from the admin bot) adds system points, never a vote", async () => {
+test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the system switch (from the admin bot) boosts the score, Fourtis' way", async () => {
   const { AutoVote, SystemAuto, SystemPoint } = require("../src/models");
   const systemAuto = require("../src/services/systemAuto");
   await Promise.all([AutoVote, SystemAuto, SystemPoint].map((m) => m.deleteMany({})));
@@ -637,53 +637,54 @@ test("no auto in @dexvrabot: /dvauto gets no answer, old buttons do nothing; the
   // what @dexvraadminbot does through POST /internal/autovote: ONE switch
   calls = [];
   tg.jobs.listenSystemAuto();
+  const low = () => 0; // +1, the shortest gap
+  const high = () => 0.999; // +5 for the only token (it is the top rung)
   try {
     expect((await tg.jobs.runSystemAuto()).added).toBe(0); // off: nothing
     await systemAuto.setEnabled(true, { id: "22", username: "member", first_name: "Member" });
     const t0 = Date.now();
-    const r = await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000) });
+    const r = await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000), rng: low });
     expect(r).toMatchObject({ added: 1, count: 1, token: { tokenKey: t.tokenKey } });
-    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // once a minute
-    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 120000) })).count).toBe(2);
+    // the next boost is 100–300 s later, never sooner
+    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000 + 99000), rng: low })).added).toBe(0);
+    expect((await tg.jobs.runSystemAuto({ now: new Date(t0 + 60000 + 100000), rng: high })).count).toBe(5);
     await flush();
     const reports = () => sent("sendMessage").filter((c) => String(c.payload.chat_id) === "-100555");
-    expect(reports()).toHaveLength(1); // the switch; not a post a minute
+    expect(reports()).toHaveLength(1); // the switch; not a post per boost
     expect(reports()[0].payload.text).toMatch(/System auto ON<\/b> · by @member/);
-    // a system point is not a vote: no count, no log entry, no DM, no trending
-    expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 0, periodVotes: 0 });
+    // the boost IS the score: the token's count moved by 1 + 5
+    expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 6, periodVotes: 6 });
+    // and it is nobody's vote: no vote log entry, no DM
     expect(await Vote.countDocuments()).toBe(0);
     expect(sent("sendMessage").filter((c) => String(c.payload.chat_id) === "22")).toHaveLength(0);
-    // each point IS announced in the token's group, as a system point: its own post, never a vote banner
+    // each boost is announced in the token's group, in the vote post's layout, naming no person
     const posts = ["sendAnimation", "sendPhoto", "sendMessage"]
       .flatMap((m) => sent(m))
       .filter((c) => String(c.payload.chat_id) === String(GROUP.id))
       .map((c) => c.payload.caption || c.payload.text || "");
     expect(posts.length).toBeGreaterThanOrEqual(1);
     for (const text of posts) {
-      expect(text).toMatch(/System point for <a [^>]*>\$ONE<\/a>/);
-      expect(text).toMatch(/System:<\/b><\/u> \+[12] this round \(not votes\)/);
-      expect(text).toMatch(/Total Dexvotes:<\/b><\/u> 0 /);
-      expect(text).toMatch(/They are not votes/);
-      expect(text).not.toMatch(/new Dexvote/);
+      expect(text).toMatch(/<a [^>]*>\$ONE<\/a> score \+[15]!/);
+      expect(text).toMatch(/Score:<\/b><\/u> [16] /);
+      expect(text).not.toMatch(/new Dexvote|not votes|system \+/i);
     }
-    expect(posts.some((text) => /System:<\/b><\/u> \+2 this round/.test(text))).toBe(true);
     // this harness has no DexVote clip: the post is text, never the drawn "NEW DEXVOTE" banner photo
     expect(sent("sendPhoto").filter((c) => String(c.payload.chat_id) === String(GROUP.id))).toHaveLength(0);
 
-    // /dexrank shows the number beside the votes, labelled, with what it is
+    // /dexrank: ONE number, the score, with nothing beside it
     calls = [];
     await tg.bot.handleUpdate(msg(MEMBER, "/dexrank", GROUP));
     const rank = sent("sendMessage").concat(sent("sendPhoto"), sent("sendAnimation")).map((c) => c.payload.text || c.payload.caption || "").join("\n");
-    expect(rank).toMatch(/— 0 · system \+2$/m);
-    expect(rank).toMatch(/They are not votes/);
+    expect(rank).toMatch(/— 6$/m);
+    expect(rank).not.toMatch(/system/i);
 
-    // the hourly summary: votes and system points apart
+    // the hourly summary (operators only): the score, and how much of it the boost added
     calls = [];
-    const hour = await tg.jobs.runSystemAuto({ now: new Date(t0 + 61 * 60000) });
+    const hour = await tg.jobs.runSystemAuto({ now: new Date(t0 + 61 * 60000), rng: low });
     expect(hour.added).toBe(1);
     await flush();
     expect(reports()).toHaveLength(1);
-    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · system \+3 this round[\s\S]*\$ONE<\/a> — 0 votes · system \+3\n[\s\S]*They are not votes/);
+    expect(reports()[0].payload.text).toMatch(/System auto<\/b> · round \d+ · boost \+7 this round[\s\S]*\$ONE<\/a> — score 7 \(boost \+7\)/);
 
     calls = [];
     await systemAuto.setEnabled(false, { id: "11", username: "dev" });

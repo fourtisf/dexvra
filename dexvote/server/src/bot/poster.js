@@ -10,9 +10,8 @@
  *   vote     → a NEW vote banner in the group, mirror to DEXVOTE_CHANNEL,
  *              audit to DEXVOTE_REPORTS_CHANNEL, re-caption the pinned
  *              activation banner, trending post when a threshold is crossed
- *   system   → a SYSTEM POINT post (announceSystemPoint): the DexVote clip and
- *              its own labelled caption; never the token's vote video, the vote
- *              banner or the vote wording
+ *   system   → a BOOST post (announceSystemPoint): the DexVote clip and the
+ *              vote post's layout, headlined "$SYM score +N"; names no person
  *
  * Telegram allows ~20 messages a minute in one group. Every send goes
  * through a per-chat queue that spaces messages, honours 429 retry_after,
@@ -105,7 +104,7 @@ function createPoster(
     channels = [config.announceChannel, config.trendingChannel],
     // Where an operator alert goes: the reports channel, else every operator's DM.
     alertTo = config.reportsChannel ? [config.reportsChannel] : config.adminIds,
-    // Where a system point is announced: {channel, groups} (DEXVOTE_SYSTEM_POSTS).
+    // Where a boost is announced: {channel, groups} (DEXVOTE_SYSTEM_POSTS).
     systemPosts = config.systemPosts,
   } = {}
 ) {
@@ -559,26 +558,18 @@ function createPoster(
     });
   }
 
-  // ── System points, announced (operator, 2026-12-18) ──────────────────────
-  // "setiap vote auto system diumumkan ke channel vote realtime, dan ke grup
-  // yang memasang tokennya", then "gifnya ga usah pake system point, pake gif
-  // yang sudah di set aja". A system point is announced as what it IS:
-  //   - media: the DexVote clip that is already set (video.brandClip: diamond →
-  //     the DexVote logo). It names no token and says nothing about a vote.
-  //     NEVER the token's own vote video: that one says "+1 vote" and "Dexvoted",
-  //     which is false for a point nobody cast. Never the vote banner photo
-  //     ("NEW DEXVOTE") either: with video off or refused the post is text;
-  //   - render.systemPointCaption: the vote post's LAYOUT ("seperti ini":
-  //     Total Dexvotes, DexRank, the cooldown line, the Top 3 block) under its
-  //     own headline, with the system number on its own line and the legend
-  //     ("They are not votes…") in every post. Not the vote caption itself, and
-  //     no operator's vote template;
-  //   - nothing else a vote does: no count, no DM, no reports entry, no
-  //     re-captioned pin, no trending.
-  // Channel: DexVote's channel, no buttons (channel rule). Groups: every group
-  // where the token is active and not paused, with the vote keyboard so a real
-  // person can vote from the post. Coalesced per token while a chat's queue is
-  // busy, so a slow chat gets the latest number once, not a backlog.
+  // ── Boosts, announced (operator, 2026-12-18) ─────────────────────────────
+  // Every boost of system auto (services/systemAuto.js) goes to DexVote's
+  // channel and to every group that runs the token, like a vote:
+  //   - media: the DexVote clip that is already set (video.brandClip). Not the
+  //     token's own vote video: that one shows a person's "+1 vote";
+  //   - render.systemPointCaption: the vote post's layout, headlined
+  //     "$SYM score +N". It never names a person or says somebody voted;
+  //   - the pinned activation card in each group is re-captioned, so it shows
+  //     the new score; no DM, no reports line.
+  // Channel: no buttons (channel rule). Groups: with the vote keyboard so a
+  // real person can vote from the post. Coalesced per token while a chat's
+  // queue is busy, so a slow chat gets the latest number once, not a backlog.
   const systemMuted = new Set(); // groups that cannot be posted in (until restart)
   function sendSystemPost(chatId, token, count, replyMarkup) {
     return async () => {
@@ -597,7 +588,7 @@ function createPoster(
           return msg;
         } catch (e) {
           if (!isMediaRefused(e)) throw e;
-          log.warn(`[poster] animation refused in ${chatId}, sending the system point as text: ${errText(e)}`);
+          log.warn(`[poster] animation refused in ${chatId}, sending the boost as text: ${errText(e)}`);
         }
       }
       return telegram.sendMessage(chatId, caption, {
@@ -627,6 +618,7 @@ function createPoster(
         if (!isTelegramGroup(d.groupId) || d.paused || systemMuted.has(String(d.groupId))) continue;
         queued += 1;
         const send = sendSystemPost(d.groupId, d, point.count, (cfg) => render.voteKeyboard(d, cfg));
+        scheduleActivationRefresh(d._id);
         groupQ.enqueue(d.groupId, `system:${d._id}`, async () => {
           try {
             return await send();
@@ -634,7 +626,7 @@ function createPoster(
             if (!isGone(e)) throw e;
             // The bot is gone from that group: say it once, not every minute.
             systemMuted.add(String(d.groupId));
-            log.warn(`[poster] system posts stopped for ${d.groupId} ($${d.symbol}): ${errText(e)}`);
+            log.warn(`[poster] boost posts stopped for ${d.groupId} ($${d.symbol}): ${errText(e)}`);
             return null;
           }
         });

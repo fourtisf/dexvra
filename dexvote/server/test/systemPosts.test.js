@@ -1,14 +1,13 @@
 /**
- * System points are ANNOUNCED (operator, 2026-12-18): each one in DexVote's
- * channel and in every group that runs the token.
+ * Boosts are ANNOUNCED (operator, 2026-12-18): each one in DexVote's channel and
+ * in every group that runs the token.
  *
- * Two halves again. What it DOES: one post per point, in the channel and in the
- * token's groups, right after the minute's point, with the DexVote clip that is
- * already set ("gifnya ga usah pake system point, pake gif yang sudah di set").
- * And what it must NEVER do: say a vote was cast. Its own caption with the
- * system number and the votes apart and the legend in every post; never the
- * token's vote video ("+1 vote", "Dexvoted"), the vote banner photo, the vote
- * caption or anything else a vote does.
+ * What it DOES: one post per boost, in the channel and in the token's groups,
+ * right after the boost, with the DexVote clip that is already set, in the vote
+ * post's layout headlined "$SYM score +N", and the pinned activation card
+ * re-captioned with the new score. What it must NEVER do: name a person or say
+ * somebody voted (no vote caption, no DM, no reports line), or use the token's
+ * own vote video ("+1 vote", "Dexvoted").
  */
 process.env.DEXVOTE_CHANNEL = "@dexvravote";
 const os = require("os");
@@ -105,7 +104,7 @@ async function settle(p = poster) {
 const chats = () => calls.map((c) => c.chat).sort();
 const BASE = { tokenKey: "bsc:0xmulti", chain: "bsc", tokenAddress: "0xmulti", symbol: "MULTI", name: "Multi" };
 
-test("a system point is announced in the channel and in EVERY group that runs the token", async () => {
+test("a boost is announced in the channel and in EVERY group that runs the token", async () => {
   await Token.create({ ...BASE, groupId: SEED_GROUP_ID, totalVotes: 3, periodVotes: 3 }); // the seed document: no group to post in
   const a = await Token.create({ ...BASE, groupId: "-1002", totalVotes: 2, periodVotes: 2 });
   const b = await Token.create({ ...BASE, groupId: "-1003" });
@@ -126,37 +125,27 @@ test("a system point is announced in the channel and in EVERY group that runs th
   expect(kb("-1003")[0][0].callback_data).toBe(`dv_vote_${b._id}`);
 });
 
-test("it is announced AS A SYSTEM POINT: its own caption, the votes apart, the legend; never the vote wording", async () => {
+test("it has the vote post's LAYOUT, line for line; only the headline differs, and it names no person", async () => {
   const doc = await Token.create({ ...BASE, groupId: "-1002", totalVotes: 5, periodVotes: 5 });
   await Token.create({ tokenKey: "bsc:0xtop", chain: "bsc", tokenAddress: "0xtop", symbol: "TOP", groupId: "-1009", totalVotes: 8, periodVotes: 8 });
-  await poster.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 37 });
+  await poster.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 3 });
   await settle();
   expect(calls).toHaveLength(2);
 
-  // "seperti ini": the vote post's LAYOUT, line for line (Total Dexvotes, DexRank, the cooldown line, the Top 3
-  // block). Take away the two lines a system post adds and only the HEADLINE differs from a vote post.
   const token = doc.toObject();
   const vote = render.voteCaption({ token, ...(await poster.context(token)) }).split("\n");
-  const sys = calls[0].caption.split("\n");
-  const added = sys.filter((l) => /<b>System:<\/b>|They are not votes/.test(l));
-  expect(added).toHaveLength(2);
-  const rest = sys.filter((l) => !added.includes(l));
-  while (rest[rest.length - 1] === "") rest.pop();
-  expect(rest.slice(1)).toEqual(vote.slice(1));
+  const boost = calls[0].caption.split("\n");
+  // remove the vote post's "N more to break into DexRank" hint, which a boost post does not carry
+  const v = vote.filter((l) => !/to break into DexRank/.test(l));
+  expect(boost.slice(1)).toEqual(v.slice(1));
   expect(vote[0]).toMatch(/has received a new Dexvote!/);
-  expect(rest[0]).toMatch(/System point for/);
-  expect(calls[0].caption).toMatch(/Each user gets to dexvote every \d+ seconds/);
-  // the Top 3 block is votes only: 8 and 5, no system number in it
-  expect(calls[0].caption).toMatch(/Top 3 on DexRank<\/b>\n.*\$TOP<\/a>.* — 8\n.*\$MULTI<\/a>.* — 5<\/blockquote>/);
+  expect(boost[0]).toMatch(/<a [^>]*>\$MULTI<\/a> score \+3!/);
 
   for (const c of calls) {
-    expect(c.caption).toMatch(/<b>System point for <a [^>]*>\$MULTI<\/a><\/b>/);
-    expect(c.caption).toMatch(/System:<\/b><\/u> \+37 this round \(not votes\)/);
-    expect(c.caption).toMatch(/Total Dexvotes:<\/b><\/u> 5 /); // the real votes, not 5 + 37
-    expect(c.caption).not.toMatch(/42/);
-    expect(c.caption).toContain(render.SYSTEM_LEGEND);
-    expect(c.caption).toMatch(/They are not votes/);
-    expect(c.caption).not.toMatch(/new Dexvote|Dexvoted|has received/i);
+    expect(c.caption).toMatch(/<b><a [^>]*>\$MULTI<\/a> score \+3!<\/b>/);
+    expect(c.caption).toMatch(/Score:<\/b><\/u> 5 /); // the token's score as stored: the boost is already in it
+    expect(c.caption).toMatch(/Top 3 on DexRank<\/b>\n.*\$TOP<\/a>.* — 8\n.*\$MULTI<\/a>.* — 5<\/blockquote>/);
+    expect(c.caption).not.toMatch(/new Dexvote|Dexvoted|has received|not votes|system/i);
   }
 });
 
@@ -185,7 +174,7 @@ test("the GIF is the DexVote clip that is already set; NEVER the token's vote vi
 
 test("video off, no clip, or a group that refuses GIFs: the post is TEXT with the same label, never a vote banner photo", async () => {
   await Token.create({ ...BASE, groupId: "-1002", totalVotes: 2, periodVotes: 2 });
-  const labelled = (c) => /System point for/.test(c.caption) && /They are not votes/.test(c.caption);
+  const labelled = (c) => /score \+\d+!/.test(c.caption) && !/new Dexvote/.test(c.caption);
 
   // Activation Video OFF in /dvsettings
   await Config.updateOne({ _id: (await Config.get())._id }, { $set: { activationVideoEnabled: false } });
@@ -222,7 +211,7 @@ test("video off, no clip, or a group that refuses GIFs: the post is TEXT with th
   expect(mockDrawn).toEqual([]);
 });
 
-test("it does nothing else a vote does: no count, no vote log, no DM, no report, no trending, no re-captioned pin", async () => {
+test("it does nothing a PERSON's vote does: no DM, no reports line, no count of its own; the pinned card shows the new score", async () => {
   const t = await Token.create({ ...BASE, groupId: "-1002", totalVotes: 999, periodVotes: 999, cardMessageId: 55 });
   const edits = [];
   const p = mk({ alertTo: ["-100900"] });
@@ -231,15 +220,16 @@ test("it does nothing else a vote does: no count, no vote log, no DM, no report,
   try {
     await p.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 2 });
     await settle(p);
-    await new Promise((r) => setTimeout(r, 3300)); // past the pin's re-caption debounce: nothing was scheduled
+    await new Promise((r) => setTimeout(r, 3300)); // past the pin's re-caption debounce
   } finally {
     telegram.editMessageCaption = async () => true;
   }
+  // the poster only announces: the count was written by systemAuto.tick, never here
   expect(await Token.findById(t._id).lean()).toMatchObject({ totalVotes: 999, periodVotes: 999, lastTrendingThreshold: 0 });
   expect(await Vote.countDocuments()).toBe(0);
-  expect(edits).toHaveLength(0);
+  expect(edits).toHaveLength(1); // the pinned activation card, re-captioned with the score
   expect(chats()).toEqual(["-1002", "@dexvravote"]); // nothing to a voter, the reports channel or a trending channel
-  expect(calls.some((c) => /TRENDING/.test(c.caption))).toBe(false); // the legend's lower-case "trending" is not a trending post
+  expect(calls.some((c) => /TRENDING/.test(c.caption))).toBe(false);
 });
 
 test("a token that runs in NO group is announced in the channel alone", async () => {
@@ -291,12 +281,12 @@ test("a group the bot was removed from is told ONCE in the log, not every minute
   expect(await p.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 1 })).toBe(3);
   await settle(p);
   expect(chats()).toEqual(["-1003", "@dexvravote"]);
-  expect(warns.filter((w) => /system posts stopped for -1002/.test(w))).toHaveLength(1);
+  expect(warns.filter((w) => /boost posts stopped for -1002/.test(w))).toHaveLength(1);
   calls = [];
   expect(await p.announceSystemPoint({ tokenKey: BASE.tokenKey, count: 2 })).toBe(2); // -1002 is left alone now
   await settle(p);
   expect(chats()).toEqual(["-1003", "@dexvravote"]);
-  expect(warns.filter((w) => /system posts stopped/.test(w))).toHaveLength(1);
+  expect(warns.filter((w) => /boost posts stopped/.test(w))).toHaveLength(1);
 });
 
 test("a chat that is busy gets the LATEST number once, not a backlog", async () => {
@@ -322,12 +312,14 @@ test("a chat that is busy gets the LATEST number once, not a backlog", async () 
   } finally {
     telegram.sendAnimation = send;
   }
-  expect(calls.map((c) => (c.caption.match(/System:<\/b><\/u> \+(\d+)/) || [])[1])).toEqual(["1", "3"]);
+  expect(calls.map((c) => (c.caption.match(/score \+(\d+)!/) || [])[1])).toEqual(["1", "3"]);
 });
 
-test("THE MINUTE JOB announces each point it adds, right away, and nothing while the switch is off", async () => {
+test("THE JOB announces each boost it adds, right away, and nothing while the switch is off", async () => {
   await Token.create({ ...BASE, groupId: "-1002", totalVotes: 4, periodVotes: 4 });
   const jobs = createJobs(telegram, poster, { log: quiet });
+  const low = () => 0; // +1, the shortest gap
+  const boosts = () => calls.filter((c) => /score \+\d+!/.test(c.caption));
   try {
     expect((await jobs.runSystemAuto()).added).toBe(0);
     await settle();
@@ -335,25 +327,22 @@ test("THE MINUTE JOB announces each point it adds, right away, and nothing while
 
     await systemAuto.setEnabled(true, { id: "1", username: "owner" });
     const t0 = Date.now();
-    const r1 = await jobs.runSystemAuto({ now: new Date(t0 + 60000) });
+    const r1 = await jobs.runSystemAuto({ now: new Date(t0 + 60000), rng: low });
     expect(r1).toMatchObject({ added: 1, count: 1 });
     await settle();
-    const first = calls.filter((c) => /System point for/.test(c.caption));
-    expect(first.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(first[0].caption).toMatch(/System:<\/b><\/u> \+1 this round/);
+    expect(boosts().map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
+    expect(boosts()[0].caption).toMatch(/score \+1!/);
+    expect(boosts()[0].caption).toMatch(/Score:<\/b><\/u> 5 /);
 
     calls = [];
-    expect((await jobs.runSystemAuto({ now: new Date(t0 + 70000) })).added).toBe(0); // inside the minute: no point, no post
+    expect((await jobs.runSystemAuto({ now: new Date(t0 + 70000), rng: low })).added).toBe(0); // inside the gap: no boost, no post
     await settle();
-    expect(calls.filter((c) => /System point for/.test(c.caption))).toHaveLength(0);
+    expect(boosts()).toHaveLength(0);
 
-    await jobs.runSystemAuto({ now: new Date(t0 + 120000) });
+    await jobs.runSystemAuto({ now: new Date(t0 + 60000 + 100000), rng: low });
     await settle();
-    const second = calls.filter((c) => /System point for/.test(c.caption));
-    expect(second.map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
-    expect(second[0].caption).toMatch(/System:<\/b><\/u> \+2 this round/);
-    // the votes did not move
-    expect(await Token.findOne({ groupId: "-1002" }).lean()).toMatchObject({ totalVotes: 4, periodVotes: 4 });
+    expect(boosts().map((c) => c.chat).sort()).toEqual(["-1002", "@dexvravote"]);
+    expect(await Token.findOne({ groupId: "-1002" }).lean()).toMatchObject({ totalVotes: 6, periodVotes: 6 });
     expect(await Vote.countDocuments()).toBe(0);
   } finally {
     await systemAuto.setEnabled(false);

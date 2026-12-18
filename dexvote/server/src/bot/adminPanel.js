@@ -415,7 +415,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       Invoice.countDocuments({ status: "credited", free: false }),
       Voter.countDocuments({ banned: true }),
     ]);
-    // System auto: the switch, and the system points of this round (never part of the votes above).
+    // System auto: the switch, and how much of this round's score the boost added.
     const [sys, sysCounts] = await Promise.all([systemAuto.state(), systemAuto.countsOf(cfg.roundNumber)]);
     const sysTotal = Object.values(sysCounts).reduce((a, b) => a + b, 0);
     return [
@@ -425,7 +425,7 @@ function registerAdminPanel(bot, { poster, jobs, isOperator, log = console }) {
       `Votes 24h: ${render.fmt(votes24)} from ${render.fmt(voters24)} voter(s)`,
       `Voters all-time: ${render.fmt(voters)} · banned: ${render.fmt(banned)}`,
       `Paid packages: ${render.fmt(paid)}`,
-      `System auto: ${sys.enabled ? "ON" : "OFF"} · system points this round: ${render.fmt(sysTotal)} (not votes)`,
+      `System auto: ${sys.enabled ? "ON" : "OFF"} · boost this round: +${render.fmt(sysTotal)}`,
       "",
       `Round ${cfg.roundNumber} · resets ${render.fmtDateUtc(roundEndsAt(cfg))}`,
     ].join("\n");

@@ -13,7 +13,7 @@ const voteSchema = new mongoose.Schema(
     firstName: { type: String, default: "" },
     // button = group banner, miniapp = Telegram Mini App, web = browser login,
     // auto = an admin's own auto vote from before 2026-12-18 (retired, services/autoVote.js): nothing writes it
-    // any more. System auto (services/systemAuto.js) writes NO Vote: a system point is not a vote.
+    // any more. System auto (services/systemAuto.js) writes NO Vote: a boost is nobody's vote.
     source: { type: String, enum: ["button", "miniapp", "web", "auto"], required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } }

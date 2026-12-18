@@ -5691,7 +5691,7 @@ function build() {
   });
 
   // ⚡ DexVote System Auto: the ONE system switch (ON / OFF), flipped here and only here.
-  // It adds system points beside the votes, never votes (see ./dexvoteAuto.js).
+  // It boosts token scores with Fourtis' rhythm and weighting (see ./dexvoteAuto.js).
   require("./dexvoteAuto").register(bot, { guard, edit });
 
   bot.catch((err, ctx) => log.error(`[adminbot] ${ctx && ctx.updateType}: ${err && err.message}`));

@@ -1,10 +1,10 @@
 /**
  * Auto vote (services/autoVote.js) is RETIRED. It was an admin's own vote, cast
  * for them once a round from @dexvraadminbot. Since 2026-12-18 "auto" is ONE
- * system switch that adds system points and never a vote
- * (services/systemAuto.js, test/systemAuto.test.js).
+ * system switch that boosts a token's SCORE (services/systemAuto.js,
+ * test/systemAuto.test.js). A boost is no person's vote: it writes no Vote.
  *
- * What is pinned here: nothing casts a vote for anybody any more, an auto vote
+ * What is pinned here: nothing casts a vote IN SOMEBODY'S NAME any more, an auto vote
  * that was still on is turned off, and the auto votes already inside this
  * round's totals stay labelled until the round resets.
  */
@@ -62,20 +62,23 @@ test("an auto vote that was still on is turned off, whoever set it, and says why
   expect(await autoVote.retireAll()).toBe(0);
 });
 
-test("turning the system ON casts no vote, for the admin who tapped it or for an old auto vote", async () => {
+test("turning the system ON casts no vote in anybody's name, for the admin who tapped it or for an old auto vote", async () => {
   await AutoVote.create({ _id: "1", tokenKey: one.tokenKey, symbol: "ONE", enabled: true, byAdmin: true, mode: "rotate", lastRound: 0 });
   const on = await call({ action: "on", by: { id: "1", username: "alice" } }).expect(200);
   expect(on.body.system.enabled).toBe(true);
   expect(on.body.autoVote).toBeUndefined();
   let t = Date.now();
-  for (let i = 0; i < 12; i++) await systemAuto.tick({ now: new Date((t += 60000)) });
+  for (let i = 0; i < 12; i++) await systemAuto.tick({ now: new Date((t += 400000)) }); // past the longest gap: every tick is due
   // a round boundary used to be when every auto vote went in
   await Config.updateOne({ _id: "dexvote" }, { $set: { periodStartedAt: new Date(Date.now() - 3 * 86400000) } });
-  await systemAuto.tick({ now: new Date((t += 60000)) });
+  await systemAuto.tick({ now: new Date((t += 400000)) });
   expect((await Config.get()).roundNumber).toBe(2);
   expect(await rolloverIfExpired()).toBeNull();
+  // the boosts moved the score, and not one of them is a vote in anybody's name
   expect(await Vote.countDocuments()).toBe(0);
-  expect((await votesOf(one)) + (await votesOf(two))).toBe(0);
+  expect(await Voter.countDocuments()).toBe(0);
+  const boosted = (await SystemPoint.find({ round: 2 }).lean()).reduce((a, p) => a + p.count, 0);
+  expect((await votesOf(one)) + (await votesOf(two))).toBe(boosted);
   expect((await AutoVote.findById("1").lean()).lastRound).toBe(0); // never claimed again
 });
 
@@ -92,8 +95,8 @@ test("auto votes already counted this round stay labelled; next round there are 
   ]);
   expect(await autoVote.castThisRound(new Date(since))).toEqual({ [one.tokenKey]: 2 });
   const lb = await request(app).get("/api/leaderboard").expect(200);
-  expect(lb.body.rows.find((r) => r.tokenKey === one.tokenKey)).toMatchObject({ totalVotes: 3, autoVotes: 2, systemCount: 0 });
-  expect(lb.body.rows.find((r) => r.tokenKey === two.tokenKey)).toMatchObject({ totalVotes: 0, autoVotes: 0, systemCount: 0 });
+  expect(lb.body.rows.find((r) => r.tokenKey === one.tokenKey)).toMatchObject({ totalVotes: 3, autoVotes: 2 });
+  expect(lb.body.rows.find((r) => r.tokenKey === two.tokenKey)).toMatchObject({ totalVotes: 0, autoVotes: 0 });
 
   await rolloverIfExpired({ force: true });
   const next = await request(app).get("/api/leaderboard").expect(200);

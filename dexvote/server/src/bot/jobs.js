@@ -13,8 +13,8 @@
  *              place (2s debounce after a vote + a 15s poll)
  *   summary    ONE pinned dashboard in DEXVOTE_REPORTS_CHANNEL
  *   rounds     roll a finished round, post the final DexRank everywhere
- *   system     while system auto is ON: one system point a minute (NOT a vote),
- *              shown beside the votes on the board, labelled "system"
+ *   system     while system auto is ON: one boost every 100–300 s (+1..5 to the
+ *              token's score, Fourtis' rhythm and weighting)
  *
  * A group that refuses a post (bot removed, no rights) is muted for the
  * rest of the process so one dead group cannot fill the logs every minute.
@@ -100,8 +100,7 @@ function createJobs(telegram, poster, { log = console } = {}) {
     if (!channel) return;
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    // Each token's system points of this round, beside its votes and labelled (systemAuto.withSystem).
-    const text = render.leaderboardText({ rows: await systemAuto.withSystem(rows, cfg.roundNumber), cfg, endsAt: roundEndsAt(cfg) });
+    const text = render.leaderboardText({ rows, cfg, endsAt: roundEndsAt(cfg) });
     // The countdown ticks every minute; hash without it so a quiet board is not re-edited.
     const hash = crypto.createHash("sha1").update(text.replace(/⏳ Resets in .*$/m, "")).digest("hex");
     if (hash === lastBoardHash && cfg.channelBoardMessageId) return;
@@ -208,22 +207,26 @@ function createJobs(telegram, poster, { log = console } = {}) {
   }
 
   /**
-   * System auto (services/systemAuto.js): while the switch is ON, one system
-   * point a minute for the token the system is on. A system point is NOT a
-   * vote: no Token count moves, no vote banner, no trending, no DM. The pinned
-   * board shows it beside the votes, labelled "system", and each point is
-   * announced as a SYSTEM POINT (poster.announceSystemPoint) in DexVote's
-   * channel and in the groups that run the token.
-   * Once an hour the auto channel gets a summary.
+   * System auto (services/systemAuto.js): while the switch is ON, a boost of
+   * +1..5 to one token's score every 100–300 s. The board is re-edited, the
+   * boost is announced in DexVote's channel and in the token's groups
+   * (poster.announceSystemPoint), and a boost that crosses a trending
+   * threshold is announced like any other crossing. Nobody is DMed and no
+   * person is named. Once an hour the auto channel gets a summary.
    */
   async function runSystemAuto(opts = {}) {
     const res = await systemAuto.tick({ seedDeps: { log }, ...opts });
     if (res.added) {
       triggerBoard();
+      const wait = res.next ? Math.round((res.next - (opts.now || new Date())) / 1000) : "?";
+      log.log(`[system] +${res.count} $${res.token.symbol} (score ${res.token.totalVotes}); next in ${wait}s`);
       if (typeof poster.announceSystemPoint === "function") {
         poster
           .announceSystemPoint({ tokenKey: res.token.tokenKey, count: res.count })
           .catch((e) => log.warn(`[jobs] system post ${res.token.tokenKey}: ${errText(e)}`));
+      }
+      if (res.trending && typeof poster.announceTrending === "function") {
+        poster.announceTrending(res.trending.token).catch((e) => log.warn(`[jobs] system trending: ${errText(e)}`));
       }
     }
     if (res.ran && (await systemAuto.claimReport(opts.now))) {
@@ -294,6 +297,15 @@ function createJobs(telegram, poster, { log = console } = {}) {
     every(announceRounds, 30000, "rounds", 5000);
     every(runSystemAuto, systemAuto.TICK_MS, "system-auto", 20000);
     listenSystemAuto();
+    // System points from before the boost was part of the score are added into it, once.
+    systemAuto
+      .mergeLegacy()
+      .then((n) => {
+        if (!n) return;
+        log.log(`[system] added ${n} earlier system point(s) of this round into the scores`);
+        triggerBoard();
+      })
+      .catch((e) => log.warn(`[jobs] system merge: ${errText(e)}`));
     // The admins' own auto vote is retired (services/autoVote.js): nothing may keep voting for them.
     autoVote
       .retireAll()

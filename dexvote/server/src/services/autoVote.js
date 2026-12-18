@@ -5,8 +5,8 @@
  * It was an admin's OWN vote, cast for them once per round from
  * @dexvraadminbot. The operator replaced it with ONE system switch ("auto vote
  * is a system not about the admin", "hapus kategori admin on"):
- * services/systemAuto.js, which adds SYSTEM POINTS shown beside the votes and
- * never counted as votes. Nothing casts a vote for anybody any more.
+ * services/systemAuto.js, which boosts a token's SCORE and casts nobody's
+ * vote. Nothing casts a vote in anybody's name any more.
  *
  * What is left here is what honesty about the past needs:
  *   castThisRound  the auto votes already inside this round's totals stay

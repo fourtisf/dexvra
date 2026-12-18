@@ -220,7 +220,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
       "",
       "<b>For voters</b>",
       `Tap <b>⚡ Dexvote It!</b> on the banner. Each user gets to dexvote every ${cfg.cooldownSeconds} seconds.`,
-      `DexRank resets every ${cfg.periodDays * 24}h. Every ${render.fmt(cfg.trendingThreshold)} votes puts a token on DexTrending for ${cfg.trendingDurationHours}h.`,
+      `DexRank resets every ${cfg.periodDays * 24}h. Every ${render.fmt(cfg.trendingThreshold)} score puts a token on DexTrending for ${cfg.trendingDurationHours}h.`,
       "",
       "/dexvote · /dexrank · /dextrending",
     ].join("\n");
@@ -381,7 +381,7 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     const lines = live.map((t, i) => `${i + 1}. <b>${render.sym(t)}</b> — ${render.fmt(t.totalVotes)} vote(s)`).join("\n");
     const kb = live.map((t) => [{ text: `🗑 Delete $${String(t.symbol).slice(0, 20)}`, callback_data: `dv_delact_${t._id}` }]);
     kb.push([{ text: "❌ Cancel", callback_data: "dv_delcncl" }]);
-    return html(ctx, `<b>Active DexVotes in this group:</b>\n\n${lines}\n\nPick which one to deactivate. Votes are preserved either way.`, {
+    return html(ctx, `<b>Active DexVotes in this group:</b>\n\n${lines}\n\nPick which one to deactivate. The score is preserved either way.`, {
       reply_markup: { inline_keyboard: kb },
     });
   });
@@ -531,8 +531,8 @@ function createBot(token = config.botToken, { log = console, telegramOptions, po
     await rolloverIfExpired();
     const cfg = await Config.get();
     const { rows } = await rankRows({ limit: 50 });
-    // The same rows as the pinned board: system points beside the votes, labelled.
-    return html(ctx, render.leaderboardText({ rows: await systemAuto.withSystem(rows, cfg.roundNumber), cfg, limit: 50 }), {
+    // The same rows as the pinned board: one number per token, the score.
+    return html(ctx, render.leaderboardText({ rows, cfg, limit: 50 }), {
       reply_markup: { inline_keyboard: [[miniAppBtn(ctx, "📊 Open DexRank Mini App", "rank")]] },
     });
   }

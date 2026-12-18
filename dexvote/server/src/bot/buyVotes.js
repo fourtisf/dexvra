@@ -51,7 +51,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
       bot.telegram
         .sendMessage(
           invoice.buyerId,
-          `✅ <b>Payment received!</b> +${render.fmt(invoice.packageSize)} votes credited to <b>$${render.esc(invoice.symbol)}</b>.\n\n🚀 Total Dexvotes: ${render.fmt(token.totalVotes)}`,
+          `✅ <b>Payment received!</b> +${render.fmt(invoice.packageSize)} score credited to <b>$${render.esc(invoice.symbol)}</b>.\n\n🚀 Score: ${render.fmt(token.totalVotes)}`,
           { parse_mode: "HTML" }
         )
         .catch(() => {});
@@ -86,20 +86,20 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
           const p = buy.packagePrice(cfg, token.chain, size);
           return [
             p > 0 || isOperator(ctx)
-              ? { text: `⚡ ${size} votes — ${isOperator(ctx) ? "free" : `${fmtAmt(p)} ${label}`}`, callback_data: `dv_buypkg_${token._id}_${size}` }
-              : { text: `⚡ ${size} votes — (not configured)`, callback_data: "dv_buy_unconfigured" },
+              ? { text: `⚡ +${size} score — ${isOperator(ctx) ? "free" : `${fmtAmt(p)} ${label}`}`, callback_data: `dv_buypkg_${token._id}_${size}` }
+              : { text: `⚡ +${size} score — (not configured)`, callback_data: "dv_buy_unconfigured" },
           ];
         });
     rows.push([{ text: "✖ Cancel", callback_data: "dv_buy_cancel" }]);
     const head = why
       ? [
-          `⚡ <b>Buy Votes for $${render.esc(token.symbol)}</b>`,
+          `⚡ <b>Buy Score for $${render.esc(token.symbol)}</b>`,
           "",
           `Chain: <code>${render.esc(token.chain)}</code>`,
           "",
-          `❌ Paid vote packages on <b>${render.esc(label)}</b> aren't enabled yet.`,
+          `❌ Paid score packages on <b>${render.esc(label)}</b> aren't enabled yet.`,
           "",
-          "<i>Vote organically with the community in the group meanwhile — every vote still counts toward the trending threshold.</i>",
+          "<i>Vote organically with the community in the group meanwhile — every vote still adds to the score.</i>",
         ]
       : [render.buyInvoiceHeader({ token, cfg, label })];
     const mention = ctx.from.username
@@ -113,7 +113,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
       }).catch(() => {});
     } catch (_) {
       await ctx.reply(
-        `⚠️ ${mention}, I couldn't send you a DM. Please open @${render.esc(config.botUsername)} (tap the bot's name → <i>Send Message</i> → /start), then come back and tap <b>⚡ Buy Votes</b> again.`,
+        `⚠️ ${mention}, I couldn't send you a DM. Please open @${render.esc(config.botUsername)} (tap the bot's name → <i>Send Message</i> → /start), then come back and tap <b>⚡ Buy Score</b> again.`,
         { parse_mode: "HTML" }
       ).catch(() => {});
     }
@@ -144,7 +144,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
         .editMessageText(render.ownerBypassText({ cfg, token: r.token || token, packageSize: size }), { parse_mode: "HTML" })
         .catch(() => {});
     }
-    if (wallets.unavailableReason(token.chain)) return ctx.reply("❌ Paid vote packages aren't enabled for this chain yet.", { parse_mode: "HTML" });
+    if (wallets.unavailableReason(token.chain)) return ctx.reply("❌ Paid score packages aren't enabled for this chain yet.", { parse_mode: "HTML" });
 
     let inv;
     try {
@@ -155,7 +155,7 @@ function registerBuyVotes(bot, { poster, isOperator, isAdminOf, log = console, w
     }
     const label = wallets.nativeLabel(inv.chain);
     const text = [
-      `⚡ <b>${size} votes for $${render.esc(inv.symbol)}</b>`,
+      `⚡ <b>+${size} score for $${render.esc(inv.symbol)}</b>`,
       "",
       `Send exactly <b>${fmtAmt(inv.amount)} ${render.esc(label)}</b> on <b>${render.esc(inv.chain)}</b> to:`,
       `<code>${render.esc(inv.address)}</code>`,

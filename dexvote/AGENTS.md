@@ -42,8 +42,8 @@ Read `README.md` first; it documents every behaviour.
   `PUBLIC_URL`. Never write `/api/...` or `/favicon.svg` as absolute paths in `web/`: use `import.meta.env.BASE_URL`.
 - Bot links come from `render.siteUrl(view)` (no trailing slash under a path). `test/basePath.test.js` covers it.
 - **Layout (2026-12-17):** ONE column. A top line (name, Log in / Sign up); a ROUND PANEL (Live + round, the headline
-  "Vote your token to the top", the reset clock as four tiles, and a foot row: tokens, votes this round, cooldown);
-  then **Leaderboard**: every token as its own card (rank, logo, token, votes, vote); the top 3 that have votes carry
+  "Vote your token to the top", the reset clock as four tiles, and a foot row: tokens, score this round, cooldown);
+  then **Leaderboard**: every token as its own card (rank, logo, token, score, vote); the top 3 that have a score carry
   a trophy, a metal ring on the logo and a faint metal wash. A token without artwork gets a monogram in its own colour.
   Then "Got a token?" as a band and how it works as four steps. Depth is soft light and fine borders. Tried and
   rejected by the operator: a leader hero + race bars + tiles ("too strange"), and a flat table ("looks bad"). One
@@ -218,66 +218,40 @@ Read `README.md` first; it documents every behaviour.
   with 0 votes, so the board is never empty. `jobs.js` tops the board up every 30 min (`topUpSeeds`), not only at
   the round boundary. At the boundary the unvoted seeds are replaced; **a seed that got real votes stays** (its
   votes reset like everyone's).
-- **No synthetic votes.** Seeds start at 0 and only real people move them. See the rule below.
+- **Seeds start at 0.** Only real people's votes and the system's boost (below) move them.
 
 ## Engineering rules
 - **Tests:** run with `npm --prefix server test` (jest, needs MongoDB at `TEST_MONGO_URI`, default `127.0.0.1:27017`).
   Telegram is faked by replacing `Telegram.prototype.callApi`.
 - **Counts:** every counter changes through atomic claims (cooldown upsert, round boundary, invoice
   pending → paid → credited, trending threshold). Keep it that way.
-- **No fake votes:** DexVote does not fake votes. Do not add a vote-bot, synthetic votes, or anything that votes
-  without a real account behind it (declined several times, including "like Fourtis' auto vote, just copy it", and
-  "the system should auto vote the top 10 every minute": that one became system points, below, which are not votes).
-- **System auto adds SYSTEM POINTS, never votes** (2026-12-18, `services/systemAuto.js`, `models/SystemAuto.js`,
-  `models/SystemPoint.js`). What the operator asked for: ONE switch in **@dexvraadminbot → ⚡ DexVote System Auto**
-  ("auto vote is a system not about the admin", "hapus kategori admin on") that, once ON, runs by itself: every minute
-  +1 for one token of the DexRank top 10, the token drawn at random and kept for a random 1–5 minutes, so every token
-  gets a different number. Asked for as VOTES, and declined as votes several times: they would be votes with no account
-  behind them, inside a count that is sold (Buy Votes), that trends a token at every 1,000 and that the public reads as
-  community support. What was built, with the operator's "Buat angka sistem": the same mechanics, as a SEPARATE number.
-  Keep every one of these, each is pinned in `test/systemAuto.test.js`:
-  - a system point is written to `SystemPoint` (its own collection, keyed `<round>|<tokenKey>`) and to nothing else:
-    no `Token.totalVotes` / `periodVotes`, no `Vote` document, no `claimTrending`, nothing in `Round.top`;
-  - **never sum it into a vote count, never rank by it, never let it trend a token**: `rankRows` does not know it
-    exists, and `systemAuto.withSystem` only attaches `systemCount` beside the votes, order untouched;
-  - **never show it without its label**: Telegram rows write `· system +N` (`render.systemTag`) and the message carries
-    `render.SYSTEM_LEGEND` ("They are not votes…"), also outside an operator's own `/dexrank` template; the admin panel prints
-    votes and system points apart. **The website shows VOTES ONLY** (operator, 2026-12-18: "di website tidak usah ada
-    system, cukup jumlah vote aja"): no system number, tag or legend, and `web/src` does not read `systemCount` at all,
-    so its count is `totalVotes` alone. Hiding the number there is fine; adding it into the vote count is not. Do not rename it to "votes", "auto votes" or anything a reader takes for people;
-  - ONE switch (`SystemAuto` singleton), flipped only through `POST /internal/autovote` (`app.js`, relay secret, root
-    only: `panel` / `on` / `off`). No public route, nothing in @dexvrabot (`/dvauto` gets no answer, old `dv_auto*`
-    buttons are answered silently), nothing per admin: the panel has no "admins with auto on" list;
-  - at most one point a minute, by an atomic claim on `lastTickAt` (two processes or two timers count once); an expired
-    round is rolled FIRST; a new round starts at zero; the last round's points are kept, older ones are deleted;
-  - **each point is ANNOUNCED, as a system point** (operator, 2026-12-18: "setiap vote auto system diumumkan ke channel
-    vote realtime, dan ke grup yang memasang tokennya"; `poster.announceSystemPoint`, called by `jobs.runSystemAuto`):
-    one post in DexVote's channel (no buttons) and one in every group where the token is active and not paused (with
-    the vote keyboard). It must never say a vote was cast:
-    - **media = the DexVote clip that is already set** (`video.brandClip()`, `server/assets/vote.mp4`: diamond → the
-      DexVote logo; it names no token and says nothing about a vote). Operator: "gifnya ga usah pake system point,
-      pake gif yang sudah di set aja", so there is no "SYSTEM POINT" artwork. **Never the token's own vote video**: it
-      says "+1 vote" and "Dexvoted", which is false for a point nobody cast (asked for, and declined). Never the
-      ACTIVATED video or the drawn "NEW DEXVOTE" banner photo: with video off, no clip, or a group that refuses GIFs,
-      the post is text;
-    - **the label is the caption** (`render.systemPointCaption`). Operator, with a screenshot of a vote post: "gif dan
-      template copywriting sama, tidak usah dibedakan", "seperti ini". Identical was declined ("$SYM has received a
-      new Dexvote!" for a vote nobody cast); what was built is the vote post's LAYOUT, line for line: headline,
-      `Total Dexvotes`, `DexRank`, the cooldown line, the Top 3 block (votes only). Three things stay, and a test
-      compares the two captions so nothing else drifts: the headline "System point for $SYM", the line
-      `System: +N this round (not votes)`, and the legend closing the post. `Total Dexvotes` is the votes alone. Never
-      `voteCaption` itself, and no operator template (a saved vote template would lose the label);
-    - nothing else a vote does: no count, no DM, no reports line, no re-captioned pin, no trending;
-    - `DEXVOTE_SYSTEM_POSTS` = `channel` / `groups` keeps one, `0` turns both off, blank = both. Coalesced per token
-      per chat; a group the bot left is skipped after one log line (`test/systemPosts.test.js`);
-  - no DM. **The auto channel** (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`; empty = off)
-    gets a line when the switch is flipped (`systemAuto.events` → `jobs.listenSystemAuto`) and one summary an hour;
-  - `jobs.runSystemAuto` runs every minute. Tests: `test/systemAuto.test.js`, `test/systemPosts.test.js`, the system
-    auto test in `test/bot.test.js`, `bot/test/dexvoteAutoAdmin.test.js` (the admin bot panel, driven against a stub of the route).
+- **The public number is the SCORE** (operator, 2026-12-18: "vote kita hapus jdi ada score dan bost d hitung = score").
+  Every public surface labels a token's count as its score ("Score:", "score", "Buy Score", "+N score just landed"),
+  never as "votes" or "Dexvotes". The count is `Token.totalVotes` (the field kept its name). Real people's votes and the
+  system's boost both add to it. The verb stays: people still "Dexvote" a token.
+- **System auto boosts the score** (2026-12-18, `services/systemAuto.js`, `models/SystemAuto.js`, `models/SystemPoint.js`),
+  with the mechanics of Fourtis' FourVote auto voter. ONE switch in **@dexvraadminbot → ⚡ DexVote System Auto**, flipped
+  only through `POST /internal/autovote` (`app.js`, relay secret, root only: `panel` / `on` / `off`); nothing in
+  @dexvrabot (`/dvauto` gets no answer, old `dv_auto*` buttons are answered silently), nothing per admin. Pinned in
+  `test/systemAuto.test.js` and `test/systemPosts.test.js`:
+  - a boost every 100–300 s (random, `nextAt`), claimed atomically so two timers or processes boost once; +1..5, from
+    Fourtis' staircase over every active, unpaused token (grouped by tokenKey, rung = FNV-1a hash of the key, bottom
+    rung ~15% of the top's weight, top rung up to +5, bottom +1);
+  - the boost is written INTO `Token.totalVotes` / `periodVotes`; `claimTrending` runs on it; an expired round is
+    rolled FIRST; `SystemPoint` keeps the boost part per round for operators only;
+  - **a boost is nobody's vote:** never a `Vote`, a `Voter`, a cooldown or a DM, and its post never names a person or
+    says somebody voted. Its post (`poster.announceSystemPoint` → `render.systemPointCaption`) is the vote post's
+    layout headlined "$SYM score +N", with the DexVote clip (`video.brandClip()`), never the token's own vote video
+    ("+1 vote", "Dexvoted"); one in the channel (no buttons) and one in every group running the token (vote keyboard);
+    the pinned activation card is re-captioned. `DEXVOTE_SYSTEM_POSTS` = `channel` / `groups` / `0`;
+  - system points of the current round from before this change are added into the score once at start
+    (`systemAuto.mergeLegacy`, guarded by `SystemPoint.merged`);
+  - the auto channel (`DEXVOTE_AUTOVOTE_CHANNEL`, default `-1005712977711`; empty = off) gets a line when the switch
+    is flipped and one summary an hour, with each score and its boost part (operators only).
 - **The admins' own auto vote is RETIRED** (it was one vote per admin per round, 2026-12-17/18). `services/autoVote.js`
   only turns off what was still on (`retireAll`, at start) and keeps the auto votes already inside the current round's
-  totals labelled until it resets (`castThisRound` → `autoVotes` → "N auto" on the site). Nothing casts a vote for
-  anybody. Do not bring a vote-casting job back (`test/autoVote.test.js`).
+  totals until it resets (`castThisRound` → `autoVotes` in the API). Nothing casts a vote in anybody's name. Do not
+  bring a job back that votes as a person (`test/autoVote.test.js`).
 - **Build stamp** (2026-12-18, `src/lib/build.js`): DexVote says which commit it runs, ONCE, at boot: the
   `[boot] build <sha>` line (before MongoDB), `.run/build/<pid>.json` through the repo's `shared/buildStamp.js`, and
   `GET /health` → `build`, `bootedAt`. `npm run deploy` reads it to rebuild and restart a DexVote that is behind and to

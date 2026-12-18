@@ -167,7 +167,7 @@ function createActivationVideo({
   const pickVote = (token) => voteReady(token) || (voteClip && exists(voteClip) ? voteClip : pick(token));
   /**
    * The DexVote clip alone (diamond → the DexVote logo, held): it names no token
-   * and says nothing about a vote. A SYSTEM POINT post uses it, and never the
+   * and says nothing about a vote. A BOOST post uses it, and never the
    * token's own vote video ("+1 vote", "Dexvoted") or the ACTIVATED video.
    */
   const brandClip = () => (voteClip && exists(voteClip) ? voteClip : null);

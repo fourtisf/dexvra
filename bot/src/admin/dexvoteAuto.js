@@ -3,16 +3,15 @@
 // "AUTO VOTE IS A SYSTEM NOT ABOUT THE ADMIN" (operator, 2026-12-18). There is
 // no per-admin auto vote any more and no list of admins: any Dexvra admin turns
 // the SYSTEM on or off here, and once ON it runs by itself in the dexvote
-// process (dexvote/server/src/services/systemAuto.js):
-//   - every minute it adds ONE system point to ONE token of the DexRank top 10
-//   - the token is drawn at random and it stays on it for a random 1–5 minutes,
-//     then moves to another one, so every token ends up with a different number
+// process (dexvote/server/src/services/systemAuto.js), with the mechanics of
+// Fourtis' FourVote auto voter:
+//   - a boost every 100–300 s, of +1..5, to one active token, drawn on a
+//     staircase (each token its own rung, the top rung up to +5, the bottom +1)
+//   - the boost goes INTO the token's score (operator: "bost d hitung = score"):
+//     DexRank, trending and the round results read it
 //
-// A SYSTEM POINT IS NOT A VOTE. It is shown BESIDE the votes, labelled
-// "system +N", on the pinned board, in /dexrank and in the auto channel (the
-// website shows votes only, no system number: operator, 2026-12-18). It is never
-// added to a vote count and never moves DexRank, trending or the round results.
-// This panel says so and shows the two numbers apart. Do not word it as votes.
+// This panel is for operators, so it shows how much of each score the boost
+// added. The public surfaces show one number, the score.
 //
 // The panel talks to DexVote's POST /internal/autovote on this box (the path
 // kept its name), with the relay secret the DexVote relay already uses
@@ -83,17 +82,15 @@ function systemOf(data) {
 
 function panelText(data) {
   const s = systemOf(data);
-  const [min, max] = Array.isArray(s.stint) && s.stint.length === 2 ? s.stint : [1, 5];
+  const [minS, maxS] = Array.isArray(s.interval) && s.interval.length === 2 ? s.interval : [100, 300];
+  const [minP, maxP] = Array.isArray(s.points) && s.points.length === 2 ? s.points : [1, 5];
   const top = Number(s.top) || 10;
   const lines = [TITLE, ""];
   if (s.enabled) {
     lines.push("✅ <b>System auto: ON</b> · it runs by itself");
-    if (s.focus && s.focus.symbol) {
-      const left = Number(s.focus.minutesLeft) || 0;
-      lines.push(`👉 Now on ${sym(s.focus.symbol)}${left > 0 ? ` for ${left} more min` : ""}, then it moves to another token.`);
-    } else {
-      lines.push("⏳ The next system point goes in within a minute.");
-    }
+    if (s.last && s.last.symbol) lines.push(`👉 Last boost: ${sym(s.last.symbol)}`);
+    const next = s.nextAt ? Math.max(0, Math.round((new Date(s.nextAt) - Date.now()) / 1000)) : null;
+    lines.push(next != null ? `⏳ Next boost in about ${next}s.` : "⏳ The first boost goes in within a minute.");
   } else {
     lines.push("▫️ <b>System auto: OFF.</b> Nothing is added.");
   }
@@ -102,16 +99,17 @@ function panelText(data) {
     lines.push(`Turned ${s.enabled ? "ON" : "OFF"} by ${escapeHtml(s.switchedBy)}${at ? ` · ${at}` : ""}`);
   }
   const ends = fmtUtc(data.roundEndsAt);
-  lines.push("", `<b>Round ${escapeHtml(String(data.round))}</b>${ends ? ` · resets ${ends}` : ""}`, `System points this round: <b>+${num(s.total)}</b> (not votes)`);
+  lines.push("", `<b>Round ${escapeHtml(String(data.round))}</b>${ends ? ` · resets ${ends}` : ""}`, `Boost this round: <b>+${num(s.total)}</b>`);
 
   const tokens = (data.tokens || []).slice(0, top);
   if (tokens.length) {
-    lines.push("", `<b>DexRank top ${tokens.length}</b> · votes and system points, apart`);
+    lines.push("", `<b>DexRank top ${tokens.length}</b> · score (boost part)`);
     for (const t of tokens) {
-      const v = Number(t.votes) || 0;
-      // "← now": text, not an emoji. Every emoji this bot prints must be in the Dexvra pack (emojiPackCoverage.test.js).
-      const here = s.enabled && s.focus && s.focus.tokenKey === t.tokenKey ? " ← now" : "";
-      lines.push(`${escapeHtml(String(t.rank))}. ${sym(t.symbol)} — ${num(v)} ${v === 1 ? "vote" : "votes"} · system +${num(t.system)}${t.paused ? " · paused" : ""}${here}`);
+      const score = Number(t.score != null ? t.score : t.votes) || 0;
+      const boost = Number(t.system) || 0;
+      // "← last": text, not an emoji. Every emoji this bot prints must be in the Dexvra pack (emojiPackCoverage.test.js).
+      const here = s.enabled && s.last && s.last.tokenKey === t.tokenKey ? " ← last" : "";
+      lines.push(`${escapeHtml(String(t.rank))}. ${sym(t.symbol)} — score ${num(score)}${boost > 0 ? ` (boost +${num(boost)})` : ""}${t.paused ? " · paused" : ""}${here}`);
     }
   } else {
     lines.push("", "No token is on DexRank yet.");
@@ -120,11 +118,9 @@ function panelText(data) {
     "",
     "<b>How it works</b>",
     "• ONE switch for the whole system. Turn it ON once and it runs by itself until somebody turns it OFF.",
-    `• Every minute the system adds +1 to ONE token of the DexRank top ${top}.`,
-    `• The token is drawn at random and the system stays on it for a random ${min}–${max} minutes, then moves to another one. So every token ends up with a different number (about 1,440 a day in all).`,
-    '• <b>System points are NOT votes.</b> They are shown beside the votes, labelled "system +N", on the pinned board and in /dexrank. The website shows votes only.',
-    '• Every point is announced as a "System point" (with the DexVote GIF, never the token\'s "+1 vote" video) in the DexVote channel and in every group that runs the token.',
-    "• They never change a vote count, the DexRank order, trending or the round results. A new round starts them at zero.",
+    `• Every ${minS}–${maxS} seconds (random) the system boosts ONE active token by +${minP} to +${maxP}, weighted like Fourtis: every token gets boosts, some more often and bigger than others.`,
+    "• The boost goes into the token's score: DexRank, trending and the round results count it. A new round starts every score at zero.",
+    "• Every boost is posted in the DexVote channel and in every group that runs the token (the DexVote GIF, the vote post's layout).",
     "• The auto channel gets a line when it is switched and a summary every hour."
   );
   return lines.join("\n");

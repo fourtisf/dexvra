@@ -71,7 +71,7 @@ function createApp({ relaySecret } = {}) {
   // is a Dexvra admin, then calls this with the relay secret. Root only, like
   // /internal/telegram: never reachable from dexvra.io's proxy (that forwards
   // /dexvote/* only), and there is no public route beside it.
-  //   {action:"panel"}                          → the switch, the focus, the top 10 (votes and system points)
+  //   {action:"panel"}                          → the switch, the last boost, the top 10 (score and its boost part)
   //   {action:"on",  by:{id,username,first_name}} → ON  (by = who tapped, for the ops channel)
   //   {action:"off", by:{…}}                      → OFF
   // The path is still /internal/autovote: it is the admin bot's DEXVOTE_AUTOVOTE_URL.
@@ -92,8 +92,14 @@ function createApp({ relaySecret } = {}) {
         ok: true,
         round: sum.round,
         roundEndsAt: sum.roundEndsAt,
-        system: { ...sum.state, total: sum.total, top: systemAuto.TOP_N, stint: [systemAuto.STINT_MIN, systemAuto.STINT_MAX] },
-        tokens: sum.tokens.map((t) => ({ rank: t.rank, tokenKey: t.tokenKey, symbol: t.symbol, chain: t.chain, paused: t.paused, votes: t.votes, system: t.system })),
+        system: {
+          ...sum.state,
+          total: sum.total,
+          top: systemAuto.TOP_N,
+          interval: [systemAuto.MIN_INTERVAL_MS / 1000, systemAuto.MAX_INTERVAL_MS / 1000],
+          points: [systemAuto.MIN_POINTS, systemAuto.MAX_POINTS],
+        },
+        tokens: sum.tokens.map((t) => ({ rank: t.rank, tokenKey: t.tokenKey, symbol: t.symbol, chain: t.chain, paused: t.paused, score: t.score, system: t.system })),
       };
     };
     try {

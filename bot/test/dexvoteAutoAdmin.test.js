@@ -5,8 +5,9 @@
 // against a stub of DexVote's POST /internal/autovote, so the menu button, the
 // guard, the secret header and the body that reaches DexVote are the real ones.
 //
-// What the panel must keep saying: system points are NOT votes, and the two
-// numbers are shown apart. And what it must no longer have: anything per admin.
+// What the panel must keep saying: the rhythm (100–300 s, +1..5, Fourtis'
+// weighting), and, for operators, how much of each score the boost added.
+// And what it must no longer have: anything per admin.
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -30,18 +31,18 @@ const CHAT = { id: 4242, type: "private" };
 let server;
 const seen = [];
 // The stub's switch, and a DexVote that is still on the build before this one.
-let sys = { enabled: false, focus: null, switchedBy: "", switchedAt: null };
+let sys = { enabled: false, last: null, nextAt: null, switchedBy: "", switchedAt: null };
 let oldBuild = false;
 
 const panel = () => ({
   ok: true,
   round: 7,
   roundEndsAt: "2026-12-20T15:00:00.000Z",
-  system: { ...sys, total: sys.enabled ? 460 : 0, top: 10, stint: [1, 5] },
+  system: { ...sys, total: sys.enabled ? 460 : 0, top: 10, interval: [100, 300], points: [1, 5] },
   tokens: [
-    { rank: 1, tokenKey: "bsc:0x1", symbol: "ONE", chain: "bsc", paused: false, votes: 1234, system: sys.enabled ? 340 : 0 },
-    { rank: 2, tokenKey: "base:0x2", symbol: "TWO", chain: "base", paused: false, votes: 1, system: sys.enabled ? 120 : 0 },
-    { rank: 3, tokenKey: "bsc:0x3", symbol: "<b>X", chain: "bsc", paused: true, votes: 0, system: 0 },
+    { rank: 1, tokenKey: "bsc:0x1", symbol: "ONE", chain: "bsc", paused: false, score: 1574, system: sys.enabled ? 340 : 0 },
+    { rank: 2, tokenKey: "base:0x2", symbol: "TWO", chain: "base", paused: false, score: 121, system: sys.enabled ? 120 : 0 },
+    { rank: 3, tokenKey: "bsc:0x3", symbol: "<b>X", chain: "bsc", paused: true, score: 0, system: 0 },
   ],
 });
 
@@ -60,8 +61,8 @@ test.before(async () => {
         return out({ ok: true, round: 7, autoVote: null, tokens: [], on: [] });
       }
       const by = b.by && b.by.username ? `@${b.by.username}` : "";
-      if (b.action === "on") sys = { enabled: true, focus: { tokenKey: "base:0x2", symbol: "TWO", minutesLeft: 3 }, switchedBy: by, switchedAt: "2026-12-18T10:05:00.000Z" };
-      if (b.action === "off") sys = { enabled: false, focus: null, switchedBy: by, switchedAt: "2026-12-18T11:00:00.000Z" };
+      if (b.action === "on") sys = { enabled: true, last: { tokenKey: "base:0x2", symbol: "TWO" }, nextAt: new Date(Date.now() + 120000).toISOString(), switchedBy: by, switchedAt: "2026-12-18T10:05:00.000Z" };
+      if (b.action === "off") sys = { enabled: false, last: null, nextAt: null, switchedBy: by, switchedAt: "2026-12-18T11:00:00.000Z" };
       out(panel());
     });
   });
@@ -108,8 +109,9 @@ test("ONE switch: an admin turns the SYSTEM on with one tap, it reports what it 
   assert.match(off.text, /DexVote System Auto/);
   assert.match(off.text, /System auto: OFF\.<\/b> Nothing is added/);
   assert.match(off.text, /How it works/);
-  // where each point is announced, and as what
-  assert.match(off.text, /announced as a "System point" \(with the DexVote GIF, never the token's "\+1 vote" video\) in the DexVote channel and in every group/);
+  // the rhythm, and where each boost is posted
+  assert.match(off.text, /Every 100–300 seconds \(random\) the system boosts ONE active token by \+1 to \+5, weighted like Fourtis/);
+  assert.match(off.text, /posted in the DexVote channel and in every group that runs the token/);
   assert.deepStrictEqual(off.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:on", "dva:r", "home"]);
   // reading the panel asks for nothing about the admin who opened it
   assert.deepStrictEqual(seen.filter((x) => x.body.action === "panel").pop().body, { action: "panel" });
@@ -123,7 +125,8 @@ test("ONE switch: an admin turns the SYSTEM on with one tap, it reports what it 
   assert.match(String(h.last("answerCallbackQuery").payload.text), /System auto is ON\. It runs by itself/);
   const after = h.last("editMessageText").payload;
   assert.match(after.text, /System auto: ON<\/b> · it runs by itself/);
-  assert.match(after.text, /Now on \$TWO for 3 more min, then it moves to another token/);
+  assert.match(after.text, /Last boost: \$TWO/);
+  assert.match(after.text, /Next boost in about 1[12]\ds\./);
   assert.match(after.text, /Turned ON by @owner · 2026-12-18 10:05 UTC/);
   assert.match(after.text, /<b>Round 7<\/b> · resets 2026-12-20 15:00 UTC/);
   assert.deepStrictEqual(after.reply_markup.inline_keyboard.flat().map((b) => b.callback_data), ["dva:off", "dva:r", "home"]);
@@ -134,22 +137,18 @@ test("ONE switch: an admin turns the SYSTEM on with one tap, it reports what it 
   assert.match(h.last("editMessageText").payload.text, /Turned OFF by @owner/);
 });
 
-test("votes and system points are shown APART, never as one number, and the panel says they are not votes", () => {
-  sys = { enabled: true, focus: { tokenKey: "base:0x2", symbol: "TWO", minutesLeft: 0 }, switchedBy: "", switchedAt: null };
+test("the panel shows each score and how much of it the boost added; nothing per admin", () => {
+  sys = { enabled: true, last: { tokenKey: "base:0x2", symbol: "TWO" }, nextAt: null, switchedBy: "", switchedAt: null };
   const t = dexvoteAuto.panelText(panel());
-  assert.match(t, /System points this round: <b>\+460<\/b> \(not votes\)/);
-  assert.match(t, /DexRank top 3<\/b> · votes and system points, apart/);
-  assert.match(t, /^1\. \$ONE — 1,234 votes · system \+340$/m);
-  assert.match(t, /^2\. \$TWO — 1 vote · system \+120 ← now$/m); // the token the system is on
-  assert.match(t, /^3\. \$&lt;b&gt;X — 0 votes · system \+0 · paused$/m); // a symbol is text, never markup
-  assert.doesNotMatch(t, /1,574|\b121\b/); // 1,234 + 340 and 1 + 120 are printed nowhere
-  assert.match(t, /Now on \$TWO, then it moves/); // its last minute: no "0 more min"
-  assert.match(t, /System points are NOT votes\./);
-  assert.match(t, /never change a vote count, the DexRank order, trending or the round results/);
-  assert.match(t, /random 1–5 minutes/);
+  assert.match(t, /Boost this round: <b>\+460<\/b>/);
+  assert.match(t, /DexRank top 3<\/b> · score \(boost part\)/);
+  assert.match(t, /^1\. \$ONE — score 1,574 \(boost \+340\)$/m);
+  assert.match(t, /^2\. \$TWO — score 121 \(boost \+120\) ← last$/m); // the last token boosted
+  assert.match(t, /^3\. \$&lt;b&gt;X — score 0 · paused$/m); // a symbol is text, never markup
+  assert.match(t, /goes into the token's score: DexRank, trending and the round results count it/);
   // nothing per admin is left: no "your auto vote", no list of admins
   assert.doesNotMatch(t, /Your auto vote|Admins with auto vote|admins only/i);
-  sys = { enabled: false, focus: null, switchedBy: "", switchedAt: null };
+  sys = { enabled: false, last: null, nextAt: null, switchedBy: "", switchedAt: null };
   assert.match(dexvoteAuto.panelText({ ...panel(), tokens: [] }), /No token is on DexRank yet/);
 });
 

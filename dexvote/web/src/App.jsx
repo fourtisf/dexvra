@@ -187,7 +187,7 @@ function Summary({ period, stats, live, onEnd, hours }) {
             <span>{period?.round ? `Round ${period.round}` : "Current round"}</span>
           </div>
           <h2>Vote your token to the top</h2>
-          <p>Every vote counts once. The board resets every {hours} hours and every token stays on it.</p>
+          <p>Every vote adds to the score. The board resets every {hours} hours and every token stays on it.</p>
         </div>
         {period?.secondsLeft != null && (
           <div className="dv-sum-clock">
@@ -208,10 +208,9 @@ function Summary({ period, stats, live, onEnd, hours }) {
   );
 }
 
-/* One token on the board, as its own card: rank, token, votes, vote.
-   The number is the token's VOTES and nothing else. The points the server's system auto adds
-   are not shown on the website at all (operator, 2026-12-18: "cukup jumlah vote aja"), and
-   they are never added into this number: they are not votes. */
+/* One token on the board, as its own card: rank, token, score, vote.
+   The number is the token's SCORE (operator, 2026-12-18): votes and the system's boost together,
+   as the server counts it (totalVotes). */
 function Row({ r, score, ...vote }) {
   const top = r.rank <= 3 && Number(score(r)) > 0;
   return (
@@ -228,7 +227,7 @@ function Row({ r, score, ...vote }) {
       </div>
       <div className="dv-row-votes">
         <b>{fmt(score(r))}</b>
-        <span>{r.autoVotes > 0 ? `votes · ${r.autoVotes} auto` : "votes"}</span>
+        <span>score</span>
       </div>
       {vote.onVote && <VoteButton row={r} cooldown={vote.cooldownOf(r.tokenKey)} busy={vote.busy === r.tokenKey} onVote={vote.onVote} />}
     </div>
@@ -414,7 +413,6 @@ export default function App() {
   };
 
   const score = (r) => r.totalVotes;
-  const scoreLabel = "dexvotes";
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return rows;
@@ -425,7 +423,7 @@ export default function App() {
 
   const botUser = meta?.botUsername || "";
   const channel = meta?.channel && meta.channel.startsWith("@") ? meta.channel : "@dexvravote";
-  const totalVotes = rows.reduce((n, r) => n + (Number(score(r)) || 0), 0);
+  const totalScore = rows.reduce((n, r) => n + (Number(score(r)) || 0), 0);
   const cooldown = period?.cooldownSeconds || 60;
   const roundHours = period?.periodDays ? Math.round(period.periodDays * 24) : 48;
 
@@ -480,7 +478,7 @@ export default function App() {
         hours={roundHours}
         stats={[
           ["Tokens", fmt(rows.length)],
-          ["Votes this round", fmt(totalVotes)],
+          ["Score this round", fmt(totalScore)],
           ["Vote cooldown", `${cooldown}s`],
         ]}
       />
@@ -504,7 +502,7 @@ export default function App() {
             <div className="dv-section-head">
               <div>
                 <h2>Leaderboard</h2>
-                <p>Ranked by votes this round. Vote to move a token up.</p>
+                <p>Ranked by score this round. Vote to move a token up.</p>
               </div>
               <div className="dv-search-wrap">
                 <SearchIcon />
@@ -565,12 +563,12 @@ export default function App() {
         </div>
         <div>
           <b>Earn the Hot badge</b>
-          {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} votes` : "Enough votes"} marks the token Hot
+          {period?.trendingThreshold ? `Every ${fmt(period.trendingThreshold)} score` : "A high score"} marks the token Hot
           {period?.trendingDurationHours ? ` for ${period.trendingDurationHours}h` : ""}.
         </div>
         <div>
           <b>{roundHours}h rounds</b>
-          All votes reset every {roundHours} hours, and every token stays on the board.
+          Every score resets every {roundHours} hours, and every token stays on the board.
         </div>
       </section>
 
@@ -589,7 +587,7 @@ export default function App() {
               {channel}
             </a>
           </div>
-          <span>DexVote by Dexvra — community voting, no fake votes.</span>
+          <span>DexVote by Dexvra.</span>
         </footer>
       )}
 
