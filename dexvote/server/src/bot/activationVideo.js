@@ -166,7 +166,7 @@ function createActivationVideo({
    */
   const pickVote = (token) => voteReady(token) || (voteClip && exists(voteClip) ? voteClip : pick(token));
 
-  async function doRender(token, out, scene = "activated") {
+  async function doRender(token, out, scene = "activated", logo = token.logoUrl || "") {
     if (!on()) return null;
     if (exists(out)) return out;
     fs.mkdirSync(dir, { recursive: true });
@@ -177,7 +177,7 @@ function createActivationVideo({
     try {
       await renderImpl({
         scene,
-        logo: token.logoUrl || "",
+        logo,
         ticker: symbolOf(token),
         name: token.name || "",
         chain: chainName(token.chain),
@@ -221,26 +221,41 @@ function createActivationVideo({
     return p;
   }
 
+  /**
+   * A token with no artwork gets a monogram (its first letter on a disc in a
+   * colour of its own) instead of the generic clip, so EVERY vote shows the
+   * same DexVote intro (2026-12-18: "bot selalu make gif yang di gambar ke 2").
+   */
+  function monogramFor(token) {
+    const sym = symbolOf(token);
+    const letter = (sym.match(/[A-Za-z0-9]/) || ["$"])[0].toUpperCase();
+    const h = parseInt(crypto.createHash("sha1").update(token.tokenKey || sym).digest("hex").slice(0, 6), 16) % 360;
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">` +
+      `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+      `<stop offset="0" stop-color="hsl(${h},70%,58%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360},75%,38%)"/></linearGradient></defs>` +
+      `<rect width="512" height="512" fill="url(#g)"/>` +
+      `<text x="256" y="256" dy=".35em" text-anchor="middle" font-family="Inter,Arial,sans-serif" font-weight="800" font-size="260" fill="#fff">${letter}</text></svg>`;
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `mono-${letter}-${h}.svg`);
+    if (!exists(file)) fs.writeFileSync(file, svg);
+    return file;
+  }
+
   /** The token's vote video (the intro scene), rendered in the same one-at-a-time queue. */
-  const noLogo = new Set();
   function renderVote(token) {
     if (!on() || !symbolOf(token)) return Promise.resolve(null);
-    if (!token.logoUrl) {
-      // Said once per token: without a logo the card would be empty, so the generic clip stays.
-      if (!noLogo.has(token.tokenKey)) {
-        noLogo.add(token.tokenKey);
-        log.log(`[video] $${symbolOf(token)} has no logo: its votes keep the generic vote clip`);
-      }
-      return Promise.resolve(null);
-    }
     const out = votePathFor(token);
     if (exists(out)) return Promise.resolve(out);
     if (inflight.has(out)) return inflight.get(out);
-    const p = (chain = chain.then(() => doRender(token, out, "intro")));
+    const p = (chain = chain.then(() => doRender(token, out, "intro", token.logoUrl || monogramFor(token))));
     inflight.set(out, p);
     p.finally(() => inflight.delete(out));
     return p;
   }
+
+  /** How many renders are queued or running (the pre-render job keeps the queue short). */
+  const busy = () => inflight.size;
 
   /**
    * At boot: can this server render at all? Runs video/check.js (the one owner
@@ -289,6 +304,7 @@ function createActivationVideo({
     voteReady,
     votePathFor,
     renderVote,
+    busy,
     ready,
     render,
     media,

@@ -49,12 +49,15 @@ node video/render.js --scene activated --out video/out/activated.mp4   # no toke
 
 ## Vote clip
 
-`--scene vote` renders a 4-second square loop (1080×1080, 30fps, no audio), the media of every vote banner,
-reminder, trending alert and channel mirror. The Dexvra diamond drops in, spins and lights up blue with a
-shockwave and a burst of blue diamonds, "+1" rises out of it, then the **DexVote** wordmark rises in with a
-light sweep and a **NEW VOTE** pill. It has no token on it, so one file serves every post; it starts and ends
-on the same dark frame.
+Every vote banner, reminder, trending alert and channel mirror shows the token's OWN intro (`scene.html`: the
+diamond becomes the DexVote logo, then the token's card, "+1", Dexvoted). A token without a logo gets a monogram.
+
+Until a token's intro is rendered (or while the renderer is down), the generic clip `server/assets/vote.mp4` is
+posted. It is the same intro's opening with no token: the diamond becomes the DexVote logo and holds (6 s, 960px,
+no audio), so every vote looks the same:
 
 ```bash
-node video/render.js --scene vote --out server/assets/vote.mp4
+node video/render.js --scene brand --gif --out server/assets/vote.mp4
 ```
+
+`--scene vote` (the older square diamond "+1" loop, `scene-vote.html`) still renders but is no longer used.

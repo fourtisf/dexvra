@@ -12,10 +12,15 @@
 //   node video/render.js --logo ./logo.png --ticker PTY --name "Pitaya" --chain Solana --out dexvote-PTY.mp4
 //   node video/render.js --scene activated --logo ./logo.png --ticker PTY --out activated-PTY.mp4
 //   node video/render.js --scene activated --out activated.mp4          (no token)
-//   node video/render.js --scene vote --out server/assets/vote.mp4
+//   node video/render.js --scene vote --out server/assets/vote.mp4      (old generic vote clip)
+//   node video/render.js --scene brand --gif --out server/assets/vote.mp4
+//     the generic vote clip: the intro's opening (diamond → DexVote logo), held,
+//     so a vote without its own video still shows the same DexVote intro
 //
 // Options:
-//   --scene    intro | activated | vote (default intro)
+//   --scene    intro | brand | activated | vote (default intro)
+//   --until    stop the scene at this second (brand: 3.8)
+//   --hold     then hold that frame this many seconds (brand: 2.2)
 //   --logo     path or http(s) URL of the token logo (square works best)
 //   --ticker   token symbol, with or without the leading $
 //   --name     token name shown under the ticker (optional)
@@ -64,15 +69,16 @@ async function logoDataUrl(src) {
 
 async function main() {
   const o = args();
+  const brand = o.scene === "brand"; // the intro scene, no token, cut at the logo and held
   const scene = ["activated", "vote"].includes(o.scene) ? o.scene : "intro";
-  if (scene === "intro" ? !o.logo || !o.ticker : o.logo && !o.ticker) {
+  if (scene === "intro" && !brand ? !o.logo || !o.ticker : o.logo && !o.ticker) {
     console.error("usage: node video/render.js [--scene intro|activated|vote] --logo <file|url> --ticker <SYMBOL> [--out file.mp4] [--fps 30]");
     process.exit(2);
   }
   const ticker = o.ticker && o.ticker !== true ? "$" + String(o.ticker).replace(/^\$+/, "").toUpperCase() : "";
   const fps = Number(o.fps) || 30;
   const scale = Number(o.scale) || 1;
-  const out = path.resolve(o.out || `${scene === "intro" ? "dexvote" : scene}${ticker ? "-" + ticker.slice(1) : ""}.mp4`);
+  const out = path.resolve(o.out || `${brand ? "brand" : scene === "intro" ? "dexvote" : scene}${ticker ? "-" + ticker.slice(1) : ""}.mp4`);
 
   const { chromium } = require("playwright");
   const browser = await chromium.launch();
@@ -80,7 +86,7 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1800, height: 782 }, deviceScaleFactor: scale });
     await page.goto("file://" + path.join(__dirname, { intro: "scene.html", activated: "scene-activated.html", vote: "scene-vote.html" }[scene]));
     const { w: W, h: H } = await page.evaluate(() => window.SIZE || { w: 1800, h: 782 });
-    const gifLike = o.gif === true || (await page.evaluate(() => !!window.GIFLIKE));
+    const gifLike = o.gif === true || brand || (await page.evaluate(() => !!window.GIFLIKE));
     await page.setViewportSize({ width: W, height: H });
     await page.evaluate((p) => window.setup(p), {
       // A logo that will not download costs the logo, not the video.
@@ -90,7 +96,9 @@ async function main() {
       chain: typeof o.chain === "string" ? o.chain : "",
     });
     const DUR = await page.evaluate(() => window.DURATION);
-    const frames = Math.round(DUR * fps);
+    const until = Math.min(DUR, Number(o.until) || (brand ? 3.8 : DUR));
+    const holdFrames = Math.round((Number(o.hold) || (brand ? 2.2 : 0)) * fps);
+    const frames = Math.round(until * fps) + holdFrames;
 
     // GIF-like loops are played inline by Telegram: keep them light (720px, ~1 Mbps cap, short GOP).
     const outW = Number(o.size) || (gifLike && scale === 1 ? (W === H ? 720 : 960) : W * scale);
@@ -113,7 +121,7 @@ async function main() {
     const done = new Promise((res, rej) => ff.on("close", (c) => (c === 0 ? res() : rej(new Error("ffmpeg exited " + c)))));
 
     for (let i = 0; i < frames; i++) {
-      await page.evaluate((t) => window.render(t), i / fps);
+      await page.evaluate((t) => window.render(t), Math.min(i / fps, until));
       const png = await page.screenshot({ type: "png" });
       if (!ff.stdin.write(png)) await new Promise((r) => ff.stdin.once("drain", r));
       if (i % fps === 0) process.stdout.write(`\rframe ${i}/${frames}`);
